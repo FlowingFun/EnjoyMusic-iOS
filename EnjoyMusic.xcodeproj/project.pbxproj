@@ -29,6 +29,7 @@
 		FF18AD78C3CA026E6498930E /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A300B18F8EF373CF58F3FD7 /* LoginView.swift */; };
 		A21460F29531A98BDF1CDCC2 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 785B7603C2411B2C15C2F554 /* MainTabView.swift */; };
 		E77529B93C9EECD505035A51 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7F96C54BCAD55D85322529D /* PlayerView.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* PlayerBackdropAndControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2D3C4B5A69788796A5B4C /* PlayerBackdropAndControls.swift */; };
 		542BCE3DCB16E3757B83166D /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84844A8A4B8429B75A491480 /* SettingsView.swift */; };
 		7BFC566765CCA0C86C6DB5F1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B0CAE9DBF08723A33CE40815 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -56,6 +57,7 @@
 		6A300B18F8EF373CF58F3FD7 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LoginView.swift"; sourceTree = "<group>"; };
 		785B7603C2411B2C15C2F554 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainTabView.swift"; sourceTree = "<group>"; };
 		D7F96C54BCAD55D85322529D /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlayerView.swift"; sourceTree = "<group>"; };
+		F1E2D3C4B5A69788796A5B4C /* PlayerBackdropAndControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlayerBackdropAndControls.swift"; sourceTree = "<group>"; };
 		84844A8A4B8429B75A491480 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
 		B0CAE9DBF08723A33CE40815 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CA029650853C7DDA3EFE477F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -132,6 +134,7 @@
 				6A300B18F8EF373CF58F3FD7 /* LoginView.swift */,
 				785B7603C2411B2C15C2F554 /* MainTabView.swift */,
 				D7F96C54BCAD55D85322529D /* PlayerView.swift */,
+				F1E2D3C4B5A69788796A5B4C /* PlayerBackdropAndControls.swift */,
 				84844A8A4B8429B75A491480 /* SettingsView.swift */,
 			);
 			path = Views;
@@ -237,6 +240,7 @@
 				FF18AD78C3CA026E6498930E /* LoginView.swift in Sources */,
 				A21460F29531A98BDF1CDCC2 /* MainTabView.swift in Sources */,
 				E77529B93C9EECD505035A51 /* PlayerView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* PlayerBackdropAndControls.swift in Sources */,
 				542BCE3DCB16E3757B83166D /* SettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

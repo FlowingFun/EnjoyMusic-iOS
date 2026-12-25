@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Ambient Flowing Player Backdrop (1:1 with frontend/mobile.css + styles.css + app.js)
 
