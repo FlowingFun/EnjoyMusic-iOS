@@ -913,7 +913,7 @@ private func addNonisolatedRouteChangeObserver(
 }
 
 /// Decodes server-provided `url(data:image/png;base64,...)` backdrop textures into `UIImage`.
-private func decodeCSSDataURLImage(_ raw: String?) -> UIImage? {
+func decodeCSSDataURLImage(_ raw: String?) -> UIImage? {
     guard var str = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !str.isEmpty else {
         return nil
     }
