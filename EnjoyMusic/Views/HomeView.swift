@@ -18,8 +18,11 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 28) {
+        ZStack {
+            EnjoyPageBackground(accent: accentColor)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 28) {
                 // Header: "精选" title and user avatar strictly centered on the exact same row
                 HStack(alignment: .center) {
                     Text("精选")
@@ -82,16 +85,14 @@ struct HomeView: View {
                         playlistsSection(home.playlists)
                     }
                 }
+                }
+                .padding(.bottom, player.currentTrack != nil ? 108 : 32)
             }
-            .padding(.bottom, player.currentTrack != nil ? 108 : 32)
-        }
-        .background {
-            EnjoyPageBackground(accent: accentColor)
+            .refreshable {
+                await load()
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .refreshable {
-            await load()
-        }
         .task {
             if home == nil {
                 await load()
@@ -154,11 +155,9 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .scrollTargetLayout()
             .padding(.horizontal, 20)
             .padding(.vertical, 6)
         }
-        .scrollTargetBehavior(.viewAligned)
     }
 
     // MARK: - Recommended Tracks (Frameless Editorial Covers, 2-Row Columns)
@@ -186,10 +185,8 @@ struct HomeView: View {
                         }
                     }
                 }
-                .scrollTargetLayout()
                 .padding(.horizontal, 20)
             }
-            .scrollTargetBehavior(.viewAligned)
         }
     }
 
@@ -276,10 +273,8 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .scrollTargetLayout()
                 .padding(.horizontal, 20)
             }
-            .scrollTargetBehavior(.viewAligned)
         }
     }
 

@@ -29,7 +29,10 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ZStack {
+            EnjoyPageBackground(accent: accentColor)
+
+            ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 // 4-category grid matching DESIGN.md
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -184,7 +187,7 @@ struct LibraryView: View {
             .padding(.top, 8)
             .padding(.bottom, player.currentTrack != nil ? 108 : 28)
         }
-        .background { EnjoyPageBackground(accent: accentColor) }
+        }
         .navigationTitle("音乐库")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

@@ -28,7 +28,10 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ZStack {
+            EnjoyPageBackground(accent: accentColor)
+
+            ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if trimmedQuery.isEmpty {
                     if !account.searchHistory.isEmpty {
@@ -42,7 +45,7 @@ struct ExploreView: View {
             .padding(.top, 8)
             .padding(.bottom, player.currentTrack != nil ? 108 : 28)
         }
-        .background { EnjoyPageBackground(accent: accentColor) }
+        }
         .navigationTitle("发现")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索歌曲、歌手或专辑")
         .onSubmit(of: .search) {

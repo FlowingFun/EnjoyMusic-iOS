@@ -78,7 +78,7 @@ struct FloatingMiniPlayer: View {
                             }
                         }
                         .clipped()
-                        .clipShape(Capsule())
+                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 }
             }
             .enjoyGlass(cornerRadius: 28, interactive: true)

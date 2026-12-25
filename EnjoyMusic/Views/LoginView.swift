@@ -57,8 +57,9 @@ struct LoginView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let safeHeight = proxy.size.height
-            let artSize = min(proxy.size.width - 52, max(220, safeHeight * 0.34))
+            let safeHeight = max(proxy.size.height, 480)
+            let safeWidth = max(proxy.size.width, 320)
+            let artSize = max(180, min(safeWidth - 52, max(220, safeHeight * 0.34)))
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
