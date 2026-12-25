@@ -12,21 +12,21 @@ enum AudioQuality: String, CaseIterable, Sendable {
     var label: String {
         switch self {
         case .standard: return "标准品质"
-        case .original: return "无损品质"
+        case .original: return "高品质"
         }
     }
 
     var shortBadge: String {
         switch self {
-        case .standard: return "标准"
-        case .original: return "无损"
+        case .standard: return "标准品质"
+        case .original: return "高品质"
         }
     }
 
     var detail: String {
         switch self {
-        case .standard: return "MP3 · 省流量，支持本机离线缓存"
-        case .original: return "FLAC 原音质 · 更高细节与动态"
+        case .standard: return "MP3 · 最高 320 kbps"
+        case .original: return "FLAC · 无损"
         }
     }
 }
@@ -53,8 +53,12 @@ final class PlaybackEngine {
     var originalAvailable = false
     var isSwitchingQuality = false
 
-    // Cover Palette & Lyrics
+    // Cover Palette, Decoded Artwork & Lyrics
     var coverStyle: CoverStyle?
+    var currentCoverImage: UIImage?
+    var currentCoverURL: URL?
+    var backdropDarkTexture: UIImage?
+    var backdropLightTexture: UIImage?
     var lyrics: [LyricLine] = []
     var lyricOffsetMs: Int64 = 0
     var isLoadingLyrics = false
@@ -120,6 +124,10 @@ final class PlaybackEngine {
         duration = 0
         lyrics = []
         coverStyle = nil
+        currentCoverImage = nil
+        currentCoverURL = nil
+        backdropDarkTexture = nil
+        backdropLightTexture = nil
         activeLyricIndex = -1
         statusMessage = nil
         isPlayerPresented = false
@@ -292,7 +300,7 @@ final class PlaybackEngine {
             lyrics = []
             activeLyricIndex = -1
             lyricOffsetMs = 0
-            coverStyle = nil
+            // Retain previous coverStyle & coverImage during load so PlayerView crossfades smoothly without flashing.
             originalAvailable = false
             quality = .standard
             beginListeningSession(for: track)
@@ -317,7 +325,7 @@ final class PlaybackEngine {
     private func resolveAndPlay(track: Track, gen: Int, seekSeconds: Double, autoPlay: Bool) async {
         let wantOriginal = (quality == .original)
         do {
-            var response = try await api.fetchPlayback(trackId: track.trackId, originalQuality: wantOriginal)
+            var response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: wantOriginal)
             guard gen == playGeneration else { return }
 
             if response.status == "unavailable" {
@@ -325,10 +333,10 @@ final class PlaybackEngine {
                     quality = .standard
                     isSwitchingQuality = false
                     accountStore?.showToast("无损音质暂不可用，已切回标准音质")
-                    response = try await api.fetchPlayback(trackId: track.trackId, originalQuality: false)
+                    response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: false)
                     guard gen == playGeneration else { return }
                 } else {
-                    if let fallback = try? await api.fetchFallback(trackId: track.trackId), fallback.status != "unavailable" {
+                    if let fallback = try? await api.fetchFallback(source: track.source, trackId: track.trackId), fallback.status != "unavailable" {
                         response = fallback
                     }
                 }
@@ -511,22 +519,62 @@ final class PlaybackEngine {
         isLoadingLyrics = true
         defer { isLoadingLyrics = false }
 
-        async let detailTask = try? api.fetchTrackDetail(trackId: track.trackId)
-        async let lyricsTask = try? api.fetchLyrics(trackId: track.trackId)
+        async let detailTask = try? api.fetchTrackDetail(source: track.source, trackId: track.trackId)
+        async let lyricsTask = try? api.fetchLyrics(source: track.source, trackId: track.trackId)
+
+        // Start fetching high-res cover image concurrently so artwork + backdrop crossfade swiftly.
+        if let coverURL = track.resolvedCoverURL {
+            Task { @MainActor [weak self] in
+                await self?.loadArtworkForNowPlaying(url: coverURL, trackId: track.id)
+            }
+        } else {
+            currentCoverImage = nil
+            currentCoverURL = nil
+        }
 
         let (detail, loadedLyrics) = await (detailTask, lyricsTask)
         guard currentTrack?.id == track.id else { return }
 
         if let style = detail?.coverStyle {
+            let darkTex = decodeCSSDataURLImage(style.classic?.dark?.background)
+            let lightTex = decodeCSSDataURLImage(style.classic?.light?.background)
             coverStyle = style
+            backdropDarkTexture = darkTex
+            backdropLightTexture = lightTex
+        } else {
+            coverStyle = nil
+            backdropDarkTexture = nil
+            backdropLightTexture = nil
         }
+
+        // If detail returned a higher-res cover URL not on the initial track, load it.
+        if let detailCover = detail?.track.resolvedCoverURL, detailCover != track.resolvedCoverURL {
+            await loadArtworkForNowPlaying(url: detailCover, trackId: track.id)
+        }
+
         if let loadedLyrics {
-            lyrics = loadedLyrics
+            lyrics = filterDisplayLyrics(loadedLyrics, title: track.title, artist: track.artist)
             updateActiveLyric()
         }
-        if let coverURL = track.resolvedCoverURL {
-            await loadArtworkForNowPlaying(url: coverURL)
+    }
+
+    func lyricLine(at seconds: Double) -> LyricLine? {
+        guard !lyrics.isEmpty else { return nil }
+        let positionMs = Int64(seconds * 1000) + lyricOffsetMs
+        var lo = 0
+        var hi = lyrics.count - 1
+        var match = -1
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if lyrics[mid].timeMs <= positionMs {
+                match = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
         }
+        guard match >= 0, lyrics.indices.contains(match) else { return nil }
+        return lyrics[match]
     }
 
     private func updateActiveLyric() {
@@ -671,19 +719,26 @@ final class PlaybackEngine {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    private func loadArtworkForNowPlaying(url: URL) async {
+    private func loadArtworkForNowPlaying(url: URL, trackId: String) async {
         if let cached = artworkImageCache, cached.url == url {
-            updateNowPlayingInfo()
+            if currentTrack?.id == trackId {
+                currentCoverImage = cached.image
+                currentCoverURL = url
+                updateNowPlayingInfo()
+            }
             return
         }
         do {
             let (data, _) = try await URLSession.shared.data(from: url)
             if let image = UIImage(data: data) {
                 artworkImageCache = (url, image)
+                guard currentTrack?.id == trackId else { return }
+                currentCoverImage = image
+                currentCoverURL = url
                 updateNowPlayingInfo()
             }
         } catch {
-            // Optional artwork for lock screen.
+            // Optional artwork for lock screen & player.
         }
     }
 
@@ -856,4 +911,60 @@ private func addNonisolatedRouteChangeObserver(
         onFire(rawReason)
     }
 }
+
+/// Decodes server-provided `url(data:image/png;base64,...)` backdrop textures into `UIImage`.
+private func decodeCSSDataURLImage(_ raw: String?) -> UIImage? {
+    guard var str = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !str.isEmpty else {
+        return nil
+    }
+    if str.hasPrefix("url(") && str.hasSuffix(")") {
+        str = String(str.dropFirst(4).dropLast(1)).trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+    }
+    guard let markerRange = str.range(of: "base64,") else { return nil }
+    let base64 = String(str[markerRange.upperBound...])
+    guard let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else { return nil }
+    return UIImage(data: data)
+}
+
+/// Filters leading lyric credit lines matching Web App `frontend/player-interaction.js` `displayLyrics`.
+private func filterDisplayLyrics(_ lines: [LyricLine], title: String, artist: String) -> [LyricLine] {
+    let creditPrefixes = [
+        "作词", "作曲", "编曲", "演唱", "制作人", "音乐制作", "监制", "录音师", "混音师", "母带处理",
+        "词", "曲", "lyrics by", "lyrics", "music by", "music", "arranged by"
+    ]
+    func normalize(_ text: String) -> String {
+        let folded = text.precomposedStringWithCompatibilityMapping.lowercased()
+        let stripped = folded.unicodeScalars.filter { scalar in
+            !CharacterSet.whitespacesAndNewlines.contains(scalar)
+                && scalar != "/" && scalar != "、" && scalar != "," && scalar != "，" && scalar != "&"
+        }
+        return String(String.UnicodeScalarView(stripped))
+    }
+    let heading = normalize(title + "-" + artist)
+
+    return lines.enumerated().compactMap { index, line in
+        let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        for prefix in creditPrefixes {
+            if lower.hasPrefix(prefix) {
+                let after = lower.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+                if after.hasPrefix(":") || after.hasPrefix("：") {
+                    return nil
+                }
+            }
+        }
+        if !artist.isEmpty && index <= 4 {
+            let dashed = trimmed.replacingOccurrences(of: "–", with: "-").replacingOccurrences(of: "—", with: "-")
+            let norm = normalize(dashed)
+            if norm == heading { return nil }
+            if let open = norm.lastIndex(of: "("), norm.hasSuffix(")"),
+               String(norm[..<open]) == heading {
+                return nil
+            }
+        }
+        return line
+    }
+}
+
 

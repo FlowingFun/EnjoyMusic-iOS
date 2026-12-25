@@ -11,7 +11,9 @@ struct FloatingMiniPlayer: View {
         if let track = player.currentTrack {
             HStack(spacing: 4) {
                 Button {
-                    player.isPlayerPresented = true
+                    withAnimation(.timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.34)) {
+                        player.isPlayerPresented = true
+                    }
                 } label: {
                     HStack(spacing: 10) {
                         CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)

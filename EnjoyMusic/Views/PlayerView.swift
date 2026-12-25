@@ -1,21 +1,29 @@
 import SwiftUI
 
+/// 1:1 native SwiftUI replica of Web App mobile player (`frontend/mobile.css`, `frontend/styles.css`,
+/// `frontend/artwork-motion.js`, `frontend/mobile.js`, `DESIGN.md`).
 struct PlayerView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var appColorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    var onDismiss: () -> Void
     var onAddToPlaylist: (Track) -> Void
     var onNavigateCollection: (CollectionRoute) -> Void
+
+    @Namespace private var coverNS
 
     @State private var showFullLyrics = false
     @State private var showQueueSheet = false
     @State private var showQualitySheet = false
-    @State private var showTrackInfo = false
+    @State private var showMoreSheet = false
     @State private var isScrubbing = false
     @State private var scrubTime: Double = 0
     @State private var dragOffset: CGFloat = 0
     @State private var manualLyricBrowseUntil: Date = .distantPast
+    @State private var modeHintText: String?
+    @State private var modeHintTask: Task<Void, Never>?
 
     private var track: Track? { player.currentTrack }
 
@@ -23,157 +31,291 @@ struct PlayerView: View {
         account.playerAppearance == .immersive
     }
 
-    private var topColor: Color {
-        if let hex = player.coverStyle?.dark?.top { return Color(hex: hex) }
-        return Color(hex: "#262836")
+    /// Exact Web App tone rule (`frontend/app.js` line 167):
+    /// Light mode + classic cover + not in full lyrics + cover allows light classic backdrop -> light tone.
+    private var isLightTone: Bool {
+        let appIsLight = (account.themePreference == .light)
+            || (account.themePreference == .system && appColorScheme == .light)
+        guard appIsLight, !showFullLyrics, !isImmersive else { return false }
+        if let style = player.coverStyle {
+            return style.classic?.light != nil
+        }
+        return true
     }
 
-    private var bottomColor: Color {
-        if let hex = player.coverStyle?.dark?.bottom { return Color(hex: hex) }
-        return Color(hex: "#13141b")
+    private var inkColor: Color {
+        isLightTone ? Color(hex: "#19191e") : .white
+    }
+
+    private var mutedInkColor: Color {
+        isLightTone ? Color(hex: "#595961") : Color.white.opacity(0.76)
+    }
+
+    private var backdropState: PlayerBackdropState {
+        let palette = isLightTone ? player.coverStyle?.light : player.coverStyle?.dark
+        let topHex = palette?.top ?? (isLightTone ? "#e6e8f0" : "#262836")
+        let bottomHex = palette?.bottom ?? (isLightTone ? "#f5f5f8" : "#14121a")
+        let tex = isLightTone ? player.backdropLightTexture : player.backdropDarkTexture
+        return PlayerBackdropState(
+            key: "\(track?.id ?? "")-\(isLightTone)-\(isImmersive)-\(topHex)-\(bottomHex)-\(tex != nil)",
+            isLight: isLightTone,
+            isImmersive: isImmersive,
+            topHex: topHex,
+            bottomHex: bottomHex,
+            hasTexture: tex != nil,
+            textureImage: tex,
+            coverImage: player.currentCoverImage
+        )
+    }
+
+    private var lyricTransition: Animation {
+        reduceMotion
+            ? .linear(duration: 0.01)
+            : .timingCurve(0.25, 0.78, 0.22, 1.0, duration: 0.38)
     }
 
     var body: some View {
-        Group {
-            if let track {
-                VStack(spacing: 0) {
-                    if showFullLyrics {
-                        lyricsHeader(track)
-                        fullLyricsView
-                    } else if isImmersive {
-                        immersiveCoverHero(track)
-                        Spacer(minLength: 6)
-                        trackMetaAndPreview(track)
-                    } else {
-                        coverModeHeader
-                        Spacer(minLength: 10)
-                        classicCoverHero(track)
-                        Spacer(minLength: 10)
-                        trackMetaAndPreview(track)
-                    }
+        GeometryReader { screen in
+            ZStack {
+                if let track {
+                    mainPlayerStage(track: track, screen: screen)
+                        .blur(radius: anySheetOpen ? 6 : 0)
+                        .animation(.easeOut(duration: 0.24), value: anySheetOpen)
+                }
 
-                    // Bottom timeline, quality badge, and transport controls
-                    VStack(spacing: 14) {
-                        timelineSection
-                        transportSection
+                // In-player frosted glass sheets sharing the current blurred cover backdrop
+                if showQueueSheet {
+                    PlayerQueueSheet {
+                        withAnimation(.easeOut(duration: 0.24)) { showQueueSheet = false }
                     }
-                    .padding(.horizontal, 26)
-                    .padding(.top, 10)
-                    .padding(.bottom, 22)
+                    .environment(player)
+                    .zIndex(30)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                Color.clear
-            }
-        }
-        .background {
-            playerBackdrop
-                .ignoresSafeArea()
-        }
-        .preferredColorScheme(.dark)
-        .offset(y: max(0, dragOffset))
-        .gesture(
-            DragGesture(minimumDistance: 16)
-                .onChanged { value in
-                    if !showFullLyrics && value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) {
-                        dragOffset = value.translation.height
+
+                if showQualitySheet {
+                    PlayerQualitySheet {
+                        withAnimation(.easeOut(duration: 0.24)) { showQualitySheet = false }
                     }
+                    .environment(player)
+                    .zIndex(31)
                 }
-                .onEnded { value in
-                    if !showFullLyrics && (value.translation.height > 120 || value.predictedEndTranslation.height > 260) {
-                        dismiss()
-                    } else {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                            dragOffset = 0
+
+                if showMoreSheet, let track {
+                    PlayerMoreSheet(
+                        track: track,
+                        onAddToPlaylist: onAddToPlaylist,
+                        onNavigateCollection: onNavigateCollection,
+                        onClose: {
+                            withAnimation(.easeOut(duration: 0.24)) { showMoreSheet = false }
                         }
-                    }
-                }
-        )
-        .sheet(isPresented: $showQueueSheet) {
-            QueueSheetView()
-                .environment(player)
-                .environment(account)
-        }
-        .sheet(isPresented: $showQualitySheet) {
-            QualitySheetView()
-                .environment(player)
-        }
-        .sheet(isPresented: $showTrackInfo) {
-            if let track {
-                TrackInfoSheetView(track: track)
-            }
-        }
-    }
-
-    // MARK: - Backdrop
-
-    private var playerBackdrop: some View {
-        LinearGradient(colors: [topColor, bottomColor], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay {
-                if let url = track?.resolvedCoverURL {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let img) = phase {
-                            img
-                                .resizable()
-                                .scaledToFill()
-                                .blur(radius: 68)
-                                .saturation(1.3)
-                                .opacity(0.45)
-                        }
-                    }
+                    )
+                    .environment(account)
+                    .environment(player)
+                    .zIndex(32)
                 }
             }
-            .overlay {
-                LinearGradient(
-                    colors: [.black.opacity(0.14), .black.opacity(0.32), .black.opacity(0.56)],
-                    startPoint: .top,
-                    endPoint: .bottom
+            .frame(width: screen.size.width, height: screen.size.height)
+            .background {
+                PlayerSkyBackdrop(
+                    current: backdropState,
+                    isPlaying: player.isPlaying,
+                    showFullLyrics: showFullLyrics
                 )
+                .ignoresSafeArea()
             }
-            .clipped()
+            .offset(y: max(0, dragOffset))
+            .simultaneousGesture(dismissGesture(screenHeight: screen.size.height))
+        }
+        .onChange(of: player.lyrics.isEmpty) { _, empty in
+            if empty && showFullLyrics {
+                withAnimation(lyricTransition) { showFullLyrics = false }
+            }
+        }
     }
 
-    // MARK: - Headers
+    private var anySheetOpen: Bool {
+        showQueueSheet || showQualitySheet || showMoreSheet
+    }
 
-    private var coverModeHeader: some View {
-        HStack {
+    // MARK: - Main Stage
+
+    @ViewBuilder
+    private func mainPlayerStage(track: Track, screen: GeometryProxy) -> some View {
+        let safeTop = screen.safeAreaInsets.top
+        let width = screen.size.width
+        let safeHeight = screen.size.height
+
+        VStack(spacing: 0) {
+            if showFullLyrics {
+                // Portrait full-screen lyrics: NO close button, NO blank top row (`mobile.css` line 1065)
+                lyricsHeader(track)
+                    .padding(.top, 10)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+
+                fullLyricsView
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity.combined(with: .offset(y: 10)))
+            } else if isImmersive {
+                immersiveStageContent(track: track, width: width, safeHeight: safeHeight, safeTop: safeTop)
+            } else {
+                classicStageContent(track: track, width: width, safeHeight: safeHeight)
+            }
+
+            // Bottom timeline + 2-row transport anchored consistently across cover & full-lyrics views
+            VStack(spacing: 4) {
+                timelineSection
+                transportSection
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Classic Cover Stage (`mobile.css` lines 1573-1599)
+
+    @ViewBuilder
+    private func classicStageContent(track: Track, width: CGFloat, safeHeight: CGFloat) -> some View {
+        let coverSide = min(width - 40, max(180, safeHeight - 310), 410)
+        let previewRows = classicPreviewLineCount(safeHeight: safeHeight, coverSide: coverSide)
+
+        VStack(spacing: 0) {
+            // Top-left circular glass close button (`36pt` glass disc inside `46x46pt` hit target)
+            HStack {
+                closeButton
+                Spacer()
+            }
+            .padding(.horizontal, 15)
+            .padding(.top, 4)
+
+            Spacer(minLength: 10)
+
+            // Square artwork aligned with timeline width (`width - 40`), 18pt radius, no pause shrink
             Button {
-                dismiss()
+                openFullLyricsIfAvailable()
             } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .enjoyGlassCircle()
+                CrossfadeCoverArtwork(
+                    image: player.currentCoverImage,
+                    fallbackURL: track.resolvedCoverURL,
+                    cornerRadius: 18,
+                    immersiveFeather: false
+                )
+                .frame(width: coverSide, height: coverSide)
+                .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
+                .shadow(color: Color(red: 8 / 255, green: 9 / 255, blue: 13 / 255).opacity(0.24), radius: 22, y: 12)
             }
             .buttonStyle(.plain)
-            .frame(width: 46, height: 46)
-            .accessibilityLabel("收起播放页")
+            .frame(maxWidth: .infinity)
 
-            Spacer()
+            Spacer(minLength: 12)
+
+            trackMetaAndPreview(track: track, maxPreviewLines: previewRows, immersive: false)
+                .padding(.horizontal, 20)
+                .transition(.opacity.combined(with: .offset(y: 9)))
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Immersive Full-Bleed Cover Stage (`mobile.css` lines 1085-1113, 1178-1190)
+
+    @ViewBuilder
+    private func immersiveStageContent(track: Track, width: CGFloat, safeHeight: CGFloat, safeTop: CGFloat) -> some View {
+        // Total physical poster height starts at physical y = 0 (behind status bar) down to feathered edge
+        let fullHeight = safeHeight + safeTop
+        let reservedBelow: CGFloat = safeHeight >= 720 ? 310 : 275
+        let posterHeight = min(width * 1.12, max(240, fullHeight - reservedBelow), 694)
+        let visiblePosterBelowSafeTop = max(160, posterHeight - safeTop)
+        let previewRows = immersivePreviewLineCount(availableBelow: safeHeight - visiblePosterBelowSafeTop - 165)
+
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                // Anchor poster at bottom so its top `safeTop` extends seamlessly behind the status bar
+                Color.clear
+                    .frame(width: width, height: visiblePosterBelowSafeTop)
+                    .overlay(alignment: .bottom) {
+                        Button {
+                            openFullLyricsIfAvailable()
+                        } label: {
+                            CrossfadeCoverArtwork(
+                                image: player.currentCoverImage,
+                                fallbackURL: track.resolvedCoverURL,
+                                cornerRadius: 0,
+                                immersiveFeather: true
+                            )
+                            .frame(width: width, height: posterHeight)
+                            .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                // Top-left 36pt circular glass close button safely below Dynamic Island
+                closeButton
+                    .padding(.leading, 15)
+                    .padding(.top, 4)
+            }
+            .frame(width: width, height: visiblePosterBelowSafeTop)
+
+            // Meta sits seamlessly at the feathered edge of the immersive poster
+            trackMetaAndPreview(track: track, maxPreviewLines: previewRows, immersive: true)
+                .padding(.horizontal, 20)
+                .padding(.top, 2)
+                .transition(.opacity.combined(with: .offset(y: 9)))
+
+            Spacer(minLength: 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Headers & Chrome Buttons
+
+    private var closeButton: some View {
+        Button {
+            onDismiss()
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(isLightTone ? inkColor : .white)
+                .frame(width: 36, height: 36)
+                .modifier(PlayerGlassDisc(isLightTone: isLightTone, showSpecularRing: false))
+                .frame(width: 46, height: 46)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("收起播放页")
     }
 
     private func lyricsHeader(_ track: Track) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 11) {
             Button {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                withAnimation(lyricTransition) {
                     showFullLyrics = false
                 }
             } label: {
                 HStack(spacing: 11) {
-                    CoverImage(url: track.thumbnailCoverURL, cornerRadius: 9)
-                        .frame(width: 50, height: 50)
+                    CrossfadeCoverArtwork(
+                        image: player.currentCoverImage,
+                        fallbackURL: track.thumbnailCoverURL,
+                        cornerRadius: 8,
+                        immersiveFeather: false
+                    )
+                    .frame(width: 50, height: 50)
+                    .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
+
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title)
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
+                        MarqueeTitleText(
+                            text: track.title,
+                            font: .system(size: 16, weight: .bold),
+                            color: .white,
+                            tracking: -0.2
+                        )
+                        .frame(height: 21)
+
                         Text(track.artist)
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.75))
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white.opacity(0.76))
                             .lineLimit(1)
                     }
                 }
@@ -181,223 +323,147 @@ struct PlayerView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("返回大封面")
 
-            actionButtons(track)
+            actionButtons(track, forceDarkGlass: true)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
+        .frame(height: 50)
     }
 
-    // MARK: - Cover & Meta
+    // MARK: - Track Meta + Adaptive Multi-Line Lyric Preview
 
-    @ViewBuilder
-    private func classicCoverHero(_ track: Track) -> some View {
-        Button {
-            if !player.lyrics.isEmpty {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                    showFullLyrics = true
-                }
-            }
-        } label: {
-            CoverImage(url: track.resolvedCoverURL, cornerRadius: 20)
-                .frame(maxWidth: 316, maxHeight: 316)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
-                )
-                .shadow(color: .black.opacity(0.42), radius: 28, y: 14)
-                .scaleEffect(player.isPlaying ? 1.0 : 0.90)
-                .animation(.spring(response: 0.42, dampingFraction: 0.78), value: player.isPlaying)
-                .padding(.horizontal, 28)
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private func immersiveCoverHero(_ track: Track) -> some View {
-        ZStack(alignment: .topLeading) {
-            Button {
-                if !player.lyrics.isEmpty {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        showFullLyrics = true
-                    }
-                }
-            } label: {
-                Color.clear
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(maxHeight: 420)
-                    .overlay {
-                        AsyncImage(url: track.resolvedCoverURL) { phase in
-                            if case .success(let img) = phase {
-                                img
-                                    .resizable()
-                                    .scaledToFill()
-                            } else {
-                                Color.white.opacity(0.06)
-                            }
-                        }
-                    }
-                    .clipped()
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: 0.72),
-                                .init(color: .black.opacity(0.45), location: 0.90),
-                                .init(color: .clear, location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-            }
-            .buttonStyle(.plain)
-            .ignoresSafeArea(edges: .top)
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .enjoyGlassCircle()
-            }
-            .buttonStyle(.plain)
-            .frame(width: 46, height: 46)
-            .padding(.leading, 18)
-            .padding(.top, 6)
-            .accessibilityLabel("收起播放页")
-        }
-    }
-
-    private func trackMetaAndPreview(_ track: Track) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func trackMetaAndPreview(track: Track, maxPreviewLines: Int, immersive: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(track.title)
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(track.album.isEmpty ? track.artist : "\(track.artist) · \(track.album)")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.76))
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 3) {
+                    MarqueeTitleText(
+                        text: track.title,
+                        font: .system(size: immersive ? 23 : 21, weight: .bold),
+                        color: inkColor,
+                        tracking: -0.35
+                    )
+                    .frame(height: immersive ? 29 : 26)
+
+                    // Artist-only subtitle matching Web App `#now-artist` (tappable to open artist)
+                    artistSubtitle(track, immersive: immersive)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                actionButtons(track)
+                actionButtons(track, forceDarkGlass: !isLightTone)
             }
 
-            // 3-line lyric preview (tap to open full lyrics)
-            if !player.lyrics.isEmpty {
+            if maxPreviewLines > 0 && !player.lyrics.isEmpty {
                 Button {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        showFullLyrics = true
-                    }
+                    openFullLyricsIfAvailable()
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        let idx = max(0, player.activeLyricIndex)
-                        ForEach(idx..<min(player.lyrics.count, idx + 3), id: \.self) { i in
-                            Text(player.lyrics[i].text)
-                                .font(i == idx ? .subheadline.weight(.semibold) : .footnote)
-                                .foregroundStyle(i == idx ? .white : .white.opacity(0.62))
+                    let slice = previewLyricSlice(maxLines: maxPreviewLines)
+                    VStack(alignment: .leading, spacing: immersive ? 4 : 2) {
+                        ForEach(Array(slice.enumerated()), id: \.offset) { offset, entry in
+                            let isCurrent = entry.index == player.activeLyricIndex
+                            Text(entry.line.text)
+                                .font(.system(
+                                    size: isCurrent ? (immersive ? 16.5 : 15) : (immersive ? 14 : 13.5),
+                                    weight: isCurrent ? .semibold : .regular
+                                ))
+                                .foregroundStyle(isCurrent ? inkColor : mutedInkColor.opacity(immersive ? 0.92 : 0.86))
                                 .lineLimit(1)
+                                .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                                .animation(.easeOut(duration: 0.22), value: player.activeLyricIndex)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 2)
+                    .padding(.top, immersive ? 12 : 8)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("展开完整歌词")
             }
         }
-        .padding(.horizontal, 26)
-        .padding(.bottom, 6)
     }
 
-    private func actionButtons(_ track: Track) -> some View {
-        HStack(spacing: 8) {
+    @ViewBuilder
+    private func artistSubtitle(_ track: Track, immersive: Bool) -> some View {
+        let primaryArtist = track.resolvedArtists.first { !($0.id ?? "").isEmpty }
+        if let primaryArtist, let aid = primaryArtist.id {
+            Button {
+                onNavigateCollection(.artist(source: track.catalogSource, id: aid, title: primaryArtist.name))
+            } label: {
+                Text(track.artist)
+                    .font(.system(size: immersive ? 15 : 16))
+                    .foregroundStyle(mutedInkColor)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text(track.artist)
+                .font(.system(size: immersive ? 15 : 16))
+                .foregroundStyle(mutedInkColor)
+                .lineLimit(1)
+        }
+    }
+
+    private func previewLyricSlice(maxLines: Int) -> [(index: Int, line: LyricLine)] {
+        let total = player.lyrics.count
+        guard total > 0, maxLines > 0 else { return [] }
+        let count = min(maxLines, total)
+        let active = max(0, player.activeLyricIndex)
+        // At the tail of the song, backfill earlier lines to keep preview height stable (`DESIGN.md` line 154)
+        let start = min(active, max(0, total - count))
+        return (start..<(start + count)).map { ($0, player.lyrics[$0]) }
+    }
+
+    private func classicPreviewLineCount(safeHeight: CGFloat, coverSide: CGFloat) -> Int {
+        let remaining = safeHeight - coverSide - 235
+        if remaining < 44 { return 0 }
+        if remaining < 68 { return 1 }
+        if remaining < 92 { return 2 }
+        if remaining < 118 { return 3 }
+        if remaining < 144 { return 4 }
+        return 5
+    }
+
+    private func immersivePreviewLineCount(availableBelow: CGFloat) -> Int {
+        if availableBelow < 65 { return 1 }
+        if availableBelow < 90 { return 2 }
+        if availableBelow < 120 { return 3 }
+        if availableBelow < 150 { return 4 }
+        return 5
+    }
+
+    private func actionButtons(_ track: Track, forceDarkGlass: Bool) -> some View {
+        HStack(spacing: 1) {
             Button {
                 Task { await account.toggleFavorite(track) }
             } label: {
                 let fav = account.isFavorite(track)
                 Image(systemName: fav ? "heart.fill" : "heart")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(fav ? EnjoyTheme.favoriteRed : .white)
+                    .foregroundStyle(fav ? EnjoyTheme.favoriteRed : (forceDarkGlass ? .white : inkColor))
                     .frame(width: 36, height: 36)
-                    .enjoyGlassCircle()
+                    .modifier(PlayerGlassDisc(isLightTone: !forceDarkGlass))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .frame(width: 44, height: 44)
+            .accessibilityLabel(account.isFavorite(track) ? "取消收藏" : "收藏歌曲")
 
-            Menu {
-                Button {
-                    onAddToPlaylist(track)
-                } label: {
-                    Label("加入歌单", systemImage: "text.badge.plus")
-                }
-
-                if let albumId = track.resolvedAlbumId {
-                    Button {
-                        onNavigateCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
-                    } label: {
-                        Label("查看专辑", systemImage: "square.stack")
-                    }
-                }
-
-                let artists = track.resolvedArtists.filter { !($0.id ?? "").isEmpty }
-                if artists.count == 1, let first = artists.first, let aid = first.id {
-                    Button {
-                        onNavigateCollection(.artist(source: track.catalogSource, id: aid, title: first.name))
-                    } label: {
-                        Label("查看歌手：\(first.name)", systemImage: "person")
-                    }
-                } else if artists.count > 1 {
-                    Menu("查看歌手") {
-                        ForEach(artists, id: \.name) { artist in
-                            if let aid = artist.id {
-                                Button(artist.name) {
-                                    onNavigateCollection(.artist(source: track.catalogSource, id: aid, title: artist.name))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Button {
-                    showTrackInfo = true
-                } label: {
-                    Label("歌曲信息", systemImage: "info.circle")
-                }
-
-                Divider()
-
-                Menu("封面样式：\(account.playerAppearance.label)") {
-                    ForEach(PlayerAppearance.allCases, id: \.rawValue) { style in
-                        Button {
-                            Task { await account.updatePlayerAppearance(style) }
-                        } label: {
-                            if account.playerAppearance == style {
-                                Label(style.label, systemImage: "checkmark")
-                            } else {
-                                Text(style.label)
-                            }
-                        }
-                    }
-                }
+            Button {
+                withAnimation(.easeOut(duration: 0.24)) { showMoreSheet = true }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(forceDarkGlass ? .white : inkColor)
                     .frame(width: 36, height: 36)
-                    .enjoyGlassCircle()
+                    .modifier(PlayerGlassDisc(isLightTone: !forceDarkGlass))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
-            .frame(width: 44, height: 44)
+            .buttonStyle(.plain)
+            .accessibilityLabel("播放页更多操作")
         }
     }
 
-    // MARK: - Full-Screen Synced Lyrics
+    // MARK: - Full-Screen Synced Lyrics (`mobile.css` lines 1234-1251, 1627-1637)
 
     private var fullLyricsView: some View {
         ScrollViewReader { proxy in
@@ -412,28 +478,33 @@ struct PlayerView: View {
                         .padding(.top, 140)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 18) {
-                        Color.clear.frame(height: 90)
+                        Color.clear.frame(height: 18)
                         ForEach(Array(player.lyrics.enumerated()), id: \.offset) { idx, line in
                             let isCurrent = idx == player.activeLyricIndex
+                            let browsing = Date() < manualLyricBrowseUntil
                             Button {
                                 manualLyricBrowseUntil = .distantPast
                                 player.seek(to: Double(line.timeMs) / 1000.0)
                             } label: {
                                 Text(line.text)
-                                    .font(.system(size: 25, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .opacity(lyricOpacity(index: idx))
-                                    .scaleEffect(isCurrent ? 1.0 : 0.94, anchor: .leading)
+                                    .font(.system(size: 27, weight: .bold))
+                                    .lineSpacing(6)
+                                    .foregroundStyle(isCurrent ? Color.white : Color(hex: "#f4f8ff"))
+                                    .opacity(lyricOpacity(index: idx, browsing: browsing))
+                                    .scaleEffect((isCurrent || browsing || reduceMotion) ? 1.0 : 0.94, anchor: .leading)
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .animation(.easeOut(duration: 0.26), value: player.activeLyricIndex)
+                                    .animation(
+                                        reduceMotion ? nil : .easeOut(duration: isCurrent ? 0.14 : 0.28),
+                                        value: player.activeLyricIndex
+                                    )
                             }
                             .buttonStyle(.plain)
                             .id(idx)
                         }
-                        Color.clear.frame(height: 180)
+                        Color.clear.frame(height: 260)
                     }
-                    .padding(.horizontal, 26)
+                    .padding(.horizontal, 22)
                 }
             }
             .simultaneousGesture(
@@ -444,9 +515,9 @@ struct PlayerView: View {
             .mask(
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.10),
-                        .init(color: .black, location: 0.88),
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .black, location: 0.08),
+                        .init(color: .black, location: 0.81),
                         .init(color: .clear, location: 1.0),
                     ],
                     startPoint: .top,
@@ -455,51 +526,51 @@ struct PlayerView: View {
             )
             .onChange(of: player.activeLyricIndex) { _, newIdx in
                 guard newIdx >= 0, Date() > manualLyricBrowseUntil else { return }
-                withAnimation(.easeOut(duration: 0.32)) {
-                    proxy.scrollTo(newIdx, anchor: UnitPoint(x: 0.5, y: 0.34))
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
+                    proxy.scrollTo(newIdx, anchor: UnitPoint(x: 0.5, y: 0.32))
                 }
             }
             .onAppear {
                 if player.activeLyricIndex >= 0 {
-                    proxy.scrollTo(player.activeLyricIndex, anchor: UnitPoint(x: 0.5, y: 0.34))
+                    proxy.scrollTo(player.activeLyricIndex, anchor: UnitPoint(x: 0.5, y: 0.32))
                 }
             }
         }
     }
 
-    private func lyricOpacity(index: Int) -> Double {
-        if Date() < manualLyricBrowseUntil { return index == player.activeLyricIndex ? 1.0 : 0.82 }
+    /// Exact opacity ladder from `frontend/mobile.css` lines 1245-1251, 1634-1637.
+    private func lyricOpacity(index: Int, browsing: Bool) -> Double {
         if index == player.activeLyricIndex { return 1.0 }
-        if index < player.activeLyricIndex { return 0.36 }
-        let dist = index - player.activeLyricIndex
-        switch dist {
+        if browsing { return 0.85 }
+        if index < player.activeLyricIndex { return 0.34 }
+        switch index - player.activeLyricIndex {
         case 1: return 0.68
-        case 2, 3: return 0.52
-        default: return 0.38
+        case 2, 3: return 0.53
+        default: return 0.43
         }
     }
 
-    // MARK: - Timeline & Transport
+    // MARK: - Timeline + Quality / Scrubbing Lyric Preview (`mobile.css` lines 1031-1055)
 
     private var timelineSection: some View {
         let displayedTime = isScrubbing ? scrubTime : player.currentTime
         let total = max(player.duration, 1)
         let progress = max(0, min(1, displayedTime / total))
+        let scrubLyric = isScrubbing ? player.lyricLine(at: scrubTime)?.text : nil
 
-        return VStack(spacing: 8) {
-            // Sleek Apple Music-style interactive capsule scrubber
+        return VStack(spacing: 2) {
             GeometryReader { geo in
                 let barHeight: CGFloat = isScrubbing ? 10 : 7
                 let width = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(.white.opacity(0.24))
+                        .fill(inkColor.opacity(isLightTone ? 0.14 : 0.24))
                         .frame(height: barHeight)
                     Capsule()
-                        .fill(.white.opacity(isScrubbing ? 1.0 : 0.88))
+                        .fill(inkColor.opacity(isScrubbing ? 1.0 : 0.88))
                         .frame(width: max(barHeight, width * progress), height: barHeight)
                 }
-                .frame(height: 24, alignment: .center)
+                .frame(height: 30, alignment: .center)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -516,61 +587,89 @@ struct PlayerView: View {
                             player.seek(to: target)
                         }
                 )
-                .animation(.snappy(duration: 0.16), value: isScrubbing)
+                .animation(.easeOut(duration: 0.14), value: isScrubbing)
             }
-            .frame(height: 24)
+            .frame(height: 30)
 
-            HStack {
-                Text(Track.formatSeconds(displayedTime))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.76))
-
-                Spacer()
-
-                Button {
-                    if player.originalAvailable {
-                        showQualitySheet = true
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: player.quality == .original ? "waveform" : "music.note")
-                            .font(.caption2.weight(.bold))
-                        Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(.white.opacity(0.92))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.white.opacity(player.originalAvailable ? 0.18 : 0.08), in: Capsule())
+            ZStack {
+                HStack {
+                    Text(Track.formatSeconds(displayedTime))
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(mutedInkColor)
+                    Spacer()
+                    Text(player.duration > 0 ? "-\(Track.formatSeconds(max(0, player.duration - displayedTime)))" : "—")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(mutedInkColor)
                 }
-                .buttonStyle(.plain)
-                .disabled(!player.originalAvailable)
 
-                Spacer()
-
-                Text(player.duration > 0 ? "-\(Track.formatSeconds(max(0, player.duration - displayedTime)))" : "—")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.76))
+                // While scrubbing, preview target lyric right between timestamps (`mobile.css` lines 1036-1048)
+                if let scrubLyric, !scrubLyric.isEmpty {
+                    Text(scrubLyric)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(inkColor)
+                        .lineLimit(1)
+                        .padding(.horizontal, 52)
+                } else {
+                    qualityBadgeButton
+                }
             }
-
-            if let status = player.statusMessage, !status.isEmpty {
-                Text(status)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.82))
-            }
+            .frame(minHeight: 32)
         }
     }
 
+    private var qualityBadgeButton: some View {
+        Button {
+            if player.originalAvailable {
+                withAnimation(.easeOut(duration: 0.24)) { showQualitySheet = true }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: player.quality == .original ? "waveform" : "music.note")
+                    .font(.system(size: 11, weight: .bold))
+                Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(player.originalAvailable ? (isLightTone ? inkColor : .white) : mutedInkColor)
+            .padding(.horizontal, player.originalAvailable ? 11 : 6)
+            .frame(height: 24)
+            .background {
+                if player.originalAvailable {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            Capsule().fill(
+                                isLightTone
+                                    ? Color.black.opacity(0.08)
+                                    : Color(red: 19 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.34)
+                            )
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(.white.opacity(isLightTone ? 0.5 : 0.28), lineWidth: 0.65)
+                        )
+                }
+            }
+            .frame(minHeight: 36)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!player.originalAvailable)
+    }
+
+    // MARK: - Two-Row Transport (`mobile.css` lines 1600-1624, max-width 326pt)
+
     private var transportSection: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 44) {
+        VStack(spacing: 4) {
+            // Row 1: Previous (38pt), Play/Pause (50pt, borderless), Next (38pt)
+            HStack(spacing: 0) {
                 Button {
                     player.step(-1)
                 } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 52, height: 52)
+                    WebSkipGlyph()
+                        .fill(inkColor)
+                        .frame(width: 38, height: 38)
+                        .scaleEffect(x: -1, y: 1)
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("上一首")
@@ -580,14 +679,18 @@ struct PlayerView: View {
                 } label: {
                     ZStack {
                         if player.isLoading {
-                            AudioWaveView(color: .white, height: 26)
+                            AudioWaveView(color: inkColor, height: 24)
+                        } else if player.isPlaying {
+                            WebPauseGlyph(color: inkColor)
+                                .frame(width: 46, height: 46)
                         } else {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 42, weight: .bold))
-                                .foregroundStyle(.white)
+                            WebPlayGlyph()
+                                .fill(inkColor)
+                                .frame(width: 46, height: 46)
                         }
                     }
-                    .frame(width: 68, height: 68)
+                    .frame(maxWidth: .infinity, minHeight: 62)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
@@ -595,191 +698,134 @@ struct PlayerView: View {
                 Button {
                     player.step(1)
                 } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 52, height: 52)
+                    WebSkipGlyph()
+                        .fill(inkColor)
+                        .frame(width: 38, height: 38)
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("下一首")
             }
 
-            HStack {
+            // Row 2: Play Mode (25pt), Lyrics Icon (21x18pt + 36pt glass disc when active), Queue (25pt)
+            HStack(spacing: 0) {
                 Button {
                     player.cycleMode()
+                    flashModeHint(player.playMode.label)
                 } label: {
                     Image(systemName: player.playMode.symbolName)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.86))
-                        .frame(width: 46, height: 46)
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(mutedInkColor)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("播放模式：\(player.playMode.label)")
 
-                Spacer()
-
                 Button {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    withAnimation(lyricTransition) {
                         showFullLyrics.toggle()
                     }
                 } label: {
-                    Image(systemName: showFullLyrics ? "quote.bubble.fill" : "quote.bubble")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(showFullLyrics ? .white : .white.opacity(0.76))
-                        .frame(width: 38, height: 38)
-                        .background(showFullLyrics ? .white.opacity(0.22) : .clear, in: Circle())
-                        .frame(width: 46, height: 46)
+                    ZStack {
+                        if showFullLyrics {
+                            WebLyricsIcon(color: .white)
+                                .frame(width: 36, height: 36)
+                                .modifier(PlayerGlassDisc(isLightTone: false))
+                        } else {
+                            WebLyricsIcon(color: mutedInkColor.opacity(player.lyrics.isEmpty ? 0.45 : 1.0))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!showFullLyrics && player.lyrics.isEmpty)
                 .accessibilityLabel("歌词")
 
-                Spacer()
-
                 Button {
-                    showQueueSheet = true
+                    withAnimation(.easeOut(duration: 0.24)) { showQueueSheet = true }
                 } label: {
                     Image(systemName: "list.bullet")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.86))
-                        .frame(width: 46, height: 46)
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(mutedInkColor)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("播放队列")
             }
-            .padding(.horizontal, 12)
+
+            if let hint = modeHintText ?? player.statusMessage, !hint.isEmpty {
+                Text(hint)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(mutedInkColor)
+                    .padding(.top, 2)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: 326)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Gestures & Helpers
+
+    private func openFullLyricsIfAvailable() {
+        guard !player.lyrics.isEmpty else { return }
+        withAnimation(lyricTransition) {
+            showFullLyrics = true
         }
     }
-}
 
-// MARK: - Supporting Player Sheets
-
-private struct QueueSheetView: View {
-    @Environment(PlaybackEngine.self) private var player
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(Array(player.queue.enumerated()), id: \.offset) { idx, item in
-                    let isCurrent = idx == player.currentIndex
-                    HStack(spacing: 12) {
-                        CoverImage(url: item.thumbnailCoverURL, cornerRadius: 8)
-                            .frame(width: 42, height: 42)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title)
-                                .font(.subheadline.weight(isCurrent ? .bold : .medium))
-                                .foregroundStyle(isCurrent ? Color.accentColor : .primary)
-                                .lineLimit(1)
-                            Text(item.artist)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        if isCurrent && player.isPlaying {
-                            AudioWaveView(color: .accentColor, height: 14)
-                        } else if !isCurrent {
-                            Button {
-                                player.removeFromQueue(at: idx)
-                            } label: {
-                                Image(systemName: "minus.circle")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        player.playFromQueue(index: idx)
-                    }
-                }
-            }
-            .navigationTitle("播放队列 (\(player.queue.count))")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        player.cycleMode()
-                    } label: {
-                        Label(player.playMode.label, systemImage: player.playMode.symbolName)
-                            .font(.subheadline)
-                    }
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
+    private func flashModeHint(_ label: String) {
+        modeHintTask?.cancel()
+        withAnimation(.easeOut(duration: 0.16)) { modeHintText = label }
+        modeHintTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.24)) { modeHintText = nil }
         }
-        .presentationDetents([.medium, .large])
     }
-}
 
-private struct QualitySheetView: View {
-    @Environment(PlaybackEngine.self) private var player
-    @Environment(\.dismiss) private var dismiss
+    /// Supports BOTH vertical pull-down (on cover/close area when not in full lyrics)
+    /// AND left-edge horizontal swipe (within 44pt of left edge, converted into smooth vertical dismiss)
+    /// matching `frontend/mobile.js` (`wirePlayerPull` + `wirePlayerSwipe`).
+    private func dismissGesture(screenHeight: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { value in
+                guard !anySheetOpen && !isScrubbing else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                let isLeftEdge = value.startLocation.x <= 44 && dx > 0 && abs(dx) > abs(dy) * 1.15
+                let isVerticalPull = !showFullLyrics && dy > 0 && abs(dy) > abs(dx)
 
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(AudioQuality.allCases, id: \.rawValue) { q in
-                    Button {
-                        player.switchQuality(to: q)
-                        dismiss()
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(q.label)
-                                    .font(.headline)
-                                    .foregroundStyle(.primary)
-                                Text(q.detail)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if player.quality == q {
-                                Image(systemName: "checkmark")
-                                    .font(.headline)
-                                    .foregroundStyle(Color.accentColor)
-                            }
-                        }
-                        .padding(.vertical, 4)
+                if isLeftEdge {
+                    dragOffset = max(0, dx)
+                } else if isVerticalPull {
+                    dragOffset = max(0, dy)
+                }
+            }
+            .onEnded { value in
+                guard dragOffset > 0 else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                let isLeftEdge = value.startLocation.x <= 44 && dx > 0 && abs(dx) > abs(dy) * 1.15
+                let distance = isLeftEdge ? dx : dy
+                let predicted = isLeftEdge ? value.predictedEndTranslation.width : value.predictedEndTranslation.height
+
+                let shouldDismiss = isLeftEdge
+                    ? (distance >= 90 || predicted >= 210)
+                    : (distance >= screenHeight * 0.20 || predicted >= 260)
+
+                if shouldDismiss {
+                    onDismiss()
+                    dragOffset = 0
+                } else {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        dragOffset = 0
                     }
                 }
             }
-            .navigationTitle("音乐品质")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.fraction(0.36)])
-    }
-}
-
-private struct TrackInfoSheetView: View {
-    @Environment(\.dismiss) private var dismiss
-    let track: Track
-
-    var body: some View {
-        NavigationStack {
-            List {
-                LabeledContent("歌曲", value: track.title)
-                LabeledContent("歌手", value: track.artist)
-                LabeledContent("专辑", value: track.album.isEmpty ? "—" : track.album)
-                LabeledContent("时长", value: track.formattedDuration)
-                LabeledContent("曲库编号", value: track.id)
-            }
-            .navigationTitle("歌曲信息")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium])
     }
 }

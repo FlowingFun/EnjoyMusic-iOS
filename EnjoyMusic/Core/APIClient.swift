@@ -319,26 +319,30 @@ final class APIClient: @unchecked Sendable {
         return try await send(path: "/api/catalog/\(kind)/\(encSource)/\(encID)", authenticated: false)
     }
 
-    func fetchTrackDetail(trackId: String) async throws -> TrackDetailResponse {
+    func fetchTrackDetail(source: String = "local", trackId: String) async throws -> TrackDetailResponse {
+        let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
         let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
-        return try await send(path: "/api/tracks/local/\(encID)", query: [URLQueryItem(name: "coverStyle", value: "1")], authenticated: false)
+        return try await send(path: "/api/tracks/\(encSource)/\(encID)", query: [URLQueryItem(name: "coverStyle", value: "1")], authenticated: false)
     }
 
-    func fetchLyrics(trackId: String) async throws -> [LyricLine] {
+    func fetchLyrics(source: String = "local", trackId: String) async throws -> [LyricLine] {
+        let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
         let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
-        let response: LyricsResponse = try await send(path: "/api/tracks/local/\(encID)/lyrics", authenticated: false)
+        let response: LyricsResponse = try await send(path: "/api/tracks/\(encSource)/\(encID)/lyrics", authenticated: false)
         return response.lines
     }
 
-    func fetchPlayback(trackId: String, originalQuality: Bool = false) async throws -> PlaybackResponse {
+    func fetchPlayback(source: String = "local", trackId: String, originalQuality: Bool = false) async throws -> PlaybackResponse {
+        let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
         let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
         let query = originalQuality ? [URLQueryItem(name: "quality", value: "original")] : []
-        return try await send(path: "/api/tracks/local/\(encID)/play", query: query, authenticated: true)
+        return try await send(path: "/api/tracks/\(encSource)/\(encID)/play", query: query, authenticated: true)
     }
 
-    func fetchFallback(trackId: String) async throws -> PlaybackResponse {
+    func fetchFallback(source: String = "local", trackId: String) async throws -> PlaybackResponse {
+        let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
         let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
-        return try await send(path: "/api/tracks/local/\(encID)/fallback", authenticated: true)
+        return try await send(path: "/api/tracks/\(encSource)/\(encID)/fallback", authenticated: true)
     }
 }
 

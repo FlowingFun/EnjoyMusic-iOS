@@ -158,10 +158,21 @@ struct CoverThemePalette: Codable, Equatable, Sendable {
     let bottom: String
 }
 
+struct CoverBackdropTexture: Codable, Equatable, Sendable {
+    let background: String?
+    let shadeStyle: String?
+}
+
+struct CoverClassicBackdrops: Codable, Equatable, Sendable {
+    let dark: CoverBackdropTexture?
+    let light: CoverBackdropTexture?
+}
+
 struct CoverStyle: Codable, Equatable, Sendable {
     let coverUrl: String?
     let light: CoverThemePalette?
     let dark: CoverThemePalette?
+    let classic: CoverClassicBackdrops?
 }
 
 struct FeaturedAlbum: Codable, Identifiable, Equatable, Hashable, Sendable {

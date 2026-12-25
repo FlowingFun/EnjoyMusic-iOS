@@ -18,92 +18,107 @@ struct MainTabView: View {
     @State private var playlistPickerTrack: Track?
 
     var body: some View {
-        @Bindable var bindablePlayer = player
-
-        ZStack(alignment: .bottom) {
-            TabView(selection: $selectedTab) {
-                NavigationStack(path: $homePath) {
-                    HomeView(
-                        onOpenSettings: { selectedTab = .settings },
-                        onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { homePath.append($0) }
-                    )
-                    .navigationDestination(for: CollectionRoute.self) { route in
-                        CollectionDetailView(
-                            route: route,
+        ZStack {
+            ZStack(alignment: .bottom) {
+                TabView(selection: $selectedTab) {
+                    NavigationStack(path: $homePath) {
+                        HomeView(
+                            onOpenSettings: { selectedTab = .settings },
                             onAddToPlaylist: { playlistPickerTrack = $0 },
                             onOpenCollection: { homePath.append($0) }
                         )
+                        .navigationDestination(for: CollectionRoute.self) { route in
+                            CollectionDetailView(
+                                route: route,
+                                onAddToPlaylist: { playlistPickerTrack = $0 },
+                                onOpenCollection: { homePath.append($0) }
+                            )
+                        }
                     }
-                }
-                .tabItem { Label("乐己", systemImage: "music.note.house.fill") }
-                .tag(MainTab.home)
+                    .tabItem { Label("乐己", systemImage: "music.note.house.fill") }
+                    .tag(MainTab.home)
 
-                NavigationStack(path: $explorePath) {
-                    ExploreView(
-                        onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { explorePath.append($0) }
-                    )
-                    .navigationDestination(for: CollectionRoute.self) { route in
-                        CollectionDetailView(
-                            route: route,
+                    NavigationStack(path: $explorePath) {
+                        ExploreView(
                             onAddToPlaylist: { playlistPickerTrack = $0 },
                             onOpenCollection: { explorePath.append($0) }
                         )
+                        .navigationDestination(for: CollectionRoute.self) { route in
+                            CollectionDetailView(
+                                route: route,
+                                onAddToPlaylist: { playlistPickerTrack = $0 },
+                                onOpenCollection: { explorePath.append($0) }
+                            )
+                        }
                     }
-                }
-                .tabItem { Label("发现", systemImage: "safari.fill") }
-                .tag(MainTab.explore)
+                    .tabItem { Label("发现", systemImage: "safari.fill") }
+                    .tag(MainTab.explore)
 
-                NavigationStack(path: $libraryPath) {
-                    LibraryView(
-                        onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { libraryPath.append($0) }
-                    )
-                    .navigationDestination(for: CollectionRoute.self) { route in
-                        CollectionDetailView(
-                            route: route,
+                    NavigationStack(path: $libraryPath) {
+                        LibraryView(
                             onAddToPlaylist: { playlistPickerTrack = $0 },
                             onOpenCollection: { libraryPath.append($0) }
                         )
+                        .navigationDestination(for: CollectionRoute.self) { route in
+                            CollectionDetailView(
+                                route: route,
+                                onAddToPlaylist: { playlistPickerTrack = $0 },
+                                onOpenCollection: { libraryPath.append($0) }
+                            )
+                        }
                     }
-                }
-                .tabItem { Label("音乐库", systemImage: "square.stack.fill") }
-                .tag(MainTab.library)
+                    .tabItem { Label("音乐库", systemImage: "square.stack.fill") }
+                    .tag(MainTab.library)
 
-                NavigationStack {
-                    SettingsView()
+                    NavigationStack {
+                        SettingsView()
+                    }
+                    .tabItem { Label("设置", systemImage: "gearshape.fill") }
+                    .tag(MainTab.settings)
                 }
-                .tabItem { Label("设置", systemImage: "gearshape.fill") }
-                .tag(MainTab.settings)
+
+                if player.currentTrack != nil {
+                    FloatingMiniPlayer()
+                        .padding(.bottom, 64)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .allowsHitTesting(!player.isPlayerPresented)
+            .accessibilityHidden(player.isPlayerPresented)
 
-            if player.currentTrack != nil {
-                FloatingMiniPlayer()
-                    .padding(.bottom, 64)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            // Full-screen player overlay keeps the browsing canvas & scroll position mounted underneath
+            // so pulling down or edge-swiping smoothly reveals the exact page behind it, matching Web App.
+            if player.isPlayerPresented && player.currentTrack != nil {
+                PlayerView(
+                    onDismiss: {
+                        withAnimation(.timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.32)) {
+                            player.isPlayerPresented = false
+                        }
+                    },
+                    onAddToPlaylist: { track in
+                        playlistPickerTrack = track
+                    },
+                    onNavigateCollection: { route in
+                        withAnimation(.timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.28)) {
+                            player.isPlayerPresented = false
+                        }
+                        switch selectedTab {
+                        case .home: homePath.append(route)
+                        case .explore: explorePath.append(route)
+                        case .library: libraryPath.append(route)
+                        case .settings:
+                            selectedTab = .home
+                            homePath.append(route)
+                        }
+                    }
+                )
+                .environment(account)
+                .environment(player)
+                .transition(.move(edge: .bottom))
+                .zIndex(20)
             }
         }
-        .fullScreenCover(isPresented: $bindablePlayer.isPlayerPresented) {
-            PlayerView(
-                onAddToPlaylist: { track in
-                    playlistPickerTrack = track
-                },
-                onNavigateCollection: { route in
-                    player.isPlayerPresented = false
-                    switch selectedTab {
-                    case .home: homePath.append(route)
-                    case .explore: explorePath.append(route)
-                    case .library: libraryPath.append(route)
-                    case .settings:
-                        selectedTab = .home
-                        homePath.append(route)
-                    }
-                }
-            )
-            .environment(account)
-            .environment(player)
-        }
+        .animation(.timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.34), value: player.isPlayerPresented)
         .sheet(item: $playlistPickerTrack) { track in
             PlaylistPickerSheet(track: track)
                 .environment(account)
