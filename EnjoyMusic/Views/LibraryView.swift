@@ -172,7 +172,7 @@ struct LibraryView: View {
                     .padding(.horizontal, 16)
                 }
                 .padding(.top, 12)
-                .padding(.bottom, player.currentTrack != nil ? 112 : 32)
+                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
             }
             .refreshable {
                 try? await account.refreshState(force: true)
@@ -274,7 +274,7 @@ private struct TrackCollectionListView: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, player.currentTrack != nil ? 112 : 32)
+                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
             }
         }
         .navigationTitle(title)
@@ -375,7 +375,7 @@ private struct PlaylistsDirectoryView: View {
                     }
                 }
                 .padding(.top, 10)
-                .padding(.bottom, player.currentTrack != nil ? 112 : 32)
+                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
             }
         }
         .navigationTitle("歌单")
@@ -508,7 +508,7 @@ private struct UserPlaylistDetailView: View {
                         }
                     }
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack != nil ? 112 : 32)
+                    .padding(.bottom, player.currentTrack != nil ? 152 : 86)
                 }
             }
         }
@@ -609,7 +609,7 @@ private struct SavedCollectionsListView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack != nil ? 112 : 32)
+                    .padding(.bottom, player.currentTrack != nil ? 152 : 86)
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
                         ForEach(items, id: \.uniqueKey) { item in
@@ -635,7 +635,7 @@ private struct SavedCollectionsListView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack != nil ? 112 : 32)
+                    .padding(.bottom, player.currentTrack != nil ? 152 : 86)
                 }
             }
         }

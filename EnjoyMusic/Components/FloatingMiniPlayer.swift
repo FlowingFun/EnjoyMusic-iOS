@@ -7,6 +7,8 @@ struct FloatingMiniPlayer: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
+    var isDetailPage: Bool = false
+
     var body: some View {
         if let track = player.currentTrack {
             HStack(spacing: 4) {
@@ -84,8 +86,21 @@ struct FloatingMiniPlayer: View {
             .padding(.leading, 9)
             .padding(.trailing, 5)
             .frame(minHeight: 58)
+            .frame(maxWidth: isDetailPage ? 660 : 420)
             .background {
-                if let url = track.thumbnailCoverURL {
+                if let cover = player.currentCoverImage {
+                    Color.clear
+                        .overlay {
+                            Image(uiImage: cover)
+                                .resizable()
+                                .scaledToFill()
+                                .blur(radius: 18)
+                                .saturation(1.45)
+                                .opacity(0.28)
+                        }
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
+                } else if let url = track.thumbnailCoverURL {
                     Color.clear
                         .overlay {
                             AsyncImage(url: url) { phase in
@@ -93,17 +108,18 @@ struct FloatingMiniPlayer: View {
                                     image
                                         .resizable()
                                         .scaledToFill()
-                                        .blur(radius: 26)
-                                        .opacity(0.20)
+                                        .blur(radius: 18)
+                                        .saturation(1.45)
+                                        .opacity(0.28)
                                 }
                             }
                         }
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
                 }
             }
-            .enjoyGlass(cornerRadius: 22, interactive: true)
-            .padding(.horizontal, 16)
+            .enjoyGlass(cornerRadius: 29, interactive: false)
+            .padding(.horizontal, isDetailPage ? 12 : 24)
         }
     }
 }

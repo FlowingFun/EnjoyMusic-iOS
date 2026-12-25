@@ -50,7 +50,7 @@ struct ExploreView: View {
                         searchResultsSection
                     }
                 }
-                .padding(.bottom, player.currentTrack != nil ? 112 : 32)
+                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable {

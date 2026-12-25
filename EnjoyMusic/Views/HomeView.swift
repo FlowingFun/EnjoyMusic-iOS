@@ -86,7 +86,7 @@ struct HomeView: View {
                     }
                 }
                 }
-                .padding(.bottom, player.currentTrack != nil ? 108 : 32)
+                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
             }
             .refreshable {
                 await load()

@@ -57,7 +57,7 @@ struct SettingsView: View {
                     logoutSection
                 }
                 .padding(.top, 10)
-                .padding(.bottom, player.currentTrack != nil ? 112 : 36)
+                .padding(.bottom, player.currentTrack != nil ? 152 : 88)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
