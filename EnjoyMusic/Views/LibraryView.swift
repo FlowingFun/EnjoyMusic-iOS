@@ -167,8 +167,9 @@ struct LibraryView: View {
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, player.currentTrack != nil ? 96 : 28)
+            .padding(.bottom, player.currentTrack != nil ? 104 : 28)
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("音乐库")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -279,8 +280,9 @@ private struct TrackCollectionListView: View {
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, player.currentTrack != nil ? 96 : 28)
+            .padding(.bottom, player.currentTrack != nil ? 104 : 28)
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -380,8 +382,9 @@ private struct PlaylistsDirectoryView: View {
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, player.currentTrack != nil ? 96 : 28)
+            .padding(.bottom, player.currentTrack != nil ? 104 : 28)
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("歌单")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -475,9 +478,10 @@ private struct UserPlaylistDetailView: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, player.currentTrack != nil ? 96 : 28)
+                .padding(.bottom, player.currentTrack != nil ? 104 : 28)
             }
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(playlist?.name ?? "歌单")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -598,6 +602,7 @@ private struct SavedCollectionsListView: View {
                 .padding(.bottom, player.currentTrack != nil ? 96 : 28)
             }
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }

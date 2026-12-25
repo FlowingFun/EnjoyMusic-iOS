@@ -6,24 +6,27 @@ struct CoverImage: View {
     var isCircle: Bool = false
 
     var body: some View {
-        Group {
-            if let url {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.2))) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    default:
-                        placeholder
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let url {
+                    AsyncImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.2))) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .scaledToFill()
+                        default:
+                            placeholder
+                        }
                     }
+                } else {
+                    placeholder
                 }
-            } else {
-                placeholder
             }
-        }
-        .aspectRatio(1, contentMode: .fill)
-        .clipShape(shape)
+            .clipped()
+            .clipShape(shape)
+            .contentShape(shape)
     }
 
     private var shape: AnyShape {

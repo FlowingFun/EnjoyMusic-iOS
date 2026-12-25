@@ -56,44 +56,27 @@ struct LoginView: View {
     }
 
     var body: some View {
-        ZStack {
-            // Full-bleed blurred atmospheric backdrop
-            AsyncImage(url: currentPoster.coverURL) { phase in
-                if case .success(let img) = phase {
-                    img
-                        .resizable()
-                        .scaledToFill()
-                        .blur(radius: 42)
-                        .brightness(-0.36)
-                        .saturation(1.4)
-                } else {
-                    Color(hex: "#1c1a24")
-                }
-            }
-            .ignoresSafeArea()
-            .animation(.easeInOut(duration: 0.65), value: selectedIndex)
-
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 20) {
-                    // Top poster hero with soft bottom fade
-                    ZStack(alignment: .bottomLeading) {
-                        AsyncImage(url: currentPoster.coverURL) { phase in
-                            if case .success(let img) = phase {
-                                img
-                                    .resizable()
-                                    .scaledToFill()
-                            } else {
-                                Color.white.opacity(0.08)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                // Top poster hero with soft bottom fade (strictly viewport-bounded)
+                ZStack(alignment: .bottomLeading) {
+                    Color.white.opacity(0.06)
+                        .frame(height: 310)
+                        .overlay {
+                            AsyncImage(url: currentPoster.coverURL) { phase in
+                                if case .success(let img) = phase {
+                                    img
+                                        .resizable()
+                                        .scaledToFill()
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 360)
                         .clipped()
                         .mask(
                             LinearGradient(
                                 stops: [
                                     .init(color: .black, location: 0),
-                                    .init(color: .black, location: 0.65),
+                                    .init(color: .black, location: 0.62),
                                     .init(color: .black.opacity(0.45), location: 0.84),
                                     .init(color: .clear, location: 1.0),
                                 ],
@@ -102,18 +85,21 @@ struct LoginView: View {
                             )
                         )
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(currentPoster.title)
-                                .font(.system(size: 32, weight: .bold))
-                                .foregroundStyle(.white)
-                                .shadow(color: .black.opacity(0.4), radius: 10, y: 2)
-                            Text("\(currentPoster.artist) · \(currentPoster.year)")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.white.opacity(0.88))
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 10)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(currentPoster.title)
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .shadow(color: .black.opacity(0.4), radius: 10, y: 2)
+                        Text("\(currentPoster.artist) · \(currentPoster.year)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .lineLimit(1)
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 10)
+                }
+                .frame(maxWidth: .infinity)
 
                     // Album switcher strip
                     HStack(spacing: 10) {
@@ -298,10 +284,29 @@ struct LoginView: View {
                         .buttonStyle(.plain)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.bottom, 28)
-                }
+                .padding(.bottom, 32)
             }
-            .ignoresSafeArea(edges: .top)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .ignoresSafeArea(edges: .top)
+        .background {
+            Color(hex: "#1c1a24")
+                .overlay {
+                    AsyncImage(url: currentPoster.coverURL) { phase in
+                        if case .success(let img) = phase {
+                            img
+                                .resizable()
+                                .scaledToFill()
+                                .blur(radius: 44)
+                                .brightness(-0.38)
+                                .saturation(1.35)
+                        }
+                    }
+                }
+                .clipped()
+                .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.65), value: selectedIndex)
         }
         .preferredColorScheme(.dark)
         .task(id: isPaused) {

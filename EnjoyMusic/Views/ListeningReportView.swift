@@ -132,6 +132,7 @@ struct ListeningReportView: View {
                 }
                 .padding(.top, 12)
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("听歌统计")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

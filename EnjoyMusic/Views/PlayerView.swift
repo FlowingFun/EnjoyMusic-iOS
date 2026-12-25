@@ -34,11 +34,7 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        ZStack {
-            // Fluid cover-palette backdrop spanning full screen & safe areas
-            playerBackdrop
-                .ignoresSafeArea()
-
+        Group {
             if let track {
                 VStack(spacing: 0) {
                     if showFullLyrics {
@@ -61,7 +57,14 @@ struct PlayerView: View {
                     .padding(.top, 10)
                     .padding(.bottom, 22)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Color.clear
             }
+        }
+        .background {
+            playerBackdrop
+                .ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
         .offset(y: max(0, dragOffset))
@@ -101,26 +104,29 @@ struct PlayerView: View {
     // MARK: - Backdrop
 
     private var playerBackdrop: some View {
-        ZStack {
-            LinearGradient(colors: [topColor, bottomColor], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let url = track?.resolvedCoverURL {
-                AsyncImage(url: url) { phase in
-                    if case .success(let img) = phase {
-                        img
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 68)
-                            .saturation(1.3)
-                            .opacity(0.45)
+        LinearGradient(colors: [topColor, bottomColor], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                if let url = track?.resolvedCoverURL {
+                    AsyncImage(url: url) { phase in
+                        if case .success(let img) = phase {
+                            img
+                                .resizable()
+                                .scaledToFill()
+                                .blur(radius: 68)
+                                .saturation(1.3)
+                                .opacity(0.45)
+                        }
                     }
                 }
             }
-            LinearGradient(
-                colors: [.black.opacity(0.14), .black.opacity(0.32), .black.opacity(0.56)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
+            .overlay {
+                LinearGradient(
+                    colors: [.black.opacity(0.14), .black.opacity(0.32), .black.opacity(0.56)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .clipped()
     }
 
     // MARK: - Headers
@@ -192,7 +198,7 @@ struct PlayerView: View {
         } label: {
             if isImmersive {
                 CoverImage(url: track.resolvedCoverURL, cornerRadius: 24)
-                    .frame(maxWidth: 360, maxHeight: 360)
+                    .frame(maxWidth: 340, maxHeight: 340)
                     .mask(
                         LinearGradient(
                             stops: [
@@ -205,12 +211,12 @@ struct PlayerView: View {
                             endPoint: .bottom
                         )
                     )
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 18)
             } else {
                 CoverImage(url: track.resolvedCoverURL, cornerRadius: 20)
-                    .frame(maxWidth: 320, maxHeight: 320)
+                    .frame(maxWidth: 300, maxHeight: 300)
                     .shadow(color: .black.opacity(0.36), radius: 26, y: 12)
-                    .padding(.horizontal, 28)
+                    .padding(.horizontal, 32)
             }
         }
         .buttonStyle(.plain)

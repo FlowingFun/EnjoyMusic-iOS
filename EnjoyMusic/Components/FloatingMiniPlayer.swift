@@ -64,16 +64,20 @@ struct FloatingMiniPlayer: View {
             .padding(.vertical, 8)
             .background {
                 if let url = track.thumbnailCoverURL {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let image) = phase {
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .blur(radius: 26)
-                                .opacity(0.24)
+                    Color.clear
+                        .overlay {
+                            AsyncImage(url: url) { phase in
+                                if case .success(let image) = phase {
+                                    image
+                                        .resizable()
+                                        .scaledToFill()
+                                        .blur(radius: 26)
+                                        .opacity(0.24)
+                                }
+                            }
                         }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 }
             }
             .enjoyGlass(cornerRadius: 28, interactive: true)

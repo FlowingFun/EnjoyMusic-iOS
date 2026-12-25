@@ -47,8 +47,9 @@ struct HomeView: View {
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, player.currentTrack != nil ? 96 : 28)
+            .padding(.bottom, player.currentTrack != nil ? 104 : 28)
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("精选")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -91,7 +92,7 @@ struct HomeView: View {
                     } label: {
                         ZStack(alignment: .bottomLeading) {
                             CoverImage(url: URL(string: album.coverUrl), cornerRadius: 18)
-                                .frame(width: 292, height: 292)
+                                .frame(width: 280, height: 280)
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(album.name)
@@ -103,15 +104,15 @@ struct HomeView: View {
                                     .foregroundStyle(.white.opacity(0.88))
                                     .lineLimit(1)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(width: 280, alignment: .leading)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                             .background(.ultraThinMaterial.opacity(0.88))
                             .background(Color.black.opacity(0.32))
                         }
-                        .frame(width: 292, height: 292)
+                        .frame(width: 280, height: 280)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
+                        .shadow(color: .black.opacity(0.14), radius: 10, y: 5)
                     }
                     .buttonStyle(.plain)
                 }
@@ -122,67 +123,81 @@ struct HomeView: View {
 
     @ViewBuilder
     private func recommendedTracksSection(_ tracks: [Track]) -> some View {
+        let columnCount = (tracks.count + 1) / 2
         VStack(alignment: .leading, spacing: 12) {
             Text("推荐歌曲")
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 16)
 
-            let rows = [GridItem(.fixed(206), spacing: 12), GridItem(.fixed(206), spacing: 12)]
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: rows, spacing: 12) {
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Button {
-                                player.play(tracks: tracks, startIndex: index, openPlayer: true)
-                            } label: {
-                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
-                                    .frame(width: 146, height: 146)
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(0..<columnCount, id: \.self) { col in
+                        VStack(spacing: 12) {
+                            let topIdx = col * 2
+                            if topIdx < tracks.count {
+                                recommendedTrackCard(tracks[topIdx], allTracks: tracks, index: topIdx)
                             }
-                            .buttonStyle(.plain)
-
-                            Text(track.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(player.currentTrack?.id == track.id ? Color.accentColor : .primary)
-                                .lineLimit(1)
-
-                            HStack(spacing: 4) {
-                                Text(track.artist)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                                if let albumId = track.resolvedAlbumId {
-                                    Button {
-                                        onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
-                                    } label: {
-                                        Image(systemName: "square.stack")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                            let bottomIdx = topIdx + 1
+                            if bottomIdx < tracks.count {
+                                recommendedTrackCard(tracks[bottomIdx], allTracks: tracks, index: bottomIdx)
                             }
-                        }
-                        .frame(width: 146)
-                        .padding(6)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .contextMenu {
-                            Button {
-                                player.addNext(track)
-                            } label: { Label("下一首播放", systemImage: "text.insert") }
-                            Button {
-                                Task { await account.toggleFavorite(track) }
-                            } label: {
-                                Label(account.isFavorite(track) ? "取消收藏" : "收藏歌曲", systemImage: account.isFavorite(track) ? "heart.slash" : "heart")
-                            }
-                            Button {
-                                onAddToPlaylist(track)
-                            } label: { Label("加入歌单", systemImage: "text.badge.plus") }
                         }
                     }
                 }
                 .padding(.horizontal, 16)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func recommendedTrackCard(_ track: Track, allTracks: [Track], index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                player.play(tracks: allTracks, startIndex: index, openPlayer: true)
+            } label: {
+                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
+                    .frame(width: 146, height: 146)
+            }
+            .buttonStyle(.plain)
+
+            Text(track.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(player.currentTrack?.id == track.id ? Color.accentColor : .primary)
+                .lineLimit(1)
+
+            HStack(spacing: 4) {
+                Text(track.artist)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if let albumId = track.resolvedAlbumId {
+                    Button {
+                        onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
+                    } label: {
+                        Image(systemName: "square.stack")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(width: 146, alignment: .leading)
+        .padding(6)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contextMenu {
+            Button {
+                player.addNext(track)
+            } label: { Label("下一首播放", systemImage: "text.insert") }
+            Button {
+                Task { await account.toggleFavorite(track) }
+            } label: {
+                Label(account.isFavorite(track) ? "取消收藏" : "收藏歌曲", systemImage: account.isFavorite(track) ? "heart.slash" : "heart")
+            }
+            Button {
+                onAddToPlaylist(track)
+            } label: { Label("加入歌单", systemImage: "text.badge.plus") }
         }
     }
 
@@ -207,8 +222,9 @@ struct HomeView: View {
                                     .foregroundStyle(.primary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
+                                    .frame(width: 146, height: 38, alignment: .topLeading)
                             }
-                            .frame(width: 146)
+                            .frame(width: 146, alignment: .leading)
                             .padding(6)
                             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }

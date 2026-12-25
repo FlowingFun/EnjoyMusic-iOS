@@ -80,7 +80,7 @@ struct MainTabView: View {
 
             if player.currentTrack != nil {
                 FloatingMiniPlayer()
-                    .padding(.bottom, 58)
+                    .padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
