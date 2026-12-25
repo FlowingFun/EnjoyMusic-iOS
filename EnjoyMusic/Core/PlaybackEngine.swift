@@ -457,11 +457,7 @@ final class PlaybackEngine {
             }
         }
 
-        endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime,
-            object: item,
-            queue: .main
-        ) { [weak self] _ in
+        endObserver = addNonisolatedNotificationObserver(name: .AVPlayerItemDidPlayToEndTime, object: item) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
                 self.step(1, fromEnded: true)
@@ -469,10 +465,9 @@ final class PlaybackEngine {
         }
 
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
-        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
+        timeObserver = addNonisolatedPeriodicTimeObserver(to: avPlayer, interval: interval) { [weak self] sec in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
-                let sec = cmTime.seconds
                 if sec.isFinite && sec >= 0 {
                     self.currentTime = sec
                     self.updateActiveLyric()
@@ -576,13 +571,7 @@ final class PlaybackEngine {
 
     private func observeSystemNotifications() {
         if interruptionObserver == nil {
-            interruptionObserver = NotificationCenter.default.addObserver(
-                forName: AVAudioSession.interruptionNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] note in
-                let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                let rawOptions = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            interruptionObserver = addNonisolatedAudioInterruptionObserver { [weak self] rawType, rawOptions in
                 Task { @MainActor [weak self] in
                     guard let self,
                           let rawType,
@@ -608,12 +597,7 @@ final class PlaybackEngine {
             }
         }
         if routeObserver == nil {
-            routeObserver = NotificationCenter.default.addObserver(
-                forName: AVAudioSession.routeChangeNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] note in
-                let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            routeObserver = addNonisolatedRouteChangeObserver { [weak self] rawReason in
                 Task { @MainActor [weak self] in
                     guard let self,
                           let rawReason,
@@ -823,6 +807,53 @@ private func addNonisolatedPositionTarget(
         }
         handler(positionEvent.positionTime)
         return .success
+    }
+}
+
+private func addNonisolatedPeriodicTimeObserver(
+    to player: AVPlayer,
+    interval: CMTime,
+    onTick: @escaping @Sendable (Double) -> Void
+) -> Any {
+    player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { cmTime in
+        onTick(cmTime.seconds)
+    }
+}
+
+private func addNonisolatedNotificationObserver(
+    name: Notification.Name,
+    object: Any?,
+    onFire: @escaping @Sendable () -> Void
+) -> NSObjectProtocol {
+    NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { _ in
+        onFire()
+    }
+}
+
+private func addNonisolatedAudioInterruptionObserver(
+    onFire: @escaping @Sendable (UInt?, UInt) -> Void
+) -> NSObjectProtocol {
+    NotificationCenter.default.addObserver(
+        forName: AVAudioSession.interruptionNotification,
+        object: nil,
+        queue: .main
+    ) { note in
+        let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        let rawOptions = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        onFire(rawType, rawOptions)
+    }
+}
+
+private func addNonisolatedRouteChangeObserver(
+    onFire: @escaping @Sendable (UInt?) -> Void
+) -> NSObjectProtocol {
+    NotificationCenter.default.addObserver(
+        forName: AVAudioSession.routeChangeNotification,
+        object: nil,
+        queue: .main
+    ) { note in
+        let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        onFire(rawReason)
     }
 }
 

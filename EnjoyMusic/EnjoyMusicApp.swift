@@ -30,17 +30,7 @@ private struct RootContainerView: View {
     var body: some View {
         ZStack {
             if account.isBootstrapping {
-                VStack(spacing: 14) {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 52, weight: .bold))
-                        .foregroundStyle(account.accentPreset.color(for: colorScheme))
-                    Text("ENJOYMUSIC")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .tracking(2.6)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(.systemBackground))
+                LaunchBrandView()
             } else if account.isSignedIn {
                 MainTabView()
                     .tint(account.accentPreset.color(for: colorScheme))
@@ -56,7 +46,7 @@ private struct RootContainerView: View {
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
                         .enjoyGlass(cornerRadius: 999)
-                        .padding(.bottom, player.isPlayerPresented ? 42 : 118)
+                        .padding(.bottom, player.isPlayerPresented ? 42 : 124)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 .allowsHitTesting(false)
@@ -70,5 +60,21 @@ private struct RootContainerView: View {
                 player.resetOnLogout()
             }
         }
+    }
+}
+
+/// Exact Web App launch screen (`frontend/index.html` `#launch-brand` 160x116pt),
+/// seamlessly matching `Info.plist` `UILaunchScreen` (`LaunchBackground` + `LaunchLogo`) with zero jump.
+private struct LaunchBrandView: View {
+    var body: some View {
+        ZStack {
+            Color("LaunchBackground")
+                .ignoresSafeArea()
+            Image("LaunchLogo")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 160, height: 116)
+        }
+        .ignoresSafeArea()
     }
 }

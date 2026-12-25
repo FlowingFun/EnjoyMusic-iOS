@@ -44,7 +44,7 @@ struct CollectionDetailView: View {
         guard let page else { return [] }
         if route.kind == "artist" && !showAllArtistTracks,
            let hotIds = page.hotTrackIds, !hotIds.isEmpty {
-            let byId = Dictionary(uniqueKeysWithValues: page.tracks.map { ($0.trackId, $0) })
+            let byId = Dictionary(page.tracks.map { ($0.trackId, $0) }, uniquingKeysWith: { first, _ in first })
             let hot = hotIds.compactMap { byId[$0] }
             if !hot.isEmpty { return Array(hot.prefix(12)) }
         }
