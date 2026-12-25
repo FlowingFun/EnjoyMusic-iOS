@@ -33,16 +33,25 @@ enum EnjoyTheme {
 
     static let favoriteRed = Color(hex: "#e34056")
 
+    // Exact Web App color tokens (`frontend/styles.css` lines 1-47).
     static func pageBase(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#121318") : Color(hex: "#f5f6fa")
+        scheme == .dark ? Color(hex: "#19191c") : Color(hex: "#f6f6f8")
     }
 
     static func cardSurface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#1d1f27") : Color.white
+        scheme == .dark ? Color(hex: "#232326") : Color(hex: "#fbfbfc")
+    }
+
+    static func raised(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: "#303034") : Color(hex: "#ececef")
+    }
+
+    static func faint(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: "#aaaab3") : Color(hex: "#6c6c72")
     }
 
     static func cardBorder(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.055)
+        scheme == .dark ? Color(hex: "#424248").opacity(0.65) : Color(hex: "#e5e5ea")
     }
 
     static func preset(for value: String?) -> AccentPreset {
@@ -50,24 +59,23 @@ enum EnjoyTheme {
     }
 }
 
-/// Shared page backdrop: neutral canvas with a subtle top wash of the active accent color.
+/// Shared page backdrop matching Web App `body` (`radial-gradient(ellipse at 18% 0%, var(--page-tint), transparent 60%), var(--ground)`).
 struct EnjoyPageBackground: View {
     @Environment(\.colorScheme) private var colorScheme
     let accent: Color
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: .topLeading) {
             EnjoyTheme.pageBase(for: colorScheme)
-            LinearGradient(
+            RadialGradient(
                 colors: [
-                    accent.opacity(colorScheme == .dark ? 0.14 : 0.08),
-                    accent.opacity(colorScheme == .dark ? 0.04 : 0.02),
+                    accent.opacity(colorScheme == .dark ? 0.08 : 0.05),
                     .clear,
                 ],
-                startPoint: .top,
-                endPoint: .bottom
+                center: UnitPoint(x: 0.18, y: 0.0),
+                startRadius: 10,
+                endRadius: 360
             )
-            .frame(height: 300)
         }
         .ignoresSafeArea()
     }

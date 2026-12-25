@@ -111,7 +111,7 @@ struct HomeView: View {
                         onOpenCollection(.album(source: album.source, id: album.id, title: album.name))
                     } label: {
                         ZStack(alignment: .bottomLeading) {
-                            CoverImage(url: URL(string: album.coverUrl), cornerRadius: 18)
+                            CoverImage(url: URL(string: album.coverUrl), cornerRadius: 16)
                                 .frame(width: 304, height: 304)
 
                             VStack(alignment: .leading, spacing: 3) {
@@ -120,8 +120,8 @@ struct HomeView: View {
                                     .foregroundStyle(.white)
                                     .lineLimit(2)
                                 Text(album.artist)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.84))
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.90))
                                     .lineLimit(1)
                             }
                             .frame(width: 304, alignment: .leading)
@@ -132,9 +132,9 @@ struct HomeView: View {
                                     .fill(.ultraThinMaterial)
                                     .overlay(
                                         LinearGradient(
-                                            colors: [.black.opacity(0.18), .black.opacity(0.46)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
+                                            colors: [Color(hex: "#0d121a").opacity(0.42), Color(hex: "#0f141c").opacity(0.52)],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
                                         )
                                     )
                             }
@@ -145,12 +145,8 @@ struct HomeView: View {
                             }
                         }
                         .frame(width: 304, height: 304)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .strokeBorder(.white.opacity(colorScheme == .dark ? 0.12 : 0.25), lineWidth: 0.5)
-                        )
-                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.34 : 0.14), radius: 14, y: 7)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.12), radius: 12, y: 6)
                     }
                     .buttonStyle(.plain)
                 }
@@ -198,11 +194,10 @@ struct HomeView: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
-                    CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
+                    CoverImage(url: track.thumbnailCoverURL, cornerRadius: 11)
                         .frame(width: 148, height: 148)
-                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.10), radius: 8, y: 4)
                     if isCurrent && player.isPlaying {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
                             .fill(.black.opacity(0.36))
                             .frame(width: 148, height: 148)
                         AudioWaveView(color: .white, height: 22)
@@ -259,9 +254,8 @@ struct HomeView: View {
                             onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name))
                         } label: {
                             VStack(alignment: .leading, spacing: 7) {
-                                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 12)
+                                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 11)
                                     .frame(width: 152, height: 152)
-                                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.10), radius: 8, y: 4)
                                 Text(item.name)
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.primary)

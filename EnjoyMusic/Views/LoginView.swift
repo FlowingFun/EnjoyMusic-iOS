@@ -6,9 +6,13 @@ private struct LoginPoster: Identifiable {
     let artist: String
     let year: String
     let tintHex: String
+    let topHex: String
     let coverURL: URL
 }
 
+/// Matches the Web App mobile standalone login layout (`frontend/login.css` + `frontend/login-albums.js`):
+/// full-bleed top square poster fading smoothly into blurred artwork wash, credit & switcher strip,
+/// dark translucent glass credential card, gradient pill CTA, and bottom mode switcher.
 struct LoginView: View {
     @Environment(AccountStore.self) private var account
 
@@ -24,26 +28,39 @@ struct LoginView: View {
     @State private var selectedIndex = 0
     @State private var isPaused = false
 
+    // Exact same 8 albums as `frontend/login-albums.js`.
     private let posters: [LoginPoster] = [
         LoginPoster(
-            id: 0, title: "十一月的萧邦", artist: "周杰伦", year: "2005", tintHex: "#f6c987",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M0000024bjiL2aocxT.jpg")!
+            id: 0, title: "太阳之子", artist: "周杰伦", year: "2026", tintHex: "#f6c987", topHex: "#463322",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M0000041WVfh2vtlJE.jpg")!
         ),
         LoginPoster(
-            id: 1, title: "因你 而在", artist: "林俊杰", year: "2013", tintHex: "#f2b880",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M000001gqOnU3DTg2S.jpg")!
+            id: 1, title: "光阴副本", artist: "林俊杰", year: "2024", tintHex: "#ffb666", topHex: "#5c5749",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004G4ZWA180RuH.jpg")!
         ),
         LoginPoster(
-            id: 2, title: "绅士", artist: "薛之谦", year: "2015", tintHex: "#a7c8ff",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M000003y8dsH2wBHlo.jpg")!
+            id: 2, title: "黑马", artist: "李荣浩", year: "2024", tintHex: "#edb9b4", topHex: "#7e6764",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004HaG7p4ZkhXA.jpg")!
         ),
         LoginPoster(
-            id: 3, title: "黑白灰", artist: "陈奕迅", year: "2003", tintHex: "#c9d4e8",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M000000GDz8k03UOaI.jpg")!
+            id: 3, title: "天外来物", artist: "薛之谦", year: "2020", tintHex: "#ff9db9", topHex: "#a5587d",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000000K9Zp13TZp5s.jpg")!
         ),
         LoginPoster(
-            id: 4, title: "T.I.M.E.", artist: "G.E.M.邓紫棋", year: "2023", tintHex: "#f5b0c6",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R800x800M000002d6m7k0xCbSv.jpg")!
+            id: 4, title: "余额", artist: "孙燕姿", year: "2021", tintHex: "#b0c7ff", topHex: "#2a3249",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000003OXqTd4DVUtn.jpg")!
+        ),
+        LoginPoster(
+            id: 5, title: "30", artist: "Adele", year: "2021", tintHex: "#a3d5e7", topHex: "#203d46",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004gAmZG1Gg2YD.jpg")!
+        ),
+        LoginPoster(
+            id: 6, title: "Lover", artist: "Taylor Swift", year: "2019", tintHex: "#f6bfd9", topHex: "#c8accf",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000002MRY88057AhY.jpg")!
+        ),
+        LoginPoster(
+            id: 7, title: "Voicenotes", artist: "Charlie Puth", year: "2018", tintHex: "#f3ae93", topHex: "#291b1b",
+            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000001v3NMj3Pi45u.jpg")!
         ),
     ]
 
@@ -57,267 +74,157 @@ struct LoginView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let safeHeight = max(proxy.size.height, 480)
-            let safeWidth = max(proxy.size.width, 320)
-            let artSize = max(180, min(safeWidth - 52, max(220, safeHeight * 0.34)))
+            let fullWidth = max(proxy.size.width, 320)
+            let fullHeight = max(proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom, 640)
+            // Exact Web CSS: --poster-height: min(100vw, 55svh); full uncropped 1:1 square on standard iPhones
+            let posterHeight = min(fullWidth, fullHeight * 0.52)
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    // Brand bar
-                    HStack(spacing: 8) {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(tintColor)
-                        Text("乐己 · EnjoyMusic")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.9))
-                        Spacer()
+                VStack(alignment: .leading, spacing: 0) {
+                    // Top edge-to-edge uncropped square poster + album credit overlaid at the fade bottom
+                    ZStack(alignment: .bottomLeading) {
+                        Color(hex: currentPoster.topHex)
+                            .frame(width: fullWidth, height: posterHeight)
+                            .overlay {
+                                AsyncImage(url: currentPoster.coverURL) { phase in
+                                    if case .success(let img) = phase {
+                                        img
+                                            .resizable()
+                                            .scaledToFill()
+                                    }
+                                }
+                            }
+                            .clipped()
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .black, location: 0.0),
+                                        .init(color: .black, location: 0.65),
+                                        .init(color: .black.opacity(0.92), location: 0.71),
+                                        .init(color: .black.opacity(0.40), location: 0.84),
+                                        .init(color: .clear, location: 0.98),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .overlay {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.48),
+                                        .init(color: Color(hex: "#0c0a10").opacity(0.22), location: 0.68),
+                                        .init(color: Color(hex: "#0c0a10").opacity(0.46), location: 0.95),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(currentPoster.title)
+                                .font(.system(size: 34, weight: .bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .shadow(color: .black.opacity(0.42), radius: 12, y: 2)
+                            Text("\(currentPoster.artist) · \(currentPoster.year)")
+                                .font(.system(size: 14, weight: .medium))
+                                .tracking(0.35)
+                                .foregroundStyle(Color(hex: "#f8f6fa").opacity(0.88))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 6)
+                    }
+                    .frame(width: fullWidth, height: posterHeight)
+
+                    // Album switcher strip matching `.album-strip`
+                    HStack(spacing: 12) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(posters) { item in
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.35)) {
+                                            selectedIndex = item.id
+                                            isPaused = true
+                                        }
+                                    } label: {
+                                        CoverImage(url: item.coverURL, cornerRadius: 9)
+                                            .frame(width: 48, height: 48)
+                                            .opacity(item.id == selectedIndex ? 1.0 : 0.62)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                    .strokeBorder(item.id == selectedIndex ? tintColor : .clear, lineWidth: 2)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 3)
+                            .padding(.horizontal, 2)
+                        }
+
                         Button {
                             isPaused.toggle()
                         } label: {
                             Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .frame(width: 34, height: 34)
-                                .enjoyGlassCircle()
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .frame(width: 44, height: 44)
+                                .background(.white.opacity(0.08), in: Circle())
+                                .overlay(
+                                    Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1)
+                                )
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(isPaused ? "恢复轮播" : "暂停轮播")
                     }
                     .padding(.horizontal, 24)
-                    .padding(.top, 10)
+                    .padding(.top, 14)
 
-                    Spacer(minLength: 18)
+                    Spacer(minLength: 20)
 
-                    // Full uncropped 1:1 square album poster card
-                    VStack(spacing: 14) {
-                        CoverImage(url: currentPoster.coverURL, cornerRadius: 22)
-                            .frame(width: artSize, height: artSize)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                    .strokeBorder(.white.opacity(0.22), lineWidth: 0.75)
-                            )
-                            .shadow(color: .black.opacity(0.45), radius: 28, y: 16)
-                            .id(currentPoster.id)
-                            .transition(.opacity)
-
-                        VStack(spacing: 4) {
-                            Text(currentPoster.title)
-                                .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Text("\(currentPoster.artist) · \(currentPoster.year)")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.white.opacity(0.76))
-                                .lineLimit(1)
-                        }
-
-                        // Compact centered album switcher dots/thumbnails
-                        HStack(spacing: 10) {
-                            ForEach(posters) { item in
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.35)) {
-                                        selectedIndex = item.id
-                                        isPaused = true
-                                    }
-                                } label: {
-                                    CoverImage(url: item.coverURL, cornerRadius: 8)
-                                        .frame(width: 42, height: 42)
-                                        .opacity(item.id == selectedIndex ? 1.0 : 0.48)
-                                        .scaleEffect(item.id == selectedIndex ? 1.06 : 0.94)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .strokeBorder(item.id == selectedIndex ? tintColor : .white.opacity(0.14), lineWidth: item.id == selectedIndex ? 2 : 0.5)
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
-                    .padding(.horizontal, 24)
-
-                    Spacer(minLength: 24)
-
-                    // Bottom-anchored frosted glass sign-in area
-                    VStack(spacing: 14) {
-                        VStack(spacing: 0) {
-                            if showServerField {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "server.rack")
-                                        .foregroundStyle(.white.opacity(0.72))
-                                        .frame(width: 22)
-                                    TextField("", text: $serverURL, prompt: Text("服务器地址（https://...）").foregroundStyle(.white.opacity(0.55)))
-                                        .textInputAutocapitalization(.never)
-                                        .autocorrectionDisabled()
-                                        .keyboardType(.URL)
-                                        .foregroundStyle(.white)
-                                }
-                                .frame(height: 52)
-
-                                Divider().overlay(.white.opacity(0.14))
-                            }
-
-                            HStack(spacing: 12) {
-                                Image(systemName: "person")
-                                    .foregroundStyle(.white.opacity(0.72))
-                                    .frame(width: 22)
-                                TextField("", text: $username, prompt: Text("用户名").foregroundStyle(.white.opacity(0.55)))
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .textContentType(.username)
-                                    .foregroundStyle(.white)
-                            }
-                            .frame(height: 52)
-
-                            Divider().overlay(.white.opacity(0.14))
-
-                            HStack(spacing: 12) {
-                                Image(systemName: "lock")
-                                    .foregroundStyle(.white.opacity(0.72))
-                                    .frame(width: 22)
-                                Group {
-                                    if revealPassword {
-                                        TextField("", text: $password, prompt: Text("密码").foregroundStyle(.white.opacity(0.55)))
-                                    } else {
-                                        SecureField("", text: $password, prompt: Text("密码").foregroundStyle(.white.opacity(0.55)))
-                                    }
-                                }
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .textContentType(isRegistering ? .newPassword : .password)
-                                .foregroundStyle(.white)
-
-                                Button {
-                                    revealPassword.toggle()
-                                } label: {
-                                    Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                        .foregroundStyle(.white.opacity(0.72))
-                                        .frame(width: 36, height: 36)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .frame(height: 52)
-
-                            if isRegistering {
-                                Divider().overlay(.white.opacity(0.14))
-                                HStack(spacing: 12) {
-                                    Image(systemName: "ticket")
-                                        .foregroundStyle(.white.opacity(0.72))
-                                        .frame(width: 22)
-                                    TextField("", text: $inviteCode, prompt: Text("24 位邀请码").foregroundStyle(.white.opacity(0.55)))
-                                        .textInputAutocapitalization(.never)
-                                        .autocorrectionDisabled()
-                                        .foregroundStyle(.white)
-                                }
-                                .frame(height: 52)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(.white.opacity(0.20), lineWidth: 0.75)
-                        )
-
+                    // Form section matching `.gate-inputs` + `#playback-login-submit`
+                    VStack(spacing: 0) {
+                        credentialCard
                         if let errorMessage, !errorMessage.isEmpty {
                             Text(errorMessage)
                                 .font(.footnote)
-                                .foregroundStyle(Color(hex: "#ffb4b4"))
+                                .foregroundStyle(Color(hex: "#ffabab"))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 6)
+                                .padding(.top, 12)
+                                .padding(.horizontal, 4)
                         }
-
-                        Button {
-                            Task { await submit() }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if isSubmitting {
-                                    ProgressView()
-                                        .tint(Color(hex: "#121318"))
-                                } else {
-                                    Image(systemName: "arrow.right.circle.fill")
-                                        .font(.headline)
-                                }
-                                Text(isRegistering ? "注册并进入乐己" : "登录乐己")
-                                    .font(.headline.weight(.bold))
-                            }
-                            .foregroundStyle(Color(hex: "#121318"))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.92), tintColor],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: Capsule()
-                            )
-                            .shadow(color: tintColor.opacity(0.32), radius: 14, y: 6)
-                        }
-                        .disabled(isSubmitting || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
-                        .opacity(isSubmitting || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty ? 0.65 : 1)
-
-                        HStack(spacing: 24) {
-                            Button {
-                                withAnimation(.snappy(duration: 0.22)) {
-                                    isRegistering.toggle()
-                                    password = ""
-                                    errorMessage = nil
-                                }
-                            } label: {
-                                Text(isRegistering ? "已有账号？返回登录" : "使用邀请码注册")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.84))
-                                    .frame(minHeight: 40)
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                withAnimation(.snappy(duration: 0.22)) {
-                                    showServerField.toggle()
-                                }
-                            } label: {
-                                Text(showServerField ? "收起服务器" : "服务器设置")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.62))
-                                    .frame(minHeight: 40)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        submitButton
+                            .padding(.top, 18)
+                        footerActions
+                            .padding(.top, 8)
                     }
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 18)
+                    .padding(.bottom, max(24, proxy.safeAreaInsets.bottom + 12))
                 }
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: safeHeight)
+                .frame(width: fullWidth)
+                .frame(minHeight: fullHeight)
             }
             .scrollDismissesKeyboard(.interactively)
+            .ignoresSafeArea()
         }
         .background {
-            Color(hex: "#14151c")
+            Color(hex: "#23212a")
                 .overlay {
                     AsyncImage(url: currentPoster.coverURL) { phase in
                         if case .success(let img) = phase {
                             img
                                 .resizable()
                                 .scaledToFill()
-                                .blur(radius: 56)
-                                .saturation(1.35)
-                                .brightness(-0.28)
+                                .blur(radius: 44)
+                                .saturation(1.5)
+                                .brightness(-0.32)
                         }
                     }
                 }
-                .overlay {
-                    LinearGradient(
-                        colors: [.black.opacity(0.18), .black.opacity(0.36), .black.opacity(0.68)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
                 .clipped()
                 .ignoresSafeArea()
-                .animation(.easeInOut(duration: 0.7), value: selectedIndex)
+                .animation(.easeInOut(duration: 0.65), value: selectedIndex)
         }
         .preferredColorScheme(.dark)
         .task(id: isPaused) {
@@ -330,6 +237,150 @@ struct LoginView: View {
                 }
             }
         }
+    }
+
+    private var credentialCard: some View {
+        VStack(spacing: 0) {
+            if showServerField {
+                HStack(spacing: 12) {
+                    Image(systemName: "server.rack")
+                        .foregroundStyle(Color(hex: "#e7e5e7").opacity(0.75))
+                        .frame(width: 20)
+                    TextField("", text: $serverURL, prompt: Text("服务器地址（https://...）").foregroundStyle(.white.opacity(0.72)))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .foregroundStyle(.white)
+                }
+                .frame(height: 52)
+
+                Divider().overlay(.white.opacity(0.13))
+            }
+
+            HStack(spacing: 12) {
+                Image(systemName: "person")
+                    .foregroundStyle(Color(hex: "#e7e5e7").opacity(0.75))
+                    .frame(width: 20)
+                TextField("", text: $username, prompt: Text("用户名").foregroundStyle(.white.opacity(0.72)))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textContentType(.username)
+                    .foregroundStyle(.white)
+            }
+            .frame(height: 52)
+
+            Divider().overlay(.white.opacity(0.13))
+
+            HStack(spacing: 12) {
+                Image(systemName: "lock")
+                    .foregroundStyle(Color(hex: "#e7e5e7").opacity(0.75))
+                    .frame(width: 20)
+                Group {
+                    if revealPassword {
+                        TextField("", text: $password, prompt: Text("密码").foregroundStyle(.white.opacity(0.72)))
+                    } else {
+                        SecureField("", text: $password, prompt: Text("密码").foregroundStyle(.white.opacity(0.72)))
+                    }
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(isRegistering ? .newPassword : .password)
+                .foregroundStyle(.white)
+
+                Button {
+                    revealPassword.toggle()
+                } label: {
+                    Image(systemName: revealPassword ? "eye.slash" : "eye")
+                        .foregroundStyle(Color(hex: "#e7e5e7").opacity(0.75))
+                        .frame(width: 38, height: 38)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(height: 52)
+
+            if isRegistering {
+                Divider().overlay(.white.opacity(0.13))
+                HStack(spacing: 12) {
+                    Image(systemName: "ticket")
+                        .foregroundStyle(Color(hex: "#e7e5e7").opacity(0.75))
+                        .frame(width: 20)
+                    TextField("", text: $inviteCode, prompt: Text("24 位邀请码").foregroundStyle(.white.opacity(0.72)))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(.white)
+                }
+                .frame(height: 52)
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(.white.opacity(0.085), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(.white.opacity(0.10), lineWidth: 1)
+        )
+    }
+
+    private var submitButton: some View {
+        Button {
+            Task { await submit() }
+        } label: {
+            HStack(spacing: 8) {
+                if isSubmitting {
+                    ProgressView()
+                        .tint(Color(hex: "#101015"))
+                } else {
+                    Image(systemName: "music.note")
+                        .font(.system(size: 16, weight: .bold))
+                }
+                Text(isRegistering ? "注册并进入乐己" : "登录乐己")
+                    .font(.system(size: 16, weight: .bold))
+                    .tracking(0.6)
+            }
+            .foregroundStyle(Color(hex: "#101015"))
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(
+                LinearGradient(
+                    colors: [.white.opacity(0.55), tintColor],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: Capsule()
+            )
+        }
+        .disabled(isSubmitting || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+        .opacity(isSubmitting ? 0.65 : 1)
+    }
+
+    private var footerActions: some View {
+        HStack(spacing: 22) {
+            Button {
+                withAnimation(.snappy(duration: 0.22)) {
+                    isRegistering.toggle()
+                    password = ""
+                    errorMessage = nil
+                }
+            } label: {
+                Text(isRegistering ? "已有账号？返回登录" : "使用邀请码注册")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.80))
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.snappy(duration: 0.22)) {
+                    showServerField.toggle()
+                }
+            } label: {
+                Text(showServerField ? "收起服务器" : "服务器设置")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func submit() async {
