@@ -31,19 +31,34 @@ struct MainTabView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedTab: MainTab = .home
-    @State private var homePath = NavigationPath()
-    @State private var explorePath = NavigationPath()
-    @State private var libraryPath = NavigationPath()
+    @State private var homeRoutes: [CollectionRoute] = []
+    @State private var exploreRoutes: [CollectionRoute] = []
+    @State private var libraryRoutes: [CollectionRoute] = []
+    @State private var libraryInSubpage = false
     @State private var playlistPickerTrack: Track?
     @Namespace private var tabNS
 
+    private var activeCollectionRoute: CollectionRoute? {
+        switch selectedTab {
+        case .home: return homeRoutes.last
+        case .explore: return exploreRoutes.last
+        case .library: return libraryRoutes.last
+        case .settings: return nil
+        }
+    }
+
     private var isDetailActive: Bool {
         switch selectedTab {
-        case .home: return !homePath.isEmpty
-        case .explore: return !explorePath.isEmpty
-        case .library: return !libraryPath.isEmpty
+        case .home: return !homeRoutes.isEmpty
+        case .explore: return !exploreRoutes.isEmpty
+        case .library: return !libraryRoutes.isEmpty || libraryInSubpage
         case .settings: return false
         }
+    }
+
+    private var isImmersiveDetail: Bool {
+        guard let route = activeCollectionRoute else { return false }
+        return route.kind != "chart"
     }
 
     private var accentColor: Color {
@@ -60,8 +75,11 @@ struct MainTabView: View {
                 // Unified bottom dock: Mini Player stacked directly above Floating Tab Bar (zero overlap)
                 VStack(spacing: 8) {
                     if player.currentTrack != nil {
-                        FloatingMiniPlayer(isDetailPage: isDetailActive)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        FloatingMiniPlayer(
+                            isDetailPage: isDetailActive,
+                            isImmersiveDetail: isImmersiveDetail
+                        )
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
 
                     if !isDetailActive {
@@ -93,12 +111,12 @@ struct MainTabView: View {
                             player.isPlayerPresented = false
                         }
                         switch selectedTab {
-                        case .home: homePath.append(route)
-                        case .explore: explorePath.append(route)
-                        case .library: libraryPath.append(route)
+                        case .home: homeRoutes.append(route)
+                        case .explore: exploreRoutes.append(route)
+                        case .library: libraryRoutes.append(route)
                         case .settings:
                             selectedTab = .home
-                            homePath.append(route)
+                            homeRoutes.append(route)
                         }
                     }
                 )
@@ -122,17 +140,17 @@ struct MainTabView: View {
 
     private var tabContentLayer: some View {
         ZStack {
-            NavigationStack(path: $homePath) {
+            NavigationStack(path: $homeRoutes) {
                 HomeView(
                     onOpenSettings: { selectedTab = .settings },
                     onAddToPlaylist: { playlistPickerTrack = $0 },
-                    onOpenCollection: { homePath.append($0) }
+                    onOpenCollection: { homeRoutes.append($0) }
                 )
                 .navigationDestination(for: CollectionRoute.self) { route in
                     CollectionDetailView(
                         route: route,
                         onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { homePath.append($0) }
+                        onOpenCollection: { homeRoutes.append($0) }
                     )
                 }
             }
@@ -140,16 +158,16 @@ struct MainTabView: View {
             .allowsHitTesting(selectedTab == .home)
             .zIndex(selectedTab == .home ? 1 : 0)
 
-            NavigationStack(path: $explorePath) {
+            NavigationStack(path: $exploreRoutes) {
                 ExploreView(
                     onAddToPlaylist: { playlistPickerTrack = $0 },
-                    onOpenCollection: { explorePath.append($0) }
+                    onOpenCollection: { exploreRoutes.append($0) }
                 )
                 .navigationDestination(for: CollectionRoute.self) { route in
                     CollectionDetailView(
                         route: route,
                         onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { explorePath.append($0) }
+                        onOpenCollection: { exploreRoutes.append($0) }
                     )
                 }
             }
@@ -157,16 +175,17 @@ struct MainTabView: View {
             .allowsHitTesting(selectedTab == .explore)
             .zIndex(selectedTab == .explore ? 1 : 0)
 
-            NavigationStack(path: $libraryPath) {
+            NavigationStack(path: $libraryRoutes) {
                 LibraryView(
+                    isInSubpage: $libraryInSubpage,
                     onAddToPlaylist: { playlistPickerTrack = $0 },
-                    onOpenCollection: { libraryPath.append($0) }
+                    onOpenCollection: { libraryRoutes.append($0) }
                 )
                 .navigationDestination(for: CollectionRoute.self) { route in
                     CollectionDetailView(
                         route: route,
                         onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { libraryPath.append($0) }
+                        onOpenCollection: { libraryRoutes.append($0) }
                     )
                 }
             }
@@ -193,9 +212,9 @@ struct MainTabView: View {
                     if selectedTab == tab {
                         // Pop current tab stack to root if tapping active tab
                         switch tab {
-                        case .home: homePath = NavigationPath()
-                        case .explore: explorePath = NavigationPath()
-                        case .library: libraryPath = NavigationPath()
+                        case .home: homeRoutes.removeAll()
+                        case .explore: exploreRoutes.removeAll()
+                        case .library: libraryRoutes.removeAll()
                         case .settings: break
                         }
                     } else {

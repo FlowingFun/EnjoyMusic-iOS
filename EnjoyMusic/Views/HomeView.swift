@@ -18,78 +18,81 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ZStack {
-            EnjoyPageBackground(accent: accentColor)
+        GeometryReader { geo in
+            let featuredSide = min(max(290, geo.size.width - 34), 360)
+            ZStack {
+                EnjoyPageBackground(accent: accentColor)
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 28) {
-                // Header: "精选" title and user avatar strictly centered on the exact same row (aligned with Web mobile)
-                HStack(alignment: .center) {
-                    Text("精选")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Button(action: onOpenSettings) {
-                        if let img = account.avatarImage {
-                            Image(uiImage: img)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 34, height: 34)
-                                .clipShape(Circle())
-                                .overlay(
-                                    Circle().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.75)
-                                )
-                        } else {
-                            Text(account.user?.initial ?? "乐")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(accentColor)
-                                .frame(width: 34, height: 34)
-                                .background(accentColor.opacity(0.16), in: Circle())
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 28) {
+                    // Header: "精选" title and user avatar strictly centered on the exact same row (aligned with Web mobile)
+                    HStack(alignment: .center) {
+                        Text("精选")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Button(action: onOpenSettings) {
+                            if let img = account.avatarImage {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 34, height: 34)
+                                    .clipShape(Circle())
+                                    .overlay(
+                                        Circle().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.75)
+                                    )
+                            } else {
+                                Text(account.user?.initial ?? "乐")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(accentColor)
+                                    .frame(width: 34, height: 34)
+                                    .background(accentColor.opacity(0.16), in: Circle())
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                        .accessibilityLabel("打开设置")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+
+                    if isLoading && home == nil {
+                        VStack(spacing: 14) {
+                            AudioWaveView(color: accentColor, height: 22)
+                            Text("正在为你挑歌…")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 110)
+                    } else if let errorMessage, home == nil {
+                        ContentUnavailableView {
+                            Label("首页加载失败", systemImage: "wifi.exclamationmark")
+                        } description: {
+                            Text(errorMessage)
+                        } actions: {
+                            Button("重试") { Task { await load() } }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.top, 80)
+                    } else if let home {
+                        if !home.featuredAlbums.isEmpty {
+                            featuredSection(home.featuredAlbums, cardSide: featuredSide)
+                        }
+                        if !home.tracks.isEmpty {
+                            recommendedTracksSection(home.tracks)
+                        }
+                        if !home.playlists.isEmpty {
+                            playlistsSection(home.playlists)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .accessibilityLabel("打开设置")
+                    }
+                    .padding(.bottom, player.currentTrack != nil ? 152 : 86)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-
-                if isLoading && home == nil {
-                    VStack(spacing: 14) {
-                        AudioWaveView(color: accentColor, height: 22)
-                        Text("正在为你挑歌…")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 110)
-                } else if let errorMessage, home == nil {
-                    ContentUnavailableView {
-                        Label("首页加载失败", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("重试") { Task { await load() } }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .padding(.top, 80)
-                } else if let home {
-                    if !home.featuredAlbums.isEmpty {
-                        featuredSection(home.featuredAlbums)
-                    }
-                    if !home.tracks.isEmpty {
-                        recommendedTracksSection(home.tracks)
-                    }
-                    if !home.playlists.isEmpty {
-                        playlistsSection(home.playlists)
-                    }
+                .refreshable {
+                    await load()
                 }
-                }
-                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
-            }
-            .refreshable {
-                await load()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -103,20 +106,20 @@ struct HomeView: View {
     // MARK: - Featured Albums (Hero Square Cards with Glass Caption Band)
 
     @ViewBuilder
-    private func featuredSection(_ albums: [FeaturedAlbum]) -> some View {
+    private func featuredSection(_ albums: [FeaturedAlbum], cardSide: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 14) {
+            LazyHStack(spacing: 12) {
                 ForEach(albums) { album in
                     Button {
                         onOpenCollection(.album(source: album.source, id: album.id, title: album.name))
                     } label: {
                         ZStack(alignment: .bottomLeading) {
                             CoverImage(url: URL(string: album.coverUrl), cornerRadius: 16)
-                                .frame(width: 304, height: 304)
+                                .frame(width: cardSide, height: cardSide)
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(album.name)
-                                    .font(.system(size: 20, weight: .bold))
+                                    .font(.system(size: 21, weight: .bold))
                                     .foregroundStyle(.white)
                                     .lineLimit(2)
                                 Text(album.artist)
@@ -124,15 +127,19 @@ struct HomeView: View {
                                     .foregroundStyle(.white.opacity(0.90))
                                     .lineLimit(1)
                             }
-                            .frame(width: 304, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 13)
+                            .frame(width: cardSide, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 12)
+                            .padding(.bottom, 14)
                             .background {
                                 Rectangle()
                                     .fill(.ultraThinMaterial)
                                     .overlay(
                                         LinearGradient(
-                                            colors: [Color(hex: "#0d121a").opacity(0.42), Color(hex: "#0f141c").opacity(0.52)],
+                                            colors: [
+                                                Color(red: 8 / 255, green: 8 / 255, blue: 10 / 255).opacity(0.68),
+                                                Color(red: 8 / 255, green: 8 / 255, blue: 10 / 255).opacity(0.34),
+                                            ],
                                             startPoint: .leading,
                                             endPoint: .trailing
                                         )
@@ -140,13 +147,13 @@ struct HomeView: View {
                             }
                             .overlay(alignment: .top) {
                                 Rectangle()
-                                    .fill(.white.opacity(0.28))
+                                    .fill(.white.opacity(0.20))
                                     .frame(height: 0.5)
                             }
                         }
-                        .frame(width: 304, height: 304)
+                        .frame(width: cardSide, height: cardSide)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.12), radius: 12, y: 6)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.10), radius: 12, y: 6)
                     }
                     .buttonStyle(.plain)
                 }
@@ -195,27 +202,38 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
                     CoverImage(url: track.thumbnailCoverURL, cornerRadius: 11)
-                        .frame(width: 148, height: 148)
+                        .frame(width: 144, height: 144)
                     if isCurrent && player.isPlaying {
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
                             .fill(.black.opacity(0.36))
-                            .frame(width: 148, height: 148)
+                            .frame(width: 144, height: 144)
                         AudioWaveView(color: .white, height: 22)
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(isCurrent ? accentColor : .primary)
                         .lineLimit(1)
                     Text(track.artist)
-                        .font(.caption)
+                        .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                .frame(width: 148, alignment: .leading)
+                .padding(.horizontal, 3)
+                .frame(width: 144, alignment: .leading)
             }
+            .padding(6)
+            .background(
+                EnjoyTheme.cardSurface(for: colorScheme),
+                in: RoundedRectangle(cornerRadius: 17, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+            )
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.16 : 0.04), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -255,14 +273,25 @@ struct HomeView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 7) {
                                 CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 11)
-                                    .frame(width: 152, height: 152)
+                                    .frame(width: 144, height: 144)
                                 Text(item.name)
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
-                                    .frame(width: 152, height: 38, alignment: .topLeading)
+                                    .padding(.horizontal, 3)
+                                    .frame(width: 144, height: 38, alignment: .topLeading)
                             }
+                            .padding(6)
+                            .background(
+                                EnjoyTheme.cardSurface(for: colorScheme),
+                                in: RoundedRectangle(cornerRadius: 17, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+                            )
+                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.16 : 0.04), radius: 8, y: 3)
                         }
                         .buttonStyle(.plain)
                     }

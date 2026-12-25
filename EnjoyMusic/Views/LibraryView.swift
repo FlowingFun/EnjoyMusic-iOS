@@ -8,6 +8,7 @@ struct LibraryView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
+    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
@@ -45,6 +46,8 @@ struct LibraryView: View {
                                 onAddToPlaylist: onAddToPlaylist,
                                 onOpenCollection: onOpenCollection
                             )
+                            .onAppear { isInSubpage = true }
+                            .onDisappear { isInSubpage = false }
                         } label: {
                             categoryTile(icon: "heart.fill", tint: accentColor, title: "收藏歌曲", count: "\(account.favorites.count) 首")
                         }
@@ -56,6 +59,8 @@ struct LibraryView: View {
                                 onAddToPlaylist: onAddToPlaylist,
                                 onOpenCollection: onOpenCollection
                             )
+                            .onAppear { isInSubpage = true }
+                            .onDisappear { isInSubpage = false }
                         } label: {
                             categoryTile(
                                 icon: "music.note.list",
@@ -73,6 +78,8 @@ struct LibraryView: View {
                                 isCircle: false,
                                 onOpenCollection: onOpenCollection
                             )
+                            .onAppear { isInSubpage = true }
+                            .onDisappear { isInSubpage = false }
                         } label: {
                             categoryTile(icon: "opticaldisc.fill", tint: accentColor, title: "专辑", count: "\(savedAlbums.count) 个")
                         }
@@ -85,6 +92,8 @@ struct LibraryView: View {
                                 isCircle: true,
                                 onOpenCollection: onOpenCollection
                             )
+                            .onAppear { isInSubpage = true }
+                            .onDisappear { isInSubpage = false }
                         } label: {
                             categoryTile(icon: "person.2.fill", tint: accentColor, title: "歌手", count: "\(savedArtists.count) 个")
                         }
@@ -115,6 +124,8 @@ struct LibraryView: View {
                                         onAddToPlaylist: onAddToPlaylist,
                                         onOpenCollection: onOpenCollection
                                     )
+                                    .onAppear { isInSubpage = true }
+                                    .onDisappear { isInSubpage = false }
                                 } label: {
                                     HStack(spacing: 2) {
                                         Text("查看全部")
@@ -220,6 +231,7 @@ private struct TrackCollectionListView: View {
     let title: String
     let tracks: [Track]
     let showDuration: Bool
+    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
@@ -289,6 +301,7 @@ private struct PlaylistsDirectoryView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let savedPlaylists: [SavedCollection]
+    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
@@ -443,6 +456,7 @@ private struct UserPlaylistDetailView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let playlistId: String
+    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
