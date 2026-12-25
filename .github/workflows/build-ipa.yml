@@ -18,6 +18,8 @@ on:
 jobs:
   build-ipa:
     runs-on: macos-15
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,3 +60,17 @@ jobs:
           path: build/EnjoyMusic.ipa
           retention-days: 14
           if-no-files-found: error
+
+      - name: Publish unsigned IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ github.event.inputs.version || '1.0.0' }}"
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/EnjoyMusic.ipa --clobber
+          else
+            gh release create "$TAG" build/EnjoyMusic.ipa \
+              --title "EnjoyMusic iOS ${TAG}" \
+              --notes "Unsigned iOS IPA build (${TAG}, build #${GITHUB_RUN_NUMBER}). Sideload with BariStore, SideStore, or AltStore."
+          fi
