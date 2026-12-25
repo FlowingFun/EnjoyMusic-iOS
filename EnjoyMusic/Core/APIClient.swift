@@ -1,0 +1,360 @@
+import Foundation
+
+enum APIError: LocalizedError {
+    case invalidURL
+    case http(status: Int, message: String, code: String?)
+    case decoding(Error)
+    case network(Error)
+
+    var status: Int? {
+        if case .http(let status, _, _) = self { return status }
+        return nil
+    }
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "接口地址无效"
+        case .http(_, let message, _): return message
+        case .decoding: return "数据解析失败"
+        case .network(let err): return err.localizedDescription
+        }
+    }
+}
+
+final class APIClient: @unchecked Sendable {
+    static let shared = APIClient()
+
+    static var bundledBaseURL: String {
+        let raw = (Bundle.main.object(forInfoDictionaryKey: "EnjoyMusicAPIBaseURL") as? String) ?? ""
+        return normalizeBaseURL(raw)
+    }
+
+    static func normalizeBaseURL(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: "/ \n\r\t"))
+        guard trimmed.hasPrefix("https://") || trimmed.hasPrefix("http://") else { return "" }
+        return trimmed
+    }
+
+    private let session: URLSession
+    private let lock = NSLock()
+    private var _token: String?
+    private var _baseURL: String
+
+    init(baseURL: String? = nil) {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 60
+        config.waitsForConnectivity = true
+        self.session = URLSession(configuration: config)
+        let saved = UserDefaults.standard.string(forKey: "enjoymusic.apiBaseURL").map(Self.normalizeBaseURL) ?? ""
+        let initial = baseURL.map(Self.normalizeBaseURL) ?? (saved.isEmpty ? Self.bundledBaseURL : saved)
+        self._baseURL = initial
+    }
+
+    var isConfigured: Bool {
+        !baseURL.isEmpty
+    }
+
+    var baseURL: String {
+        get { lock.withLock { _baseURL } }
+        set {
+            let normalized = Self.normalizeBaseURL(newValue)
+            let resolved = normalized.isEmpty ? Self.bundledBaseURL : normalized
+            lock.withLock { _baseURL = resolved }
+            if normalized.isEmpty {
+                UserDefaults.standard.removeObject(forKey: "enjoymusic.apiBaseURL")
+            } else {
+                UserDefaults.standard.set(normalized, forKey: "enjoymusic.apiBaseURL")
+            }
+        }
+    }
+
+    var token: String? {
+        get { lock.withLock { _token } }
+        set { lock.withLock { _token = newValue } }
+    }
+
+    // MARK: - URL Construction
+
+    func url(for path: String, query: [URLQueryItem] = []) throws -> URL {
+        guard var components = URLComponents(string: baseURL + path) else {
+            throw APIError.invalidURL
+        }
+        if !query.isEmpty {
+            components.queryItems = query
+        }
+        guard let url = components.url else {
+            throw APIError.invalidURL
+        }
+        return url
+    }
+
+    func audioURL(track: Track, streamId: String?, ticket: String?, originalQuality: Bool) throws -> URL {
+        let encodedID = track.trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? track.trackId
+        var query: [URLQueryItem] = []
+        if let streamId, !streamId.isEmpty {
+            query.append(URLQueryItem(name: "streamId", value: streamId))
+        }
+        if let ticket, !ticket.isEmpty {
+            query.append(URLQueryItem(name: "ticket", value: ticket))
+        }
+        if originalQuality {
+            query.append(URLQueryItem(name: "quality", value: "original"))
+        }
+        return try url(for: "/api/tracks/local/\(encodedID)/audio", query: query)
+    }
+
+    // MARK: - Core Requests
+
+    private func makeRequest(
+        path: String,
+        method: String = "GET",
+        query: [URLQueryItem] = [],
+        body: Data? = nil,
+        contentType: String? = "application/json",
+        authenticated: Bool = true
+    ) throws -> URLRequest {
+        let endpoint = try url(for: path, query: query)
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = method
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let body {
+            request.httpBody = body
+            if let contentType {
+                request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            }
+        }
+        if authenticated, let token = self.token, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    func send<T: Decodable>(
+        path: String,
+        method: String = "GET",
+        query: [URLQueryItem] = [],
+        body: Encodable? = nil,
+        authenticated: Bool = true
+    ) async throws -> T {
+        let dataBody: Data?
+        if let body {
+            dataBody = try JSONEncoder().encode(AnyEncodable(body))
+        } else {
+            dataBody = nil
+        }
+        let request = try makeRequest(path: path, method: method, query: query, body: dataBody, authenticated: authenticated)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw APIError.network(error)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.http(status: 0, message: "响应无效", code: nil)
+        }
+        if !(200...299).contains(http.statusCode) {
+            if let errBody = try? JSONDecoder().decode(APIErrorBody.self, from: data) {
+                throw APIError.http(status: http.statusCode, message: errBody.error, code: errBody.code)
+            }
+            throw APIError.http(status: http.statusCode, message: "请求失败（\(http.statusCode)）", code: nil)
+        }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw APIError.decoding(error)
+        }
+    }
+
+    func sendNoContent(
+        path: String,
+        method: String = "POST",
+        query: [URLQueryItem] = [],
+        body: Encodable? = nil,
+        authenticated: Bool = true
+    ) async throws {
+        let dataBody: Data?
+        if let body {
+            dataBody = try JSONEncoder().encode(AnyEncodable(body))
+        } else {
+            dataBody = nil
+        }
+        let request = try makeRequest(path: path, method: method, query: query, body: dataBody, authenticated: authenticated)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw APIError.network(error)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.http(status: 0, message: "响应无效", code: nil)
+        }
+        if !(200...299).contains(http.statusCode) {
+            if let errBody = try? JSONDecoder().decode(APIErrorBody.self, from: data) {
+                throw APIError.http(status: http.statusCode, message: errBody.error, code: errBody.code)
+            }
+            throw APIError.http(status: http.statusCode, message: "请求失败（\(http.statusCode)）", code: nil)
+        }
+    }
+
+    // MARK: - Account APIs
+
+    func login(username: String, password: String) async throws -> AuthResponse {
+        struct Payload: Encodable { let username: String; let password: String }
+        return try await send(path: "/api/account/login", method: "POST", body: Payload(username: username, password: password), authenticated: false)
+    }
+
+    func register(username: String, password: String, inviteCode: String) async throws -> AuthResponse {
+        struct Payload: Encodable { let username: String; let password: String; let inviteCode: String }
+        return try await send(path: "/api/account/register", method: "POST", body: Payload(username: username, password: password, inviteCode: inviteCode), authenticated: false)
+    }
+
+    func logout() async throws {
+        try await sendNoContent(path: "/api/account/logout", method: "POST")
+    }
+
+    func fetchAccountState() async throws -> AccountStateResponse {
+        try await send(path: "/api/account/state")
+    }
+
+    func putSection<T: Encodable>(key: String, revision: Int64, data: T) async throws -> RevisionResponse {
+        return try await send(path: "/api/account/state/\(key)", method: "PUT", body: SectionPayload(revision: revision, data: data))
+    }
+
+    func putQueueProgress(revision: Int64, positionMs: Int64) async throws -> RevisionResponse {
+        struct Payload: Encodable { let revision: Int64; let positionMs: Int64 }
+        return try await send(path: "/api/account/state/queue/progress", method: "PUT", body: Payload(revision: revision, positionMs: positionMs))
+    }
+
+    func updateNickname(_ nickname: String) async throws -> NicknameResponse {
+        struct Payload: Encodable { let nickname: String }
+        return try await send(path: "/api/account/profile", method: "PUT", body: Payload(nickname: nickname))
+    }
+
+    func changePassword(current: String, next: String) async throws {
+        struct Payload: Encodable { let currentPassword: String; let newPassword: String }
+        try await sendNoContent(path: "/api/account/password", method: "PUT", body: Payload(currentPassword: current, newPassword: next))
+    }
+
+    func createInvite() async throws -> InviteResponse {
+        try await send(path: "/api/account/invites", method: "POST")
+    }
+
+    func fetchAvatarData() async throws -> Data? {
+        let request = try makeRequest(path: "/api/account/avatar", method: "GET", contentType: nil)
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { return nil }
+        if http.statusCode == 404 { return nil }
+        guard http.statusCode == 200 else {
+            throw APIError.http(status: http.statusCode, message: "头像加载失败", code: nil)
+        }
+        return data
+    }
+
+    func uploadAvatar(_ imageData: Data) async throws -> AvatarVersionResponse {
+        let request = try makeRequest(
+            path: "/api/account/avatar",
+            method: "POST",
+            body: imageData,
+            contentType: "application/octet-stream"
+        )
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.http(status: 0, message: "上传失败", code: nil)
+        }
+        if !(200...299).contains(http.statusCode) {
+            if let err = try? JSONDecoder().decode(APIErrorBody.self, from: data) {
+                throw APIError.http(status: http.statusCode, message: err.error, code: err.code)
+            }
+            throw APIError.http(status: http.statusCode, message: "上传失败（\(http.statusCode)）", code: nil)
+        }
+        return try JSONDecoder().decode(AvatarVersionResponse.self, from: data)
+    }
+
+    func deleteAvatar() async throws -> AvatarVersionResponse {
+        try await send(path: "/api/account/avatar", method: "DELETE")
+    }
+
+    // MARK: - Listening Report APIs
+
+    func fetchListeningConfig() async throws -> ListeningConfig {
+        try await send(path: "/api/account/listening")
+    }
+
+    func fetchListeningReport(period: String) async throws -> ListeningReportResponse {
+        try await send(path: "/api/account/listening", query: [URLQueryItem(name: "period", value: period)])
+    }
+
+    func configureListening(revision: Int64, action: String) async throws -> ListeningConfig {
+        struct Payload: Encodable { let revision: Int64; let action: String }
+        return try await send(path: "/api/account/listening", method: "PUT", body: Payload(revision: revision, action: action))
+    }
+
+    func recordListening(revision: Int64, samples: [ListeningSample]) async throws {
+        struct Payload: Encodable { let revision: Int64; let samples: [ListeningSample] }
+        try await sendNoContent(path: "/api/account/listening", method: "POST", body: Payload(revision: revision, samples: samples))
+    }
+
+    // MARK: - Music & Playback APIs
+
+    func fetchHome() async throws -> HomeResponse {
+        try await send(path: "/api/account/home")
+    }
+
+    func search(query text: String) async throws -> CatalogSearchResponse {
+        try await send(
+            path: "/api/search",
+            query: [URLQueryItem(name: "q", value: text), URLQueryItem(name: "catalog", value: "1")],
+            authenticated: false
+        )
+    }
+
+    func fetchCharts() async throws -> ChartsResponse {
+        try await send(path: "/api/charts", authenticated: false)
+    }
+
+    func fetchCatalog(kind: String, source: String, id: String) async throws -> CatalogPage {
+        let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
+        let encID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        return try await send(path: "/api/catalog/\(kind)/\(encSource)/\(encID)", authenticated: false)
+    }
+
+    func fetchTrackDetail(trackId: String) async throws -> TrackDetailResponse {
+        let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
+        return try await send(path: "/api/tracks/local/\(encID)", query: [URLQueryItem(name: "coverStyle", value: "1")], authenticated: false)
+    }
+
+    func fetchLyrics(trackId: String) async throws -> [LyricLine] {
+        let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
+        let response: LyricsResponse = try await send(path: "/api/tracks/local/\(encID)/lyrics", authenticated: false)
+        return response.lines
+    }
+
+    func fetchPlayback(trackId: String, originalQuality: Bool = false) async throws -> PlaybackResponse {
+        let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
+        let query = originalQuality ? [URLQueryItem(name: "quality", value: "original")] : []
+        return try await send(path: "/api/tracks/local/\(encID)/play", query: query, authenticated: true)
+    }
+
+    func fetchFallback(trackId: String) async throws -> PlaybackResponse {
+        let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
+        return try await send(path: "/api/tracks/local/\(encID)/fallback", authenticated: true)
+    }
+}
+
+private struct SectionPayload<D: Encodable>: Encodable {
+    let revision: Int64
+    let data: D
+}
+
+private struct AnyEncodable: Encodable {
+    private let encodeClosure: (Encoder) throws -> Void
+
+    init(_ wrapped: Encodable) {
+        self.encodeClosure = wrapped.encode
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try encodeClosure(encoder)
+    }
+}

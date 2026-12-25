@@ -1,0 +1,545 @@
+import Foundation
+import Observation
+import SwiftUI
+import UIKit
+
+@Observable
+@MainActor
+final class AccountStore {
+    var user: UserProfile?
+    var avatarImage: UIImage?
+    var isBootstrapping = true
+    var isSyncing = false
+
+    // Synced sections
+    var favorites: [Track] = []
+    var recent: [Track] = []
+    var library = LibrarySectionData()
+    var savedQueue: QueueSectionData?
+    var settings = SettingsSectionData()
+
+    // Section revisions for optimistic concurrency (409 conflict retry)
+    private var revisions: [String: Int64] = [:]
+    private var lastLoadedAt: Date = .distantPast
+
+    // Listening stats revision
+    var listeningConfig: ListeningConfig?
+
+    // Per-account local search history
+    var searchHistory: [String] = []
+
+    // Toast banner
+    var toastMessage: String?
+    private var toastTask: Task<Void, Never>?
+
+    let api = APIClient.shared
+
+    var isSignedIn: Bool { user != nil }
+
+    var themePreference: AppThemePreference {
+        AppThemePreference(rawValue: settings.theme ?? "system") ?? .system
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch themePreference {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    var accentPreset: AccentPreset {
+        EnjoyTheme.preset(for: settings.accentColor)
+    }
+
+    var playerAppearance: PlayerAppearance {
+        PlayerAppearance(rawValue: settings.playerAppearance ?? "immersive") ?? .immersive
+    }
+
+    // MARK: - Toast
+
+    func showToast(_ message: String) {
+        toastMessage = message
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.4))
+            guard !Task.isCancelled else { return }
+            self?.toastMessage = nil
+        }
+    }
+
+    // MARK: - Bootstrap & Auth
+
+    func bootstrap() async {
+        defer { isBootstrapping = false }
+        guard let token = KeychainStore.loadToken() else {
+            return
+        }
+        api.token = token
+        if let cached = KeychainStore.loadUser() {
+            self.user = cached
+            loadSearchHistory(for: cached.id)
+        }
+        do {
+            try await refreshState(force: true)
+            await loadAvatar()
+            await loadListeningConfig()
+        } catch let err as APIError where err.status == 401 {
+            clearLocalSession()
+        } catch {
+            // Keep cached user on temporary network outage; allow retry later.
+        }
+    }
+
+    func login(username: String, password: String) async throws {
+        let resp = try await api.login(username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+        applyAuthenticated(resp)
+        try? await refreshState(force: true)
+        await loadAvatar()
+        await loadListeningConfig()
+    }
+
+    func register(username: String, password: String, inviteCode: String) async throws {
+        let resp = try await api.register(
+            username: username.trimmingCharacters(in: .whitespacesAndNewlines),
+            password: password,
+            inviteCode: inviteCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        applyAuthenticated(resp)
+        try? await refreshState(force: true)
+        await loadListeningConfig()
+    }
+
+    func logout() async {
+        try? await api.logout()
+        clearLocalSession()
+    }
+
+    private func applyAuthenticated(_ resp: AuthResponse) {
+        api.token = resp.token
+        KeychainStore.save(token: resp.token, user: resp.user)
+        self.user = resp.user
+        loadSearchHistory(for: resp.user.id)
+    }
+
+    private func clearLocalSession() {
+        api.token = nil
+        KeychainStore.clear()
+        user = nil
+        avatarImage = nil
+        favorites = []
+        recent = []
+        library = LibrarySectionData()
+        savedQueue = nil
+        settings = SettingsSectionData()
+        revisions = [:]
+        listeningConfig = nil
+        searchHistory = []
+    }
+
+    // MARK: - State Sync
+
+    func refreshStateIfStale() async {
+        guard isSignedIn else { return }
+        if Date().timeIntervalSince(lastLoadedAt) < 15 { return }
+        try? await refreshState(force: true)
+    }
+
+    func refreshState(force: Bool = false) async throws {
+        guard isSignedIn || api.token != nil else { return }
+        if !force && isSyncing { return }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        let response = try await api.fetchAccountState()
+        user = response.user
+        if let token = api.token {
+            KeychainStore.save(token: token, user: response.user)
+        }
+        applySections(response.sections)
+        lastLoadedAt = Date()
+    }
+
+    private func applySections(_ sections: AccountSectionsResponse) {
+        if let env = sections.favorites {
+            revisions["favorites"] = env.revision
+            favorites = env.data ?? []
+        }
+        if let env = sections.recent {
+            revisions["recent"] = env.revision
+            recent = env.data ?? []
+        }
+        if let env = sections.library {
+            revisions["library"] = env.revision
+            library = env.data ?? LibrarySectionData()
+        }
+        if let env = sections.queue {
+            revisions["queue"] = env.revision
+            savedQueue = env.data
+        }
+        if let env = sections.settings {
+            revisions["settings"] = env.revision
+            settings = env.data ?? SettingsSectionData()
+        }
+    }
+
+    private func commitSection<T: Encodable>(key: String, buildNext: () -> T, applyLocal: (T) -> Void) async throws {
+        guard isSignedIn else { throw APIError.http(status: 401, message: "请先登录", code: nil) }
+        for attempt in 0..<3 {
+            let next = buildNext()
+            let rev = revisions[key] ?? 0
+            do {
+                let res = try await api.putSection(key: key, revision: rev, data: next)
+                revisions[key] = res.revision
+                applyLocal(next)
+                return
+            } catch let err as APIError where err.status == 409 && attempt < 2 {
+                try await refreshState(force: true)
+            }
+        }
+    }
+
+    // MARK: - Favorites & Recent
+
+    func isFavorite(_ track: Track) -> Bool {
+        favorites.contains { $0.id == track.id }
+    }
+
+    func toggleFavorite(_ track: Track) async {
+        do {
+            try await commitSection(key: "favorites", buildNext: { [self] in
+                var list = favorites
+                if let idx = list.firstIndex(where: { $0.id == track.id }) {
+                    list.remove(at: idx)
+                } else {
+                    list.insert(track, at: 0)
+                    if list.count > 1500 { list = Array(list.prefix(1500)) }
+                }
+                return list
+            }, applyLocal: { [self] list in
+                favorites = list
+            })
+            showToast(isFavorite(track) ? "已加入收藏" : "已取消收藏")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    func recordRecent(_ track: Track) async {
+        guard isSignedIn else { return }
+        do {
+            try await commitSection(key: "recent", buildNext: { [self] in
+                var list = recent.filter { $0.id != track.id }
+                list.insert(track, at: 0)
+                if list.count > 200 { list = Array(list.prefix(200)) }
+                return list
+            }, applyLocal: { [self] list in
+                recent = list
+            })
+        } catch {
+            // Non-blocking recent play update.
+        }
+    }
+
+    // MARK: - Library (Playlists & Saved Collections)
+
+    func isCollectionSaved(kind: String, source: String, id: String) -> Bool {
+        library.collections.contains { $0.kind == kind && $0.source == source && $0.id == id }
+    }
+
+    func toggleSavedCollection(_ item: SavedCollection) async {
+        do {
+            try await commitSection(key: "library", buildNext: { [self] in
+                var next = library
+                if let idx = next.collections.firstIndex(where: { $0.uniqueKey == item.uniqueKey }) {
+                    next.collections.remove(at: idx)
+                } else {
+                    next.collections.insert(item, at: 0)
+                }
+                return next
+            }, applyLocal: { [self] next in
+                library = next
+            })
+            let saved = isCollectionSaved(kind: item.kind, source: item.source, id: item.id)
+            showToast(saved ? "已收藏到音乐库" : "已取消收藏")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    func createPlaylist(name: String, initialTrack: Track? = nil) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 40 else {
+            throw APIError.http(status: 400, message: "歌单名称需为 1–40 个字符", code: nil)
+        }
+        let newID = "pl-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6).lowercased())"
+        let playlist = UserPlaylist(id: newID, name: trimmed, tracks: initialTrack.map { [$0] } ?? [])
+        try await commitSection(key: "library", buildNext: { [self] in
+            var next = library
+            next.playlists.insert(playlist, at: 0)
+            return next
+        }, applyLocal: { [self] next in
+            library = next
+        })
+        showToast("已创建歌单「\(trimmed)」")
+    }
+
+    func renamePlaylist(id: String, name: String) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 40 else {
+            throw APIError.http(status: 400, message: "歌单名称需为 1–40 个字符", code: nil)
+        }
+        try await commitSection(key: "library", buildNext: { [self] in
+            var next = library
+            if let idx = next.playlists.firstIndex(where: { $0.id == id }) {
+                next.playlists[idx].name = trimmed
+            }
+            return next
+        }, applyLocal: { [self] next in
+            library = next
+        })
+        showToast("歌单已重命名")
+    }
+
+    func deletePlaylist(id: String) async {
+        do {
+            try await commitSection(key: "library", buildNext: { [self] in
+                var next = library
+                next.playlists.removeAll { $0.id == id }
+                return next
+            }, applyLocal: { [self] next in
+                library = next
+            })
+            showToast("歌单已删除")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    func addTrack(_ track: Track, toPlaylist playlistId: String) async {
+        do {
+            var alreadyExists = false
+            try await commitSection(key: "library", buildNext: { [self] in
+                var next = library
+                if let idx = next.playlists.firstIndex(where: { $0.id == playlistId }) {
+                    if next.playlists[idx].tracks.contains(where: { $0.id == track.id }) {
+                        alreadyExists = true
+                    } else {
+                        next.playlists[idx].tracks.insert(track, at: 0)
+                    }
+                }
+                return next
+            }, applyLocal: { [self] next in
+                library = next
+            })
+            showToast(alreadyExists ? "歌曲已在歌单中" : "已加入歌单")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    func removeTrack(_ track: Track, fromPlaylist playlistId: String) async {
+        do {
+            try await commitSection(key: "library", buildNext: { [self] in
+                var next = library
+                if let idx = next.playlists.firstIndex(where: { $0.id == playlistId }) {
+                    next.playlists[idx].tracks.removeAll { $0.id == track.id }
+                }
+                return next
+            }, applyLocal: { [self] next in
+                library = next
+            })
+            showToast("已移出歌单")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Queue & Progress Sync
+
+    func saveQueue(_ queue: QueueSectionData) async {
+        guard isSignedIn, !queue.tracks.isEmpty else { return }
+        do {
+            try await commitSection(key: "queue", buildNext: { queue }, applyLocal: { [self] saved in
+                savedQueue = saved
+            })
+        } catch {
+            // Queue sync is best-effort.
+        }
+    }
+
+    func saveQueueProgress(positionMs: Int64) async {
+        guard isSignedIn, let rev = revisions["queue"], rev > 0 else { return }
+        do {
+            let res = try await api.putQueueProgress(revision: rev, positionMs: max(0, positionMs))
+            revisions["queue"] = res.revision
+            savedQueue?.positionMs = max(0, positionMs)
+        } catch let err as APIError where err.status == 409 {
+            try? await refreshState(force: true)
+        } catch {
+            // Ignore transient progress errors.
+        }
+    }
+
+    // MARK: - Settings
+
+    func updateTheme(_ theme: AppThemePreference) async {
+        let prev = settings.theme
+        settings.theme = theme.rawValue
+        do {
+            try await commitSection(key: "settings", buildNext: { [self] in
+                var next = settings
+                next.theme = theme.rawValue
+                return next
+            }, applyLocal: { [self] next in
+                settings = next
+            })
+        } catch {
+            settings.theme = prev
+            showToast(error.localizedDescription)
+        }
+    }
+
+    func updateAccentColor(_ value: String) async {
+        let prev = settings.accentColor
+        settings.accentColor = value
+        do {
+            try await commitSection(key: "settings", buildNext: { [self] in
+                var next = settings
+                next.accentColor = value
+                return next
+            }, applyLocal: { [self] next in
+                settings = next
+            })
+        } catch {
+            settings.accentColor = prev
+            showToast(error.localizedDescription)
+        }
+    }
+
+    func updatePlayerAppearance(_ appearance: PlayerAppearance) async {
+        let prev = settings.playerAppearance
+        settings.playerAppearance = appearance.rawValue
+        do {
+            try await commitSection(key: "settings", buildNext: { [self] in
+                var next = settings
+                next.playerAppearance = appearance.rawValue
+                return next
+            }, applyLocal: { [self] next in
+                settings = next
+            })
+        } catch {
+            settings.playerAppearance = prev
+            showToast(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Profile & Avatar
+
+    func updateNickname(_ nickname: String) async throws {
+        let res = try await api.updateNickname(nickname)
+        user?.nickname = res.nickname
+        if let token = api.token, let user {
+            KeychainStore.save(token: token, user: user)
+        }
+        showToast("昵称已更新")
+    }
+
+    func changePassword(current: String, next: String) async throws {
+        try await api.changePassword(current: current, next: next)
+        showToast("密码已修改")
+    }
+
+    func loadAvatar() async {
+        guard isSignedIn else { return }
+        do {
+            if let data = try await api.fetchAvatarData(), let img = UIImage(data: data) {
+                avatarImage = img
+            } else {
+                avatarImage = nil
+            }
+        } catch {
+            // Keep existing initial fallback.
+        }
+    }
+
+    func uploadAvatar(_ data: Data) async throws {
+        let res = try await api.uploadAvatar(data)
+        user?.avatarVersion = res.avatarVersion
+        avatarImage = UIImage(data: data)
+        if let token = api.token, let user {
+            KeychainStore.save(token: token, user: user)
+        }
+        showToast("头像已更新")
+    }
+
+    func removeAvatar() async throws {
+        let res = try await api.deleteAvatar()
+        user?.avatarVersion = res.avatarVersion
+        avatarImage = nil
+        if let token = api.token, let user {
+            KeychainStore.save(token: token, user: user)
+        }
+        showToast("头像已移除")
+    }
+
+    func generateInvite() async throws -> InviteResponse {
+        try await api.createInvite()
+    }
+
+    // MARK: - Listening Stats
+
+    func loadListeningConfig() async {
+        guard isSignedIn else { return }
+        if let cfg = try? await api.fetchListeningConfig() {
+            listeningConfig = cfg
+        }
+    }
+
+    func submitListeningSample(_ sample: ListeningSample) async {
+        guard isSignedIn else { return }
+        if listeningConfig == nil {
+            await loadListeningConfig()
+        }
+        guard let cfg = listeningConfig, cfg.enabled else { return }
+        do {
+            try await api.recordListening(revision: cfg.revision, samples: [sample])
+        } catch let err as APIError where err.status == 409 {
+            await loadListeningConfig()
+        } catch {
+            // Best-effort telemetry.
+        }
+    }
+
+    // MARK: - Search History (Per-Account Local)
+
+    private func historyKey(for userId: Int64) -> String {
+        "enjoymusic.searchHistory.\(userId)"
+    }
+
+    private func loadSearchHistory(for userId: Int64) {
+        searchHistory = UserDefaults.standard.stringArray(forKey: historyKey(for: userId)) ?? []
+    }
+
+    func addSearchHistory(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let userId = user?.id else { return }
+        var list = searchHistory.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
+        list.insert(trimmed, at: 0)
+        if list.count > 10 { list = Array(list.prefix(10)) }
+        searchHistory = list
+        UserDefaults.standard.set(list, forKey: historyKey(for: userId))
+    }
+
+    func removeSearchHistory(_ query: String) {
+        guard let userId = user?.id else { return }
+        searchHistory.removeAll { $0 == query }
+        UserDefaults.standard.set(searchHistory, forKey: historyKey(for: userId))
+    }
+
+    func clearSearchHistory() {
+        guard let userId = user?.id else { return }
+        searchHistory = []
+        UserDefaults.standard.removeObject(forKey: historyKey(for: userId))
+    }
+}

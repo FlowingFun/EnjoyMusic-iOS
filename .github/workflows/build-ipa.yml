@@ -1,0 +1,60 @@
+name: Build Unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App marketing version (e.g. 1.0.0)"
+        required: true
+        default: "1.0.0"
+      build_number:
+        description: "Build number (leave empty to auto-generate)"
+        required: false
+        default: ""
+  push:
+    branches:
+      - main
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build unsigned IPA
+        env:
+          ENJOYMUSIC_API_BASE_URL: ${{ secrets.ENJOYMUSIC_API_BASE_URL }}
+        run: |
+          VERSION="${{ github.event.inputs.version || '1.0.0' }}"
+          BUILD_NUM="${{ github.event.inputs.build_number }}"
+          if [ -z "$BUILD_NUM" ]; then
+            BUILD_NUM="${GITHUB_RUN_NUMBER}"
+          fi
+          chmod +x scripts/build-ipa.sh
+          mkdir -p build
+          set +e
+          ./scripts/build-ipa.sh "$VERSION" "$BUILD_NUM" 2>&1 | tee build/xcodebuild.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            grep -E "error:|unbound variable|ARCHIVE FAILED" build/xcodebuild.log | head -n 20 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit "$STATUS"
+          fi
+
+      - name: Upload EnjoyMusic.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.0.0' }}-b${{ github.run_number }}
+          path: build/EnjoyMusic.ipa
+          retention-days: 14
+          if-no-files-found: error

@@ -1,0 +1,466 @@
+import Foundation
+
+// MARK: - Account & Auth
+
+struct UserProfile: Codable, Equatable, Sendable {
+    let id: Int64
+    let username: String
+    let role: String
+    var nickname: String?
+    var avatarVersion: String?
+
+    var displayName: String {
+        let trimmed = nickname?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? username : trimmed
+    }
+
+    var isSuperAdmin: Bool {
+        role == "superadmin"
+    }
+
+    var initial: String {
+        displayName.first.map { String($0).uppercased() } ?? "乐"
+    }
+}
+
+struct AuthResponse: Codable, Sendable {
+    let user: UserProfile
+    let token: String
+}
+
+struct InviteResponse: Codable, Sendable {
+    let code: String
+    let expiresAt: String?
+}
+
+struct NicknameResponse: Codable, Sendable {
+    let nickname: String
+}
+
+struct AvatarVersionResponse: Codable, Sendable {
+    let avatarVersion: String
+}
+
+struct APIErrorBody: Codable, Sendable {
+    let error: String
+    let code: String?
+}
+
+// MARK: - Music Catalog Models
+
+struct ArtistRef: Codable, Equatable, Hashable, Sendable {
+    let id: String?
+    let name: String
+}
+
+struct TrackCatalog: Codable, Equatable, Hashable, Sendable {
+    let source: String
+    let albumId: String
+    let artists: [ArtistRef]
+}
+
+struct Track: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let source: String
+    let trackId: String
+    let title: String
+    let artist: String
+    let artists: [ArtistRef]?
+    let album: String
+    let albumId: String?
+    let coverUrl: String?
+    let coverUrlLarge: String?
+    let durationMs: Int64
+    let rank: Int?
+    let catalog: TrackCatalog?
+
+    var id: String { "\(source)/\(trackId)" }
+
+    var resolvedCoverURL: URL? {
+        if let raw = coverUrlLarge, !raw.isEmpty, let u = URL(string: raw) { return u }
+        if let raw = coverUrl, !raw.isEmpty, let u = URL(string: raw) { return u }
+        return nil
+    }
+
+    var thumbnailCoverURL: URL? {
+        if let raw = coverUrl, !raw.isEmpty, let u = URL(string: raw) { return u }
+        return resolvedCoverURL
+    }
+
+    var catalogSource: String {
+        catalog?.source ?? source
+    }
+
+    var resolvedAlbumId: String? {
+        let candidate = catalog?.albumId ?? albumId
+        guard let candidate, !candidate.isEmpty else { return nil }
+        return candidate
+    }
+
+    var resolvedArtists: [ArtistRef] {
+        if let list = catalog?.artists, !list.isEmpty { return list }
+        if let list = artists, !list.isEmpty { return list }
+        return []
+    }
+
+    var formattedDuration: String {
+        Track.formatTime(ms: durationMs)
+    }
+
+    static func formatTime(ms: Int64) -> String {
+        guard ms > 0 else { return "—" }
+        let totalSeconds = Int(ms / 1000)
+        return String(format: "%d:%02d", totalSeconds / 60, totalSeconds % 60)
+    }
+
+    static func formatSeconds(_ seconds: Double) -> String {
+        guard seconds.isFinite && seconds >= 0 else { return "0:00" }
+        let total = Int(seconds)
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+struct TrackDetailResponse: Codable, Sendable {
+    let source: String
+    let trackId: String
+    let title: String
+    let artist: String
+    let artists: [ArtistRef]?
+    let album: String
+    let albumId: String?
+    let coverUrl: String?
+    let coverUrlLarge: String?
+    let durationMs: Int64
+    let rank: Int?
+    let catalog: TrackCatalog?
+    let coverStyle: CoverStyle?
+
+    var track: Track {
+        Track(
+            source: source,
+            trackId: trackId,
+            title: title,
+            artist: artist,
+            artists: artists,
+            album: album,
+            albumId: albumId,
+            coverUrl: coverUrl,
+            coverUrlLarge: coverUrlLarge,
+            durationMs: durationMs,
+            rank: rank,
+            catalog: catalog
+        )
+    }
+}
+
+struct CoverThemePalette: Codable, Equatable, Sendable {
+    let top: String
+    let accent: String
+    let bottom: String
+}
+
+struct CoverStyle: Codable, Equatable, Sendable {
+    let coverUrl: String?
+    let light: CoverThemePalette?
+    let dark: CoverThemePalette?
+}
+
+struct FeaturedAlbum: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let source: String
+    let id: String
+    let name: String
+    let artist: String
+    let coverUrl: String
+}
+
+struct PlaylistSummary: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let source: String
+    let id: String
+    let name: String
+    let coverUrl: String?
+}
+
+struct HomeResponse: Codable, Sendable {
+    let tracks: [Track]
+    let featuredAlbums: [FeaturedAlbum]
+    let playlists: [PlaylistSummary]
+}
+
+struct SearchCollection: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let source: String
+    let id: String
+    let name: String
+    let coverUrl: String?
+    let artist: String?
+    let releaseDate: String?
+}
+
+struct CatalogSearchResponse: Codable, Sendable {
+    let tracks: [Track]
+    let artists: [SearchCollection]?
+    let albums: [SearchCollection]?
+    let failedSources: [String]?
+}
+
+struct AlbumRef: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let source: String?
+    let id: String
+    let name: String
+    let coverUrl: String?
+    let releaseDate: String?
+}
+
+struct CatalogPage: Codable, Equatable, Sendable {
+    let source: String
+    let id: String
+    let name: String
+    let coverUrl: String?
+    let bannerUrl: String?
+    let releaseDate: String?
+    let description: String?
+    let artists: [ArtistRef]?
+    let tracks: [Track]
+    let hotTrackIds: [String]?
+    let albums: [AlbumRef]?
+    let albumsFailed: Bool?
+    let trackCount: Int?
+    let coverStyle: CoverStyle?
+    let portraitReviewed: Bool?
+}
+
+struct ChartsResponse: Codable, Sendable {
+    let charts: [CatalogPage]
+    let partial: Bool?
+}
+
+struct LyricLine: Codable, Identifiable, Equatable, Sendable {
+    let timeMs: Int64
+    let text: String
+    var id: String { "\(timeMs)-\(text)" }
+}
+
+struct LyricsResponse: Codable, Sendable {
+    let lines: [LyricLine]
+}
+
+struct PlaybackResponse: Codable, Sendable {
+    let status: String
+    let durationMs: Int64?
+    let lyricOffsetMs: Int64?
+    let streamId: String?
+    let audioTicket: String?
+    let originalAvailable: Bool?
+    let track: Track?
+}
+
+// MARK: - Account State Sync Models
+
+struct SavedCollection: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let kind: String // "album" | "artist" | "playlist"
+    let source: String
+    let id: String
+    let name: String
+    let coverUrl: String?
+    let artist: String?
+
+    var uniqueKey: String { "\(kind)/\(source)/\(id)" }
+}
+
+struct UserPlaylist: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    var name: String
+    var tracks: [Track]
+}
+
+struct LibrarySectionData: Codable, Equatable, Sendable {
+    var collections: [SavedCollection]
+    var playlists: [UserPlaylist]
+
+    init(collections: [SavedCollection] = [], playlists: [UserPlaylist] = []) {
+        self.collections = collections
+        self.playlists = playlists
+    }
+}
+
+enum PlayMode: String, Codable, CaseIterable, Sendable {
+    case order
+    case one
+    case shuffle
+
+    var label: String {
+        switch self {
+        case .order: return "列表循环"
+        case .one: return "单曲循环"
+        case .shuffle: return "随机播放"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .order: return "repeat"
+        case .one: return "repeat.1"
+        case .shuffle: return "shuffle"
+        }
+    }
+
+    func next() -> PlayMode {
+        switch self {
+        case .order: return .one
+        case .one: return .shuffle
+        case .shuffle: return .order
+        }
+    }
+}
+
+struct QueueSectionData: Codable, Equatable, Sendable {
+    var tracks: [Track]
+    var index: Int
+    var positionMs: Int64
+    var mode: String?
+}
+
+enum AppThemePreference: String, Codable, CaseIterable, Sendable {
+    case system
+    case light
+    case dark
+
+    var label: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .light: return "浅色"
+        case .dark: return "深色"
+        }
+    }
+}
+
+enum PlayerAppearance: String, Codable, CaseIterable, Sendable {
+    case classic
+    case immersive
+
+    var label: String {
+        switch self {
+        case .classic: return "经典封面"
+        case .immersive: return "沉浸封面"
+        }
+    }
+}
+
+struct SettingsSectionData: Codable, Equatable, Sendable {
+    var theme: String?
+    var accentColor: String?
+    var playerAppearance: String?
+
+    init(theme: String? = "system", accentColor: String? = "blue", playerAppearance: String? = "immersive") {
+        self.theme = theme
+        self.accentColor = accentColor
+        self.playerAppearance = playerAppearance
+    }
+}
+
+struct SectionEnvelope<T: Codable & Sendable>: Codable, Sendable {
+    let revision: Int64
+    let data: T?
+}
+
+struct AccountSectionsResponse: Codable, Sendable {
+    let favorites: SectionEnvelope<[Track]>?
+    let recent: SectionEnvelope<[Track]>?
+    let library: SectionEnvelope<LibrarySectionData>?
+    let queue: SectionEnvelope<QueueSectionData>?
+    let settings: SectionEnvelope<SettingsSectionData>?
+}
+
+struct AccountStateResponse: Codable, Sendable {
+    let user: UserProfile
+    let sections: AccountSectionsResponse
+}
+
+struct RevisionResponse: Codable, Sendable {
+    let revision: Int64
+}
+
+// MARK: - Listening Statistics
+
+struct ListeningConfig: Codable, Equatable, Sendable {
+    let revision: Int64
+    let enabled: Bool
+}
+
+struct ListeningTotals: Codable, Equatable, Sendable {
+    let ms: Int64
+    let plays: Int
+    let completed: Int
+    let skipped: Int
+}
+
+struct ListeningRank: Codable, Identifiable, Equatable, Sendable {
+    let name: String
+    let artist: String
+    let ms: Int64
+    let plays: Int
+    let completed: Int
+    let skipped: Int
+
+    var id: String { "\(name)-\(artist)-\(plays)" }
+}
+
+struct ListeningReportResponse: Codable, Sendable {
+    let config: ListeningConfig
+    let totals: ListeningTotals
+    let days: Int
+    let tracks: [ListeningRank]?
+    let artists: [ListeningRank]?
+    let albums: [ListeningRank]?
+    let months: [ListeningRank]?
+}
+
+struct ListeningSample: Codable, Sendable {
+    let id: String
+    let day: String
+    let source: String
+    let trackId: String
+    let title: String
+    let artist: String
+    let album: String
+    let heardMs: Int64
+    let completed: Bool
+    let skipped: Bool
+}
+
+// MARK: - Navigation Routes
+
+enum CollectionRoute: Hashable, Sendable {
+    case album(source: String, id: String, title: String?)
+    case artist(source: String, id: String, title: String?)
+    case playlist(source: String, id: String, title: String?)
+    case chart(source: String, id: String, title: String?)
+
+    var kind: String {
+        switch self {
+        case .album: return "album"
+        case .artist: return "artist"
+        case .playlist: return "playlist"
+        case .chart: return "chart"
+        }
+    }
+
+    var source: String {
+        switch self {
+        case .album(let s, _, _), .artist(let s, _, _), .playlist(let s, _, _), .chart(let s, _, _):
+            return s
+        }
+    }
+
+    var id: String {
+        switch self {
+        case .album(_, let i, _), .artist(_, let i, _), .playlist(_, let i, _), .chart(_, let i, _):
+            return i
+        }
+    }
+
+    var initialTitle: String {
+        switch self {
+        case .album(_, _, let t), .artist(_, _, let t), .playlist(_, _, let t), .chart(_, _, let t):
+            return t ?? ""
+        }
+    }
+}
