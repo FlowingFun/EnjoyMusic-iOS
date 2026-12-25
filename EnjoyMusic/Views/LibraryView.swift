@@ -231,7 +231,6 @@ private struct TrackCollectionListView: View {
     let title: String
     let tracks: [Track]
     let showDuration: Bool
-    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
@@ -301,7 +300,6 @@ private struct PlaylistsDirectoryView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let savedPlaylists: [SavedCollection]
-    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
@@ -456,7 +454,6 @@ private struct UserPlaylistDetailView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let playlistId: String
-    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
