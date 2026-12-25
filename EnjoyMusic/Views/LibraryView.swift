@@ -436,6 +436,7 @@ private struct UserPlaylistDetailView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     let playlistId: String
     var onAddToPlaylist: (Track) -> Void
