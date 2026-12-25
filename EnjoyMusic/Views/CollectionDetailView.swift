@@ -1,8 +1,13 @@
 import SwiftUI
 
+/// Matches Web App mobile immersive collection page (`frontend/mobile.css` lines 405-428, 826-905):
+/// Edge-to-edge top square poster fading smoothly from 79% -> 99% into full-page blurred artwork,
+/// floating 36pt glass back button, centered title/artists/meta, 52/64/52 circular action row,
+/// and borderless track list + dark glass release cards directly on the immersive canvas.
 struct CollectionDetailView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.dismiss) private var dismiss
 
     let route: CollectionRoute
     var onAddToPlaylist: (Track) -> Void
@@ -32,7 +37,7 @@ struct CollectionDetailView: View {
         if let hex = page?.coverStyle?.dark?.bottom {
             return Color(hex: hex)
         }
-        return Color(hex: "#121319")
+        return Color(hex: "#191b23")
     }
 
     private var displayedTracks: [Track] {
@@ -51,72 +56,68 @@ struct CollectionDetailView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                if isLoading && page == nil {
-                    VStack(spacing: 14) {
-                        AudioWaveView(color: .white, height: 22)
-                        Text("正在加载…")
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.75))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 140)
-                } else if let errorMessage, page == nil {
-                    ContentUnavailableView {
-                        Label("加载失败", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("重试") { Task { await load() } }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .padding(.top, 90)
-                } else if let page {
-                    headerSection(page)
-                    tracksSection(page)
-                    if let albums = page.albums, !albums.isEmpty {
-                        releasesSection(albums)
-                    }
-                }
-            }
-            .padding(.bottom, player.currentTrack != nil ? 108 : 36)
-        }
-        .background {
-            LinearGradient(
-                colors: [backdropTopColor, backdropBottomColor],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .overlay {
-                if let url = heroImageURL {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let img) = phase {
-                            img
-                                .resizable()
-                                .scaledToFill()
-                                .blur(radius: 64)
-                                .saturation(1.25)
-                                .opacity(0.42)
+        GeometryReader { proxy in
+            let fullWidth = max(proxy.size.width, 320)
+            let posterHeight = min(fullWidth, 430)
+
+            ZStack(alignment: .topLeading) {
+                immersiveBackdrop
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if isLoading && page == nil {
+                            VStack(spacing: 14) {
+                                AudioWaveView(color: .white, height: 22)
+                                Text("正在加载…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+                            .frame(width: fullWidth)
+                            .padding(.top, 200)
+                        } else if let errorMessage, page == nil {
+                            ContentUnavailableView {
+                                Label("加载失败", systemImage: "exclamationmark.triangle")
+                            } description: {
+                                Text(errorMessage)
+                            } actions: {
+                                Button("重试") { Task { await load() } }
+                                    .buttonStyle(.borderedProminent)
+                            }
+                            .frame(width: fullWidth)
+                            .padding(.top, 140)
+                        } else if let page {
+                            immersiveHeader(page, width: fullWidth, posterHeight: posterHeight)
+                            tracksSection(page)
+                            if let albums = page.albums, !albums.isEmpty {
+                                releasesSection(albums)
+                            }
                         }
                     }
+                    .frame(width: fullWidth, alignment: .leading)
+                    .padding(.bottom, player.currentTrack != nil ? 112 : 40)
                 }
+                .ignoresSafeArea(edges: .top)
+
+                // Floating 36pt glass back button (46x46 hit area) matching `#collection-back`
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .enjoyGlassCircle()
+                        .frame(width: 46, height: 46)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 12)
+                .padding(.top, 4)
+                .accessibilityLabel("返回")
             }
-            .overlay {
-                LinearGradient(
-                    colors: [.black.opacity(0.14), .black.opacity(0.42), .black.opacity(0.72)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .clipped()
-            .ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
-        .navigationTitle(page?.name ?? route.initialTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showDescription) {
             NavigationStack {
                 ScrollView {
@@ -141,64 +142,131 @@ struct CollectionDetailView: View {
         }
     }
 
+    private var immersiveBackdrop: some View {
+        LinearGradient(
+            colors: [backdropTopColor, backdropBottomColor],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .overlay {
+            if let url = heroImageURL {
+                AsyncImage(url: url) { phase in
+                    if case .success(let img) = phase {
+                        img
+                            .resizable()
+                            .scaledToFill()
+                            .blur(radius: 48)
+                            .saturation(1.25)
+                            .opacity(0.45)
+                    }
+                }
+            }
+        }
+        .overlay {
+            LinearGradient(
+                colors: [.black.opacity(0.10), .black.opacity(0.36), .black.opacity(0.68)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .clipped()
+        .ignoresSafeArea()
+    }
+
     @ViewBuilder
-    private func headerSection(_ page: CatalogPage) -> some View {
-        VStack(spacing: 16) {
-            CoverImage(url: heroImageURL, cornerRadius: route.kind == "artist" ? 110 : 20, isCircle: route.kind == "artist" && (page.bannerUrl ?? "").isEmpty)
-                .frame(width: 220, height: 220)
-                .shadow(color: .black.opacity(0.32), radius: 22, y: 10)
-                .padding(.top, 16)
-
-            VStack(spacing: 6) {
-                Text(page.name)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-
-                if let artists = page.artists, !artists.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(artists, id: \.name) { artist in
-                            if let aid = artist.id, !aid.isEmpty {
-                                Button(artist.name) {
-                                    onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
+    private func immersiveHeader(_ page: CatalogPage, width: CGFloat, posterHeight: CGFloat) -> some View {
+        VStack(spacing: 12) {
+            // Top edge-to-edge poster fading from 79% to 99% (DESIGN.md line 133)
+            ZStack(alignment: .bottom) {
+                Color(hex: page.coverStyle?.dark?.top ?? "#25293a")
+                    .frame(width: width, height: posterHeight)
+                    .overlay {
+                        if let url = heroImageURL {
+                            AsyncImage(url: url) { phase in
+                                if case .success(let img) = phase {
+                                    img
+                                        .resizable()
+                                        .scaledToFill()
                                 }
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.white.opacity(0.86))
-                            } else {
-                                Text(artist.name)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.86))
                             }
                         }
                     }
-                }
+                    .clipped()
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0.0),
+                                .init(color: .black, location: 0.76),
+                                .init(color: .black.opacity(0.48), location: 0.90),
+                                .init(color: .clear, location: 0.99),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
 
-                if let date = page.releaseDate, !date.isEmpty {
-                    Text("\(date) · \(page.tracks.count) 首")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.72))
-                } else {
-                    Text("共 \(page.tracks.count) 首")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.72))
+                VStack(spacing: 5) {
+                    Text(page.name)
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(Color(hex: "#f3f6ff"))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .shadow(color: .black.opacity(0.35), radius: 10, y: 2)
+
+                    HStack(spacing: 4) {
+                        if let artists = page.artists, !artists.isEmpty {
+                            ForEach(Array(artists.enumerated()), id: \.offset) { idx, artist in
+                                if idx > 0 {
+                                    Text("/")
+                                        .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.75))
+                                }
+                                if let aid = artist.id, !aid.isEmpty {
+                                    Button(artist.name) {
+                                        onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
+                                    }
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(Color(hex: "#d4ddeb"))
+                                } else {
+                                    Text(artist.name)
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(Color(hex: "#d4ddeb"))
+                                }
+                            }
+                        }
+                        if let date = page.releaseDate, !date.isEmpty {
+                            if !(page.artists ?? []).isEmpty {
+                                Text("·")
+                                    .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.75))
+                            }
+                            Text(String(date.prefix(4)))
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.85))
+                        }
+                    }
+                    .lineLimit(1)
                 }
+                .padding(.horizontal, 22)
+                .padding(.bottom, 6)
             }
-            .padding(.horizontal, 20)
+            .frame(width: width, height: posterHeight)
 
-            // Action row: Info, Play All, Save
-            HStack(spacing: 22) {
+            // Action row matching `.collection-actions`: 52 / 64 / 52 centered
+            HStack(spacing: 14) {
                 if let desc = page.description, !desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button {
                         showDescription = true
                     } label: {
-                        Image(systemName: "info.circle")
-                            .font(.title3.weight(.semibold))
+                        Image(systemName: "info")
+                            .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 48, height: 48)
+                            .frame(width: 44, height: 44)
                             .enjoyGlassCircle()
+                            .frame(width: 52, height: 52)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("查看简介")
+                } else {
+                    Color.clear.frame(width: 52, height: 52)
                 }
 
                 Button {
@@ -206,9 +274,10 @@ struct CollectionDetailView: View {
                     player.play(tracks: displayedTracks, startIndex: 0, openPlayer: true)
                 } label: {
                     Image(systemName: "play.fill")
-                        .font(.title2.weight(.bold))
+                        .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.black)
-                        .frame(width: 60, height: 60)
+                        .offset(x: 2)
+                        .frame(width: 64, height: 64)
                         .background(.white, in: Circle())
                         .shadow(color: .black.opacity(0.24), radius: 12, y: 4)
                 }
@@ -229,36 +298,40 @@ struct CollectionDetailView: View {
                         Task { await account.toggleSavedCollection(item) }
                     } label: {
                         Image(systemName: isSaved ? "heart.fill" : "heart")
-                            .font(.title3.weight(.semibold))
+                            .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(isSaved ? EnjoyTheme.favoriteRed : .white)
-                            .frame(width: 48, height: 48)
+                            .frame(width: 44, height: 44)
                             .enjoyGlassCircle()
+                            .frame(width: 52, height: 52)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(isSaved ? "取消收藏" : "收藏")
+                } else {
+                    Color.clear.frame(width: 52, height: 52)
                 }
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private func tracksSection(_ page: CatalogPage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(route.kind == "artist" && !showAllArtistTracks && !(page.hotTrackIds ?? []).isEmpty ? "热门歌曲" : "曲目")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                Spacer()
-                if route.kind == "artist" && page.tracks.count > displayedTracks.count {
-                    Button(showAllArtistTracks ? "只看热门" : "查看全部 (\(page.tracks.count))") {
-                        withAnimation { showAllArtistTracks.toggle() }
+        VStack(alignment: .leading, spacing: 8) {
+            if route.kind == "artist" {
+                HStack {
+                    Text(!showAllArtistTracks && !(page.hotTrackIds ?? []).isEmpty ? "热门歌曲" : "曲库歌曲")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color(hex: "#f3f6ff"))
+                    Spacer()
+                    if page.tracks.count > displayedTracks.count {
+                        Button(showAllArtistTracks ? "只看热门" : "查看全部") {
+                            withAnimation { showAllArtistTracks.toggle() }
+                        }
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color(hex: "#c7daff"))
                     }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.86))
                 }
+                .padding(.horizontal, 18)
             }
-            .padding(.horizontal, 16)
 
             LazyVStack(spacing: 0) {
                 ForEach(Array(displayedTracks.enumerated()), id: \.element.id) { idx, track in
@@ -275,57 +348,80 @@ struct CollectionDetailView: View {
                     )
                     if idx < displayedTracks.count - 1 {
                         Divider()
-                            .overlay(.white.opacity(0.10))
-                            .padding(.leading, route.kind == "album" ? 38 : 56)
+                            .overlay(Color(hex: "#d5e3ff").opacity(0.14))
+                            .padding(.leading, route.kind == "album" ? 36 : 52)
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
-            )
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
+
+            // Footer meta for album (DESIGN.md line 97: release date & track count at bottom of list)
+            if route.kind == "album" {
+                let totalSec = page.tracks.reduce(0) { $0 + max(0, $1.duration) }
+                let mins = totalSec / 60
+                VStack(alignment: .leading, spacing: 3) {
+                    if let date = page.releaseDate, !date.isEmpty {
+                        Text(date)
+                    }
+                    Text("\(page.tracks.count) 首歌曲 · 约 \(mins) 分钟")
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.68))
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+            }
         }
     }
 
     @ViewBuilder
     private func releasesSection(_ albums: [AlbumRef]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("专辑与发行")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Color(hex: "#f3f6ff"))
+                .padding(.horizontal, 18)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(albums) { album in
                         Button {
                             onOpenCollection(.album(source: album.source ?? route.source, id: album.id, title: album.name))
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 12)
+                                CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 11)
                                     .frame(width: 136, height: 136)
-                                    .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
                                 Text(album.name)
-                                    .font(.footnote.weight(.semibold))
+                                    .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
+                                    .padding(.horizontal, 2)
                                 if let date = album.releaseDate, !date.isEmpty {
                                     Text(date)
-                                        .font(.caption)
-                                        .foregroundStyle(.white.opacity(0.65))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Color(hex: "#e0e0e5").opacity(0.76))
                                         .lineLimit(1)
+                                        .padding(.horizontal, 2)
                                 }
                             }
                             .frame(width: 136, alignment: .leading)
+                            .padding(6)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "#14141a").opacity(0.24), Color(hex: "#0d0d14").opacity(0.50)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
+                            )
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
             }
         }
     }

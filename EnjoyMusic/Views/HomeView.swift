@@ -23,10 +23,10 @@ struct HomeView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 28) {
-                // Header: "精选" title and user avatar strictly centered on the exact same row
+                // Header: "精选" title and user avatar strictly centered on the exact same row (aligned with Web mobile)
                 HStack(alignment: .center) {
                     Text("精选")
-                        .font(.system(size: 32, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.primary)
                     Spacer()
                     Button(action: onOpenSettings) {
@@ -34,7 +34,7 @@ struct HomeView: View {
                             Image(uiImage: img)
                                 .resizable()
                                 .scaledToFill()
-                                .frame(width: 36, height: 36)
+                                .frame(width: 34, height: 34)
                                 .clipShape(Circle())
                                 .overlay(
                                     Circle().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.75)
@@ -43,7 +43,7 @@ struct HomeView: View {
                             Text(account.user?.initial ?? "乐")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(accentColor)
-                                .frame(width: 36, height: 36)
+                                .frame(width: 34, height: 34)
                                 .background(accentColor.opacity(0.16), in: Circle())
                         }
                     }
@@ -52,8 +52,8 @@ struct HomeView: View {
                     .contentShape(Circle())
                     .accessibilityLabel("打开设置")
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
 
                 if isLoading && home == nil {
                     VStack(spacing: 14) {
@@ -151,8 +151,8 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
         }
     }
 
@@ -163,13 +163,13 @@ struct HomeView: View {
         let columnCount = (tracks.count + 1) / 2
         VStack(alignment: .leading, spacing: 12) {
             Text("推荐歌曲")
-                .font(.system(size: 21, weight: .bold))
-                .padding(.horizontal, 20)
+                .font(.system(size: 18, weight: .bold))
+                .padding(.horizontal, 16)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(0..<columnCount, id: \.self) { col in
-                        VStack(spacing: 16) {
+                        VStack(spacing: 14) {
                             let topIdx = col * 2
                             if topIdx < tracks.count {
                                 recommendedTrackItem(tracks[topIdx], allTracks: tracks, index: topIdx)
@@ -181,7 +181,7 @@ struct HomeView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
             }
         }
     }
@@ -244,11 +244,11 @@ struct HomeView: View {
     private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("推荐歌单")
-                .font(.system(size: 21, weight: .bold))
-                .padding(.horizontal, 20)
+                .font(.system(size: 18, weight: .bold))
+                .padding(.horizontal, 16)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(playlists) { item in
                         Button {
                             onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name))
@@ -257,7 +257,7 @@ struct HomeView: View {
                                 CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 11)
                                     .frame(width: 152, height: 152)
                                 Text(item.name)
-                                    .font(.subheadline.weight(.medium))
+                                    .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
@@ -267,7 +267,7 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
             }
         }
     }

@@ -1,25 +1,28 @@
 import SwiftUI
 
+/// Matches Web App mobile mini-player dock (`frontend/mobile.css` lines 177-232):
+/// 58pt height, 22pt corner radius, 40x40 cover (12pt radius), two 36pt optical glass circle buttons inside 46pt hit targets.
 struct FloatingMiniPlayer: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if let track = player.currentTrack {
-            HStack(spacing: 10) {
+            HStack(spacing: 4) {
                 Button {
                     player.isPlayerPresented = true
                 } label: {
                     HStack(spacing: 10) {
-                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 10)
+                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
                             .frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(track.title)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Text(player.statusMessage ?? track.artist)
-                                .font(.caption)
+                                .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -35,8 +38,16 @@ struct FloatingMiniPlayer: View {
                     let fav = account.isFavorite(track)
                     Image(systemName: fav ? "heart.fill" : "heart")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(fav ? EnjoyTheme.favoriteRed : .primary.opacity(0.85))
-                        .frame(width: 38, height: 38)
+                        .foregroundStyle(fav ? EnjoyTheme.favoriteRed : .primary)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07),
+                            in: Circle()
+                        )
+                        .overlay(
+                            Circle().strokeBorder(.white.opacity(colorScheme == .dark ? 0.16 : 0.35), lineWidth: 0.65)
+                        )
+                        .frame(width: 46, height: 46)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -50,19 +61,27 @@ struct FloatingMiniPlayer: View {
                             AudioWaveView(color: .primary, height: 15)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 19, weight: .bold))
+                                .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(.primary)
                         }
                     }
-                    .frame(width: 38, height: 38)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07),
+                        in: Circle()
+                    )
+                    .overlay(
+                        Circle().strokeBorder(.white.opacity(colorScheme == .dark ? 0.16 : 0.35), lineWidth: 0.65)
+                    )
+                    .frame(width: 46, height: 46)
                     .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             }
-            .padding(.leading, 8)
-            .padding(.trailing, 10)
-            .padding(.vertical, 7)
+            .padding(.leading, 9)
+            .padding(.trailing, 5)
+            .frame(minHeight: 58)
             .background {
                 if let url = track.thumbnailCoverURL {
                     Color.clear
@@ -72,16 +91,16 @@ struct FloatingMiniPlayer: View {
                                     image
                                         .resizable()
                                         .scaledToFill()
-                                        .blur(radius: 28)
-                                        .opacity(0.18)
+                                        .blur(radius: 26)
+                                        .opacity(0.20)
                                 }
                             }
                         }
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
             }
-            .enjoyGlass(cornerRadius: 28, interactive: true)
+            .enjoyGlass(cornerRadius: 22, interactive: true)
             .padding(.horizontal, 16)
         }
     }

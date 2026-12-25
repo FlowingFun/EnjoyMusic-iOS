@@ -1,11 +1,16 @@
 import SwiftUI
 
 struct CoverImage: View {
+    @Environment(AccountStore.self) private var account: AccountStore?
     @Environment(\.colorScheme) private var colorScheme
 
     let url: URL?
     var cornerRadius: CGFloat = 11
     var isCircle: Bool = false
+
+    private var accentColor: Color {
+        (account?.accentPreset ?? EnjoyTheme.accentPresets[0]).color(for: colorScheme)
+    }
 
     var body: some View {
         Color.clear
@@ -19,11 +24,11 @@ struct CoverImage: View {
                                 .resizable()
                                 .scaledToFill()
                         default:
-                            webPlaceholder
+                            webVinylPlaceholder
                         }
                     }
                 } else {
-                    webPlaceholder
+                    webVinylPlaceholder
                 }
             }
             .clipped()
@@ -38,35 +43,45 @@ struct CoverImage: View {
         return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
-    /// Exact match for Web App `.cover` placeholder (`frontend/styles.css` lines 630-632):
-    /// background: var(--raised); outer circle inset 20%, inner circle inset 43%, 1px stroke var(--faint).
-    private var webPlaceholder: some View {
-        ZStack {
-            EnjoyTheme.raised(for: colorScheme)
+    /// Exact match for Mobile Web App & Miniprogram `.cover` placeholder (`frontend/mobile.css` lines 269-276):
+    /// 135° gradient (selection -> raised 55% -> rule), 8% solid spindle, 38% inner groove, 56% outer record ring.
+    private var webVinylPlaceholder: some View {
+        let selectionTint = accentColor.opacity(colorScheme == .dark ? 0.14 : 0.09)
+        let raised = EnjoyTheme.raised(for: colorScheme)
+        let rule = EnjoyTheme.cardBorder(for: colorScheme)
+
+        return ZStack {
+            raised
+            LinearGradient(
+                stops: [
+                    .init(color: selectionTint, location: 0.0),
+                    .init(color: raised, location: 0.55),
+                    .init(color: rule, location: 1.0),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
             Canvas { context, size in
                 let side = min(size.width, size.height)
-                guard side > 2 else { return }
+                guard side > 4 else { return }
                 let cx = size.width * 0.5
                 let cy = size.height * 0.5
-                let strokeColor = EnjoyTheme.faint(for: colorScheme).opacity(0.62)
+                let grooveColor = colorScheme == .dark ? Color(hex: "#424248") : Color(hex: "#d8d8df")
 
-                let outerRadius = side * 0.30 // inset 20% -> diameter 60%
-                let outerRect = CGRect(
-                    x: cx - outerRadius,
-                    y: cy - outerRadius,
-                    width: outerRadius * 2,
-                    height: outerRadius * 2
-                )
-                context.stroke(Path(ellipseIn: outerRect), with: .color(strokeColor), lineWidth: 1)
+                // Solid 8% radius center spindle
+                let spindleR = side * 0.04
+                let spindleRect = CGRect(x: cx - spindleR, y: cy - spindleR, width: spindleR * 2, height: spindleR * 2)
+                context.fill(Path(ellipseIn: spindleRect), with: .color(grooveColor))
 
-                let innerRadius = side * 0.07 // inset 43% -> diameter 14%
-                let innerRect = CGRect(
-                    x: cx - innerRadius,
-                    y: cy - innerRadius,
-                    width: innerRadius * 2,
-                    height: innerRadius * 2
-                )
-                context.stroke(Path(ellipseIn: innerRect), with: .color(strokeColor), lineWidth: 1)
+                // 38% inner groove ring
+                let innerR = side * 0.19
+                let innerRect = CGRect(x: cx - innerR, y: cy - innerR, width: innerR * 2, height: innerR * 2)
+                context.stroke(Path(ellipseIn: innerRect), with: .color(grooveColor), lineWidth: 1)
+
+                // 56% outer vinyl record ring
+                let outerR = side * 0.28
+                let outerRect = CGRect(x: cx - outerR, y: cy - outerR, width: outerR * 2, height: outerR * 2)
+                context.stroke(Path(ellipseIn: outerRect), with: .color(grooveColor), lineWidth: 1)
             }
         }
     }

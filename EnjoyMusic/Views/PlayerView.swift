@@ -489,7 +489,7 @@ struct PlayerView: View {
         return VStack(spacing: 8) {
             // Sleek Apple Music-style interactive capsule scrubber
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 10 : 6
+                let barHeight: CGFloat = isScrubbing ? 10 : 7
                 let width = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
                     Capsule()
