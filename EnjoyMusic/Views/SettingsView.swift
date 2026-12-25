@@ -354,7 +354,7 @@ struct SettingsView: View {
                     HStack {
                         Text("清除本地音频缓存")
                             .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(cacheUsedBytes == 0 ? .secondary : .red)
+                            .foregroundStyle(cacheUsedBytes == 0 ? Color.secondary : Color.red)
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.system(size: 12, weight: .semibold))
