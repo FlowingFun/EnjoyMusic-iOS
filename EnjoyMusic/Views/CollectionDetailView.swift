@@ -51,48 +51,72 @@ struct CollectionDetailView: View {
     }
 
     var body: some View {
-        ZStack {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                if isLoading && page == nil {
+                    VStack(spacing: 14) {
+                        AudioWaveView(color: .white, height: 22)
+                        Text("正在加载…")
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 140)
+                } else if let errorMessage, page == nil {
+                    ContentUnavailableView {
+                        Label("加载失败", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("重试") { Task { await load() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .padding(.top, 90)
+                } else if let page {
+                    headerSection(page)
+                    tracksSection(page)
+                    if let albums = page.albums, !albums.isEmpty {
+                        releasesSection(albums)
+                    }
+                }
+            }
+            .padding(.bottom, player.currentTrack != nil ? 108 : 36)
+        }
+        .background {
             LinearGradient(
-                colors: [backdropTopColor, backdropBottomColor, Color(.systemBackground)],
-                startPoint: .top,
-                endPoint: .bottom
+                colors: [backdropTopColor, backdropBottomColor],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
-            .ignoresSafeArea()
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    if isLoading && page == nil {
-                        VStack(spacing: 14) {
-                            AudioWaveView(color: .white, height: 22)
-                            Text("正在加载…")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.75))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 140)
-                    } else if let errorMessage, page == nil {
-                        ContentUnavailableView {
-                            Label("加载失败", systemImage: "exclamationmark.triangle")
-                        } description: {
-                            Text(errorMessage)
-                        } actions: {
-                            Button("重试") { Task { await load() } }
-                                .buttonStyle(.borderedProminent)
-                        }
-                        .padding(.top, 90)
-                    } else if let page {
-                        headerSection(page)
-                        tracksSection(page)
-                        if let albums = page.albums, !albums.isEmpty {
-                            releasesSection(albums)
+            .overlay {
+                if let url = heroImageURL {
+                    AsyncImage(url: url) { phase in
+                        if case .success(let img) = phase {
+                            img
+                                .resizable()
+                                .scaledToFill()
+                                .blur(radius: 64)
+                                .saturation(1.25)
+                                .opacity(0.42)
                         }
                     }
                 }
-                .padding(.bottom, player.currentTrack != nil ? 96 : 32)
             }
+            .overlay {
+                LinearGradient(
+                    colors: [.black.opacity(0.14), .black.opacity(0.42), .black.opacity(0.72)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .clipped()
+            .ignoresSafeArea()
         }
+        .preferredColorScheme(.dark)
         .navigationTitle(page?.name ?? route.initialTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .sheet(isPresented: $showDescription) {
             NavigationStack {
                 ScrollView {
@@ -242,6 +266,7 @@ struct CollectionDetailView: View {
                         track: track,
                         indexNumber: (route.kind == "album" || route.kind == "chart") ? (idx + 1) : nil,
                         showCover: route.kind != "album",
+                        onDarkSurface: true,
                         onTap: {
                             player.play(tracks: displayedTracks, startIndex: idx, openPlayer: true)
                         },
@@ -249,13 +274,19 @@ struct CollectionDetailView: View {
                         onOpenCollection: onOpenCollection
                     )
                     if idx < displayedTracks.count - 1 {
-                        Divider().padding(.leading, route.kind == "album" ? 38 : 56)
+                        Divider()
+                            .overlay(.white.opacity(0.10))
+                            .padding(.leading, route.kind == "album" ? 38 : 56)
                     }
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
-            .background(Color(.secondarySystemGroupedBackground).opacity(0.92), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
+            )
             .padding(.horizontal, 16)
         }
     }
@@ -276,21 +307,20 @@ struct CollectionDetailView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 12)
-                                    .frame(width: 132, height: 132)
+                                    .frame(width: 136, height: 136)
+                                    .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
                                 Text(album.name)
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(.white)
                                     .lineLimit(1)
                                 if let date = album.releaseDate, !date.isEmpty {
                                     Text(date)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.white.opacity(0.65))
                                         .lineLimit(1)
                                 }
                             }
-                            .frame(width: 132)
-                            .padding(6)
-                            .background(Color(.secondarySystemGroupedBackground).opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .frame(width: 136, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }

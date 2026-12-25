@@ -3,9 +3,14 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var colorScheme
 
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
+
+    private var accentColor: Color {
+        account.accentPreset.color(for: colorScheme)
+    }
 
     @State private var showCreatePlaylist = false
     @State private var newPlaylistName = ""
@@ -107,7 +112,12 @@ struct LibraryView: View {
                             .foregroundStyle(.tertiary)
                     }
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.5)
+                    )
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.04), radius: 8, y: 3)
                     .padding(.horizontal, 16)
                 }
                 .buttonStyle(.plain)
@@ -161,15 +171,20 @@ struct LibraryView: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 4)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.5)
+                        )
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.04), radius: 8, y: 3)
                         .padding(.horizontal, 16)
                     }
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, player.currentTrack != nil ? 104 : 28)
+            .padding(.bottom, player.currentTrack != nil ? 108 : 28)
         }
-        .background(Color(.systemGroupedBackground))
+        .background { EnjoyPageBackground(accent: accentColor) }
         .navigationTitle("音乐库")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -205,22 +220,28 @@ struct LibraryView: View {
     }
 
     private func categoryTile(icon: String, tint: Color, title: String, count: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: icon)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(tint)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(tint)
+                Spacer()
                 Text(count)
-                    .font(.caption)
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            Text(title)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.primary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(15)
+        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.04), radius: 8, y: 3)
     }
 }
 
@@ -473,7 +494,12 @@ private struct UserPlaylistDetailView: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 4)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.5)
+                        )
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.04), radius: 8, y: 3)
                         .padding(.horizontal, 16)
                     }
                 }
@@ -573,13 +599,14 @@ private struct SavedCollectionsListView: View {
                 .padding(.top, 8)
                 .padding(.bottom, player.currentTrack != nil ? 96 : 28)
             } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 18) {
                     ForEach(items, id: \.uniqueKey) { item in
                         Button {
                             onOpenCollection(.album(source: item.source, id: item.id, title: item.name))
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 12)
+                                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
                                 Text(item.name)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
@@ -591,8 +618,6 @@ private struct SavedCollectionsListView: View {
                                         .lineLimit(1)
                                 }
                             }
-                            .padding(8)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }

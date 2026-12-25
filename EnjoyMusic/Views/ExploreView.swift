@@ -3,9 +3,14 @@ import SwiftUI
 struct ExploreView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var colorScheme
 
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
+
+    private var accentColor: Color {
+        account.accentPreset.color(for: colorScheme)
+    }
 
     @State private var query = ""
     @State private var searchResult: CatalogSearchResponse?
@@ -35,9 +40,9 @@ struct ExploreView: View {
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, player.currentTrack != nil ? 104 : 28)
+            .padding(.bottom, player.currentTrack != nil ? 108 : 28)
         }
-        .background(Color(.systemGroupedBackground))
+        .background { EnjoyPageBackground(accent: accentColor) }
         .navigationTitle("发现")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索歌曲、歌手或专辑")
         .onSubmit(of: .search) {
@@ -181,7 +186,12 @@ struct ExploreView: View {
                                     .foregroundStyle(.tertiary)
                             }
                             .padding(12)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.5)
+                            )
+                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.04), radius: 8, y: 3)
                         }
                         .buttonStyle(.plain)
                     }

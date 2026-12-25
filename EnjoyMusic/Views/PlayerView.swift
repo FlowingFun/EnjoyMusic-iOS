@@ -40,10 +40,14 @@ struct PlayerView: View {
                     if showFullLyrics {
                         lyricsHeader(track)
                         fullLyricsView
+                    } else if isImmersive {
+                        immersiveCoverHero(track)
+                        Spacer(minLength: 6)
+                        trackMetaAndPreview(track)
                     } else {
                         coverModeHeader
                         Spacer(minLength: 10)
-                        coverHero(track)
+                        classicCoverHero(track)
                         Spacer(minLength: 10)
                         trackMetaAndPreview(track)
                     }
@@ -188,7 +192,7 @@ struct PlayerView: View {
     // MARK: - Cover & Meta
 
     @ViewBuilder
-    private func coverHero(_ track: Track) -> some View {
+    private func classicCoverHero(_ track: Track) -> some View {
         Button {
             if !player.lyrics.isEmpty {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
@@ -196,9 +200,45 @@ struct PlayerView: View {
                 }
             }
         } label: {
-            if isImmersive {
-                CoverImage(url: track.resolvedCoverURL, cornerRadius: 24)
-                    .frame(maxWidth: 340, maxHeight: 340)
+            CoverImage(url: track.resolvedCoverURL, cornerRadius: 20)
+                .frame(maxWidth: 316, maxHeight: 316)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+                )
+                .shadow(color: .black.opacity(0.42), radius: 28, y: 14)
+                .scaleEffect(player.isPlaying ? 1.0 : 0.90)
+                .animation(.spring(response: 0.42, dampingFraction: 0.78), value: player.isPlaying)
+                .padding(.horizontal, 28)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func immersiveCoverHero(_ track: Track) -> some View {
+        ZStack(alignment: .topLeading) {
+            Button {
+                if !player.lyrics.isEmpty {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        showFullLyrics = true
+                    }
+                }
+            } label: {
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxHeight: 420)
+                    .overlay {
+                        AsyncImage(url: track.resolvedCoverURL) { phase in
+                            if case .success(let img) = phase {
+                                img
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                Color.white.opacity(0.06)
+                            }
+                        }
+                    }
+                    .clipped()
                     .mask(
                         LinearGradient(
                             stops: [
@@ -211,15 +251,25 @@ struct PlayerView: View {
                             endPoint: .bottom
                         )
                     )
-                    .padding(.horizontal, 18)
-            } else {
-                CoverImage(url: track.resolvedCoverURL, cornerRadius: 20)
-                    .frame(maxWidth: 300, maxHeight: 300)
-                    .shadow(color: .black.opacity(0.36), radius: 26, y: 12)
-                    .padding(.horizontal, 32)
             }
+            .buttonStyle(.plain)
+            .ignoresSafeArea(edges: .top)
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .enjoyGlassCircle()
+            }
+            .buttonStyle(.plain)
+            .frame(width: 46, height: 46)
+            .padding(.leading, 18)
+            .padding(.top, 6)
+            .accessibilityLabel("收起播放页")
         }
-        .buttonStyle(.plain)
     }
 
     private func trackMetaAndPreview(_ track: Track) -> some View {
@@ -434,25 +484,41 @@ struct PlayerView: View {
     private var timelineSection: some View {
         let displayedTime = isScrubbing ? scrubTime : player.currentTime
         let total = max(player.duration, 1)
+        let progress = max(0, min(1, displayedTime / total))
 
-        return VStack(spacing: 6) {
-            Slider(
-                value: Binding(
-                    get: { min(displayedTime, total) },
-                    set: { val in
-                        isScrubbing = true
-                        scrubTime = val
-                    }
-                ),
-                in: 0...total,
-                onEditingChanged: { editing in
-                    if !editing {
-                        isScrubbing = false
-                        player.seek(to: scrubTime)
-                    }
+        return VStack(spacing: 8) {
+            // Sleek Apple Music-style interactive capsule scrubber
+            GeometryReader { geo in
+                let barHeight: CGFloat = isScrubbing ? 10 : 6
+                let width = max(1, geo.size.width)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(.white.opacity(0.24))
+                        .frame(height: barHeight)
+                    Capsule()
+                        .fill(.white.opacity(isScrubbing ? 1.0 : 0.88))
+                        .frame(width: max(barHeight, width * progress), height: barHeight)
                 }
-            )
-            .tint(.white)
+                .frame(height: 24, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            isScrubbing = true
+                            let ratio = max(0, min(1, value.location.x / width))
+                            scrubTime = ratio * total
+                        }
+                        .onEnded { value in
+                            let ratio = max(0, min(1, value.location.x / width))
+                            let target = ratio * total
+                            scrubTime = target
+                            isScrubbing = false
+                            player.seek(to: target)
+                        }
+                )
+                .animation(.snappy(duration: 0.16), value: isScrubbing)
+            }
+            .frame(height: 24)
 
             HStack {
                 Text(Track.formatSeconds(displayedTime))

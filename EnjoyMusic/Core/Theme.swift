@@ -33,8 +33,43 @@ enum EnjoyTheme {
 
     static let favoriteRed = Color(hex: "#e34056")
 
+    static func pageBase(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: "#121318") : Color(hex: "#f5f6fa")
+    }
+
+    static func cardSurface(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: "#1d1f27") : Color.white
+    }
+
+    static func cardBorder(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.055)
+    }
+
     static func preset(for value: String?) -> AccentPreset {
         accentPresets.first { $0.id == value } ?? accentPresets[0]
+    }
+}
+
+/// Shared page backdrop: neutral canvas with a subtle top wash of the active accent color.
+struct EnjoyPageBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let accent: Color
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            EnjoyTheme.pageBase(for: colorScheme)
+            LinearGradient(
+                colors: [
+                    accent.opacity(colorScheme == .dark ? 0.14 : 0.08),
+                    accent.opacity(colorScheme == .dark ? 0.04 : 0.02),
+                    .clear,
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 300)
+        }
+        .ignoresSafeArea()
     }
 }
 

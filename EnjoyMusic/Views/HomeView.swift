@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var colorScheme
 
     var onOpenSettings: () -> Void
     var onAddToPlaylist: (Track) -> Void
@@ -12,12 +13,48 @@ struct HomeView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
 
+    private var accentColor: Color {
+        account.accentPreset.color(for: colorScheme)
+    }
+
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 28) {
+                // Header: "精选" title and user avatar strictly centered on the exact same row
+                HStack(alignment: .center) {
+                    Text("精选")
+                        .font(.system(size: 32, weight: .bold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Button(action: onOpenSettings) {
+                        if let img = account.avatarImage {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 36, height: 36)
+                                .clipShape(Circle())
+                                .overlay(
+                                    Circle().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.75)
+                                )
+                        } else {
+                            Text(account.user?.initial ?? "乐")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(accentColor)
+                                .frame(width: 36, height: 36)
+                                .background(accentColor.opacity(0.16), in: Circle())
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .accessibilityLabel("打开设置")
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+
                 if isLoading && home == nil {
                     VStack(spacing: 14) {
-                        AudioWaveView(color: .accentColor, height: 22)
+                        AudioWaveView(color: accentColor, height: 22)
                         Text("正在为你挑歌…")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -46,32 +83,12 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(.top, 8)
-            .padding(.bottom, player.currentTrack != nil ? 104 : 28)
+            .padding(.bottom, player.currentTrack != nil ? 108 : 32)
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("精选")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(action: onOpenSettings) {
-                    if let img = account.avatarImage {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 34, height: 34)
-                            .clipShape(Circle())
-                    } else {
-                        Text(account.user?.initial ?? "乐")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 34, height: 34)
-                            .background(Color.accentColor.opacity(0.15), in: Circle())
-                    }
-                }
-                .accessibilityLabel("打开设置")
-            }
+        .background {
+            EnjoyPageBackground(accent: accentColor)
         }
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable {
             await load()
         }
@@ -81,6 +98,8 @@ struct HomeView: View {
             }
         }
     }
+
+    // MARK: - Featured Albums (Hero Square Cards with Glass Caption Band)
 
     @ViewBuilder
     private func featuredSection(_ albums: [FeaturedAlbum]) -> some View {
@@ -92,100 +111,121 @@ struct HomeView: View {
                     } label: {
                         ZStack(alignment: .bottomLeading) {
                             CoverImage(url: URL(string: album.coverUrl), cornerRadius: 18)
-                                .frame(width: 280, height: 280)
+                                .frame(width: 304, height: 304)
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(album.name)
-                                    .font(.title3.weight(.bold))
+                                    .font(.system(size: 20, weight: .bold))
                                     .foregroundStyle(.white)
                                     .lineLimit(2)
                                 Text(album.artist)
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.88))
+                                    .foregroundStyle(.white.opacity(0.84))
                                     .lineLimit(1)
                             }
-                            .frame(width: 280, alignment: .leading)
+                            .frame(width: 304, alignment: .leading)
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .background(.ultraThinMaterial.opacity(0.88))
-                            .background(Color.black.opacity(0.32))
+                            .padding(.vertical, 13)
+                            .background {
+                                Rectangle()
+                                    .fill(.ultraThinMaterial)
+                                    .overlay(
+                                        LinearGradient(
+                                            colors: [.black.opacity(0.18), .black.opacity(0.46)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                            }
+                            .overlay(alignment: .top) {
+                                Rectangle()
+                                    .fill(.white.opacity(0.28))
+                                    .frame(height: 0.5)
+                            }
                         }
-                        .frame(width: 280, height: 280)
+                        .frame(width: 304, height: 304)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: .black.opacity(0.14), radius: 10, y: 5)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(.white.opacity(colorScheme == .dark ? 0.12 : 0.25), lineWidth: 0.5)
+                        )
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.34 : 0.14), radius: 14, y: 7)
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .scrollTargetLayout()
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
         }
+        .scrollTargetBehavior(.viewAligned)
     }
+
+    // MARK: - Recommended Tracks (Frameless Editorial Covers, 2-Row Columns)
 
     @ViewBuilder
     private func recommendedTracksSection(_ tracks: [Track]) -> some View {
         let columnCount = (tracks.count + 1) / 2
         VStack(alignment: .leading, spacing: 12) {
             Text("推荐歌曲")
-                .font(.title3.weight(.bold))
-                .padding(.horizontal, 16)
+                .font(.system(size: 21, weight: .bold))
+                .padding(.horizontal, 20)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(0..<columnCount, id: \.self) { col in
-                        VStack(spacing: 12) {
+                        VStack(spacing: 16) {
                             let topIdx = col * 2
                             if topIdx < tracks.count {
-                                recommendedTrackCard(tracks[topIdx], allTracks: tracks, index: topIdx)
+                                recommendedTrackItem(tracks[topIdx], allTracks: tracks, index: topIdx)
                             }
                             let bottomIdx = topIdx + 1
                             if bottomIdx < tracks.count {
-                                recommendedTrackCard(tracks[bottomIdx], allTracks: tracks, index: bottomIdx)
+                                recommendedTrackItem(tracks[bottomIdx], allTracks: tracks, index: bottomIdx)
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .scrollTargetLayout()
+                .padding(.horizontal, 20)
             }
+            .scrollTargetBehavior(.viewAligned)
         }
     }
 
     @ViewBuilder
-    private func recommendedTrackCard(_ track: Track, allTracks: [Track], index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                player.play(tracks: allTracks, startIndex: index, openPlayer: true)
-            } label: {
-                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
-                    .frame(width: 146, height: 146)
-            }
-            .buttonStyle(.plain)
-
-            Text(track.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(player.currentTrack?.id == track.id ? Color.accentColor : .primary)
-                .lineLimit(1)
-
-            HStack(spacing: 4) {
-                Text(track.artist)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if let albumId = track.resolvedAlbumId {
-                    Button {
-                        onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
-                    } label: {
-                        Image(systemName: "square.stack")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+    private func recommendedTrackItem(_ track: Track, allTracks: [Track], index: Int) -> some View {
+        let isCurrent = player.currentTrack?.id == track.id
+        Button {
+            player.play(tracks: allTracks, startIndex: index, openPlayer: true)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
+                        .frame(width: 148, height: 148)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.10), radius: 8, y: 4)
+                    if isCurrent && player.isPlaying {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(.black.opacity(0.36))
+                            .frame(width: 148, height: 148)
+                        AudioWaveView(color: .white, height: 22)
                     }
-                    .buttonStyle(.plain)
                 }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isCurrent ? accentColor : .primary)
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(width: 148, alignment: .leading)
             }
         }
-        .frame(width: 146, alignment: .leading)
-        .padding(6)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .buttonStyle(.plain)
         .contextMenu {
             Button {
                 player.addNext(track)
@@ -198,41 +238,48 @@ struct HomeView: View {
             Button {
                 onAddToPlaylist(track)
             } label: { Label("加入歌单", systemImage: "text.badge.plus") }
+            if let albumId = track.resolvedAlbumId {
+                Button {
+                    onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
+                } label: { Label("查看专辑", systemImage: "square.stack") }
+            }
         }
     }
+
+    // MARK: - Recommended Playlists (Frameless Covers, Clean 2-Line Titles)
 
     @ViewBuilder
     private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("推荐歌单")
-                .font(.title3.weight(.bold))
-                .padding(.horizontal, 16)
+                .font(.system(size: 21, weight: .bold))
+                .padding(.horizontal, 20)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(playlists) { item in
                         Button {
                             onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name))
                         } label: {
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 7) {
                                 CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 12)
-                                    .frame(width: 146, height: 146)
+                                    .frame(width: 152, height: 152)
+                                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.10), radius: 8, y: 4)
                                 Text(item.name)
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
-                                    .frame(width: 146, height: 38, alignment: .topLeading)
+                                    .frame(width: 152, height: 38, alignment: .topLeading)
                             }
-                            .frame(width: 146, alignment: .leading)
-                            .padding(6)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
+                .scrollTargetLayout()
+                .padding(.horizontal, 20)
             }
+            .scrollTargetBehavior(.viewAligned)
         }
     }
 

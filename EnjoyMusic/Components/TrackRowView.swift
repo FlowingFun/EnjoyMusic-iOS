@@ -8,6 +8,7 @@ struct TrackRowView: View {
     var indexNumber: Int? = nil
     var showCover: Bool = true
     var showDuration: Bool = true
+    var onDarkSurface: Bool = false
     var onTap: () -> Void
     var onAddToPlaylist: ((Track) -> Void)? = nil
     var onOpenCollection: ((CollectionRoute) -> Void)? = nil
@@ -17,16 +18,25 @@ struct TrackRowView: View {
         player.currentTrack?.id == track.id
     }
 
+    private var primaryColor: Color {
+        if isCurrent { return onDarkSurface ? .white : Color.accentColor }
+        return onDarkSurface ? .white : Color.primary
+    }
+
+    private var secondaryColor: Color {
+        onDarkSurface ? .white.opacity(0.66) : Color.secondary
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             if let num = indexNumber {
                 ZStack {
                     if isCurrent && player.isPlaying {
-                        AudioWaveView(color: .accentColor, height: 14)
+                        AudioWaveView(color: onDarkSurface ? .white : .accentColor, height: 14)
                     } else {
                         Text("\(num)")
                             .font(.subheadline.monospacedDigit().weight(isCurrent ? .bold : .medium))
-                            .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(isCurrent ? primaryColor : secondaryColor)
                     }
                 }
                 .frame(width: 26, alignment: .center)
@@ -48,11 +58,11 @@ struct TrackRowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
+                    .foregroundStyle(primaryColor)
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryColor)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -60,7 +70,7 @@ struct TrackRowView: View {
             if showDuration {
                 Text(track.formattedDuration)
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryColor)
             }
 
             Menu {
@@ -122,7 +132,7 @@ struct TrackRowView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryColor)
                     .frame(width: 38, height: 44)
                     .contentShape(Rectangle())
             }

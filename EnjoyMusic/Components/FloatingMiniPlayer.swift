@@ -11,8 +11,8 @@ struct FloatingMiniPlayer: View {
                     player.isPlayerPresented = true
                 } label: {
                     HStack(spacing: 10) {
-                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 11)
-                            .frame(width: 42, height: 42)
+                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 10)
+                            .frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(track.title)
                                 .font(.subheadline.weight(.semibold))
@@ -35,9 +35,9 @@ struct FloatingMiniPlayer: View {
                     let fav = account.isFavorite(track)
                     Image(systemName: fav ? "heart.fill" : "heart")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(fav ? EnjoyTheme.favoriteRed : .primary)
-                        .frame(width: 40, height: 40)
-                        .background(.primary.opacity(0.08), in: Circle())
+                        .foregroundStyle(fav ? EnjoyTheme.favoriteRed : .primary.opacity(0.85))
+                        .frame(width: 38, height: 38)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(account.isFavorite(track) ? "取消收藏" : "收藏")
@@ -50,18 +50,19 @@ struct FloatingMiniPlayer: View {
                             AudioWaveView(color: .primary, height: 15)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.system(size: 19, weight: .bold))
                                 .foregroundStyle(.primary)
                         }
                     }
-                    .frame(width: 40, height: 40)
-                    .background(.primary.opacity(0.08), in: Circle())
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.leading, 8)
+            .padding(.trailing, 10)
+            .padding(.vertical, 7)
             .background {
                 if let url = track.thumbnailCoverURL {
                     Color.clear
@@ -71,13 +72,13 @@ struct FloatingMiniPlayer: View {
                                     image
                                         .resizable()
                                         .scaledToFill()
-                                        .blur(radius: 26)
-                                        .opacity(0.24)
+                                        .blur(radius: 28)
+                                        .opacity(0.18)
                                 }
                             }
                         }
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .clipShape(Capsule())
                 }
             }
             .enjoyGlass(cornerRadius: 28, interactive: true)
