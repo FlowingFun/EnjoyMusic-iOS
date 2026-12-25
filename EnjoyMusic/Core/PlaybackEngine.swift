@@ -398,10 +398,7 @@ final class PlaybackEngine {
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         self.player = avPlayer
 
-        itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
-            let status = observed.status
-            let itemSeconds = observed.duration.seconds
-            let errMessage = observed.error?.localizedDescription
+        itemStatusObserver = observePlayerItemStatus(item) { [weak self] status, itemSeconds, errMessage in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
                 switch status {
@@ -439,8 +436,7 @@ final class PlaybackEngine {
             }
         }
 
-        itemTimeControlObserver = avPlayer.observe(\.timeControlStatus, options: [.new]) { [weak self] observed, _ in
-            let controlStatus = observed.timeControlStatus
+        itemTimeControlObserver = observePlayerTimeControl(avPlayer) { [weak self] controlStatus in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
                 switch controlStatus {
@@ -636,52 +632,42 @@ final class PlaybackEngine {
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.isEnabled = true
-        center.playCommand.addTarget { [weak self] _ in
+        addNonisolatedRemoteTarget(center.playCommand) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if !self.isPlaying { self.togglePlayPause() }
             }
-            return .success
         }
         center.pauseCommand.isEnabled = true
-        center.pauseCommand.addTarget { [weak self] _ in
+        addNonisolatedRemoteTarget(center.pauseCommand) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if self.isPlaying { self.togglePlayPause() }
             }
-            return .success
         }
         center.togglePlayPauseCommand.isEnabled = true
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+        addNonisolatedRemoteTarget(center.togglePlayPauseCommand) { [weak self] in
             Task { @MainActor [weak self] in
                 self?.togglePlayPause()
             }
-            return .success
         }
         center.nextTrackCommand.isEnabled = true
-        center.nextTrackCommand.addTarget { [weak self] _ in
+        addNonisolatedRemoteTarget(center.nextTrackCommand) { [weak self] in
             Task { @MainActor [weak self] in
                 self?.step(1)
             }
-            return .success
         }
         center.previousTrackCommand.isEnabled = true
-        center.previousTrackCommand.addTarget { [weak self] _ in
+        addNonisolatedRemoteTarget(center.previousTrackCommand) { [weak self] in
             Task { @MainActor [weak self] in
                 self?.step(-1)
             }
-            return .success
         }
         center.changePlaybackPositionCommand.isEnabled = true
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let positionEvent = event as? MPChangePlaybackPositionCommandEvent else {
-                return .commandFailed
-            }
-            let pos = positionEvent.positionTime
+        addNonisolatedPositionTarget(center.changePlaybackPositionCommand) { [weak self] pos in
             Task { @MainActor [weak self] in
                 self?.seek(to: pos)
             }
-            return .success
         }
     }
 
@@ -696,8 +682,7 @@ final class PlaybackEngine {
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
         if let cached = artworkImageCache, cached.url == track.resolvedCoverURL {
-            let img = cached.image
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+            info[MPMediaItemPropertyArtwork] = makeNonisolatedArtwork(image: cached.image)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
@@ -791,3 +776,53 @@ final class PlaybackEngine {
         Task { await accountStore?.submitListeningSample(sample) }
     }
 }
+
+// MARK: - Nonisolated System Callback Helpers (Swift 6 Safe)
+// Closures constructed inside a @MainActor type implicitly inherit @MainActor isolation in Swift 6,
+// causing `_dispatch_assert_queue_fail` when MediaPlayer / AVFoundation invokes them on background queues.
+
+private func makeNonisolatedArtwork(image: UIImage) -> MPMediaItemArtwork {
+    MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+}
+
+private func observePlayerItemStatus(
+    _ item: AVPlayerItem,
+    onChange: @escaping @Sendable (AVPlayerItem.Status, Double, String?) -> Void
+) -> NSKeyValueObservation {
+    item.observe(\.status, options: [.new]) { observed, _ in
+        onChange(observed.status, observed.duration.seconds, observed.error?.localizedDescription)
+    }
+}
+
+private func observePlayerTimeControl(
+    _ player: AVPlayer,
+    onChange: @escaping @Sendable (AVPlayer.TimeControlStatus) -> Void
+) -> NSKeyValueObservation {
+    player.observe(\.timeControlStatus, options: [.new]) { observed, _ in
+        onChange(observed.timeControlStatus)
+    }
+}
+
+private func addNonisolatedRemoteTarget(
+    _ command: MPRemoteCommand,
+    handler: @escaping @Sendable () -> Void
+) {
+    command.addTarget { _ in
+        handler()
+        return .success
+    }
+}
+
+private func addNonisolatedPositionTarget(
+    _ command: MPChangePlaybackPositionCommand,
+    handler: @escaping @Sendable (TimeInterval) -> Void
+) {
+    command.addTarget { event in
+        guard let positionEvent = event as? MPChangePlaybackPositionCommandEvent else {
+            return .commandFailed
+        }
+        handler(positionEvent.positionTime)
+        return .success
+    }
+}
+
