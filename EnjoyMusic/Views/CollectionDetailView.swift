@@ -357,8 +357,8 @@ struct CollectionDetailView: View {
 
             // Footer meta for album (DESIGN.md line 97: release date & track count at bottom of list)
             if route.kind == "album" {
-                let totalSec = page.tracks.reduce(0) { $0 + max(0, $1.duration) }
-                let mins = totalSec / 60
+                let totalMs: Int64 = page.tracks.reduce(0) { $0 + max(0, $1.durationMs) }
+                let mins = Int(totalMs / 60000)
                 VStack(alignment: .leading, spacing: 3) {
                     if let date = page.releaseDate, !date.isEmpty {
                         Text(date)

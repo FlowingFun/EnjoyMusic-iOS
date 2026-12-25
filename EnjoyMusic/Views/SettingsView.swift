@@ -47,323 +47,14 @@ struct SettingsView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 24) {
-                    // Account Section
-                    sectionBlock(title: "账号") {
-                        VStack(spacing: 0) {
-                            HStack(spacing: 12) {
-                                PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                                    ZStack {
-                                        if let img = account.avatarImage {
-                                            Image(uiImage: img)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(width: 52, height: 52)
-                                                .clipShape(Circle())
-                                        } else {
-                                            Text(account.user?.initial ?? "乐")
-                                                .font(.title3.weight(.bold))
-                                                .foregroundStyle(accentColor)
-                                                .frame(width: 52, height: 52)
-                                                .background(accentColor.opacity(0.15), in: Circle())
-                                        }
-                                        if isUploadingAvatar {
-                                            ProgressView()
-                                                .frame(width: 52, height: 52)
-                                                .background(.ultraThinMaterial, in: Circle())
-                                        }
-                                    }
-                                }
-
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(account.user?.displayName ?? "未登录")
-                                        .font(.system(size: 16, weight: .semibold))
-                                    Text("@\(account.user?.username ?? "")")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Spacer()
-
-                                if account.avatarImage != nil {
-                                    Button("移除头像") {
-                                        Task {
-                                            do {
-                                                try await account.removeAvatar()
-                                            } catch {
-                                                account.showToast(error.localizedDescription)
-                                            }
-                                        }
-                                    }
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(accentColor)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(accentColor.opacity(0.12), in: Capsule())
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-
-                            settingsRow(title: "昵称", value: account.user?.displayName ?? "设置昵称") {
-                                nicknameInput = account.user?.nickname ?? ""
-                                showNicknameSheet = true
-                            }
-
-                            settingsRow(title: "修改密码") {
-                                currentPassword = ""
-                                newPassword = ""
-                                showPasswordSheet = true
-                            }
-                        }
-                        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                        )
-                    }
-
-                    // Superadmin Invite Section
+                    accountSection
                     if account.user?.isSuperAdmin == true {
-                        sectionBlock(title: "邀请码管理") {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Button {
-                                    Task { await createInvite() }
-                                } label: {
-                                    HStack {
-                                        Text("生成 24 位邀请码")
-                                            .font(.system(size: 15, weight: .medium))
-                                            .foregroundStyle(.primary)
-                                        Spacer()
-                                        if isGeneratingInvite {
-                                            ProgressView()
-                                        } else {
-                                            Text("生成")
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .foregroundStyle(accentColor)
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 6)
-                                                .background(accentColor.opacity(0.12), in: Capsule())
-                                        }
-                                    }
-                                    .padding(.horizontal, 16)
-                                    .frame(minHeight: 52)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(isGeneratingInvite)
-
-                                if let code = generatedInvite {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Text(code)
-                                            .font(.footnote.monospaced())
-                                            .textSelection(.enabled)
-                                        Button("复制邀请码") {
-                                            UIPasteboard.general.string = code
-                                            account.showToast("已复制邀请码")
-                                        }
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(accentColor)
-                                    }
-                                    .padding(.horizontal, 16)
-                                    .padding(.bottom, 14)
-                                }
-                            }
-                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                            )
-                        }
+                        inviteSection
                     }
-
-                    // Appearance Section matching `.theme-options`
-                    sectionBlock(title: "外观") {
-                        VStack(spacing: 12) {
-                            HStack(spacing: 8) {
-                                ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
-                                    themePreviewCard(pref)
-                                }
-                            }
-
-                            VStack(spacing: 0) {
-                                NavigationLink {
-                                    AccentColorPickerView()
-                                        .environment(account)
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Text("主题色")
-                                            .font(.system(size: 15, weight: .medium))
-                                            .foregroundStyle(.primary)
-                                        Spacer()
-                                        Circle()
-                                            .fill(account.accentPreset.swatchColor)
-                                            .frame(width: 14, height: 14)
-                                        Text(account.accentPreset.label)
-                                            .font(.system(size: 14))
-                                            .foregroundStyle(.secondary)
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(.secondary.opacity(0.6))
-                                    }
-                                    .padding(.horizontal, 16)
-                                    .frame(minHeight: 52)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                HStack {
-                                    Text("播放页样式")
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    Picker("播放页样式", selection: Binding(
-                                        get: { account.playerAppearance },
-                                        set: { val in Task { await account.updatePlayerAppearance(val) } }
-                                    )) {
-                                        ForEach(PlayerAppearance.allCases, id: \.rawValue) { style in
-                                            Text(style.label).tag(style)
-                                        }
-                                    }
-                                    .pickerStyle(.menu)
-                                    .tint(.secondary)
-                                }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 52)
-                            }
-                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                            )
-                        }
-                    }
-
-                    // Audio Cache Section
-                    sectionBlock(title: "音频缓存") {
-                        VStack(spacing: 0) {
-                            settingsRow(title: "缓存上限", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
-                                showCacheSheet = true
-                            }
-
-                            HStack {
-                                Text("已占用空间")
-                                    .font(.system(size: 15, weight: .medium))
-                                Spacer()
-                                Text(ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .file))
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 52)
-
-                            Button {
-                                Task {
-                                    await AudioCacheManager.shared.clearAll()
-                                    cacheUsedBytes = await AudioCacheManager.shared.totalBytes()
-                                    account.showToast("已清除本地音频缓存")
-                                }
-                            } label: {
-                                HStack {
-                                    Text("清除本地音频缓存")
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(cacheUsedBytes == 0 ? .secondary : .red)
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(.secondary.opacity(0.6))
-                                }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 52)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(cacheUsedBytes == 0)
-                        }
-                        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                        )
-                    }
-
-                    // App Version & Updates
-                    sectionBlock(title: "应用与更新") {
-                        VStack(spacing: 0) {
-                            HStack {
-                                Text("当前版本")
-                                    .font(.system(size: 15, weight: .medium))
-                                Spacer()
-                                Text("v\(AppUpdateChecker.currentVersion)")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 52)
-
-                            Button {
-                                Task { await checkUpdates() }
-                            } label: {
-                                HStack {
-                                    Text("检查新版本 IPA")
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    if isCheckingUpdate {
-                                        ProgressView()
-                                    } else if !updateStatus.isEmpty {
-                                        Text(updateStatus)
-                                            .font(.system(size: 13))
-                                            .foregroundStyle(.secondary)
-                                    } else {
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(.secondary.opacity(0.6))
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 52)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isCheckingUpdate)
-
-                            if let update = availableUpdate {
-                                settingsRow(title: "发现 v\(update.version)，前往下载页") {
-                                    openURL(update.sourcePageURL)
-                                }
-                            }
-
-                            settingsRow(title: "打开乐己 iOS 分发页") {
-                                if let url = URL(string: "\(APIClient.shared.baseURL)/ios/") {
-                                    openURL(url)
-                                }
-                            }
-                        }
-                        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                        )
-                    }
-
-                    // Logout Card
-                    Button {
-                        showLogoutConfirm = true
-                    } label: {
-                        Text("退出登录")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: 52)
-                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
+                    appearanceSection
+                    cacheSection
+                    updatesSection
+                    logoutSection
                 }
                 .padding(.top, 10)
                 .padding(.bottom, player.currentTrack != nil ? 112 : 36)
@@ -438,6 +129,330 @@ struct SettingsView: View {
             }
             Button("取消", role: .cancel) {}
         }
+    }
+
+    // MARK: - Sections
+
+    private var accountSection: some View {
+        sectionBlock(title: "账号") {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                        ZStack {
+                            if let img = account.avatarImage {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 52, height: 52)
+                                    .clipShape(Circle())
+                            } else {
+                                Text(account.user?.initial ?? "乐")
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(accentColor)
+                                    .frame(width: 52, height: 52)
+                                    .background(accentColor.opacity(0.15), in: Circle())
+                            }
+                            if isUploadingAvatar {
+                                ProgressView()
+                                    .frame(width: 52, height: 52)
+                                    .background(.ultraThinMaterial, in: Circle())
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(account.user?.displayName ?? "未登录")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text("@\(account.user?.username ?? "")")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    if account.avatarImage != nil {
+                        Button("移除头像") {
+                            Task {
+                                do {
+                                    try await account.removeAvatar()
+                                } catch {
+                                    account.showToast(error.localizedDescription)
+                                }
+                            }
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(accentColor.opacity(0.12), in: Capsule())
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+
+                settingsRow(title: "昵称", value: account.user?.displayName ?? "设置昵称") {
+                    nicknameInput = account.user?.nickname ?? ""
+                    showNicknameSheet = true
+                }
+
+                settingsRow(title: "修改密码") {
+                    currentPassword = ""
+                    newPassword = ""
+                    showPasswordSheet = true
+                }
+            }
+            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+            )
+        }
+    }
+
+    private var inviteSection: some View {
+        sectionBlock(title: "邀请码管理") {
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    Task { await createInvite() }
+                } label: {
+                    HStack {
+                        Text("生成 24 位邀请码")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if isGeneratingInvite {
+                            ProgressView()
+                        } else {
+                            Text("生成")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(accentColor)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(accentColor.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isGeneratingInvite)
+
+                if let code = generatedInvite {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(code)
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                        Button("复制邀请码") {
+                            UIPasteboard.general.string = code
+                            account.showToast("已复制邀请码")
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+                }
+            }
+            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+            )
+        }
+    }
+
+    private var appearanceSection: some View {
+        sectionBlock(title: "外观") {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
+                        themePreviewCard(pref)
+                    }
+                }
+
+                VStack(spacing: 0) {
+                    NavigationLink {
+                        AccentColorPickerView()
+                            .environment(account)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text("主题色")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Circle()
+                                .fill(account.accentPreset.swatchColor)
+                                .frame(width: 14, height: 14)
+                            Text(account.accentPreset.label)
+                                .font(.system(size: 14))
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary.opacity(0.6))
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    HStack {
+                        Text("播放页样式")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Picker("播放页样式", selection: Binding(
+                            get: { account.playerAppearance },
+                            set: { val in Task { await account.updatePlayerAppearance(val) } }
+                        )) {
+                            ForEach(PlayerAppearance.allCases, id: \.rawValue) { style in
+                                Text(style.label).tag(style)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 52)
+                }
+                .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 21, style: .continuous)
+                        .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+                )
+            }
+        }
+    }
+
+    private var cacheSection: some View {
+        sectionBlock(title: "音频缓存") {
+            VStack(spacing: 0) {
+                settingsRow(title: "缓存上限", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
+                    showCacheSheet = true
+                }
+
+                HStack {
+                    Text("已占用空间")
+                        .font(.system(size: 15, weight: .medium))
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .file))
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+
+                Button {
+                    Task {
+                        await AudioCacheManager.shared.clearAll()
+                        cacheUsedBytes = await AudioCacheManager.shared.totalBytes()
+                        account.showToast("已清除本地音频缓存")
+                    }
+                } label: {
+                    HStack {
+                        Text("清除本地音频缓存")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(cacheUsedBytes == 0 ? .secondary : .red)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary.opacity(0.6))
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(cacheUsedBytes == 0)
+            }
+            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+            )
+        }
+    }
+
+    private var updatesSection: some View {
+        sectionBlock(title: "应用与更新") {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("当前版本")
+                        .font(.system(size: 15, weight: .medium))
+                    Spacer()
+                    Text("v\(AppUpdateChecker.currentVersion)")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+
+                Button {
+                    Task { await checkUpdates() }
+                } label: {
+                    HStack {
+                        Text("检查新版本 IPA")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if isCheckingUpdate {
+                            ProgressView()
+                        } else if !updateStatus.isEmpty {
+                            Text(updateStatus)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary.opacity(0.6))
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isCheckingUpdate)
+
+                if let update = availableUpdate {
+                    settingsRow(title: "发现 v\(update.version)，前往下载页") {
+                        openURL(update.sourcePageURL)
+                    }
+                }
+
+                settingsRow(title: "打开乐己 iOS 分发页") {
+                    if let url = URL(string: "\(APIClient.shared.baseURL)/ios/") {
+                        openURL(url)
+                    }
+                }
+            }
+            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+            )
+        }
+    }
+
+    private var logoutSection: some View {
+        Button {
+            showLogoutConfirm = true
+        } label: {
+            Text("退出登录")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 52)
+                .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 21, style: .continuous)
+                        .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+                )
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
     }
 
     // MARK: - Helpers
