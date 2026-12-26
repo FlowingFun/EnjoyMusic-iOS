@@ -12,7 +12,11 @@ struct PlayerView: View {
 
     @Namespace private var coverNS
 
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var showFullLyrics = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "lyrics"
+    #else
     @State private var showFullLyrics = false
+    #endif
     @State private var showQueueSheet = false
     @State private var showQualitySheet = false
     @State private var showMoreSheet = false
@@ -41,14 +45,7 @@ struct PlayerView: View {
     }
 
     private var backdrop: some View {
-        let palette = isLightTone ? player.coverStyle?.light : player.coverStyle?.dark
-        return PlayerSkyBackdrop(
-            isLight: isLightTone,
-            top: Color(hex: palette?.top ?? (isLightTone ? "#c1e9ea" : "#284458")),
-            bottom: Color(hex: palette?.bottom ?? (isLightTone ? "#f5fafa" : "#101820")),
-            texture: isLightTone ? player.backdropLightTexture : player.backdropDarkTexture,
-            showFullLyrics: showFullLyrics
-        )
+        EnjoyTheme.pageBase(for: appColorScheme)
     }
 
     private var lyricTransition: Animation {
@@ -186,8 +183,7 @@ struct PlayerView: View {
 
     @ViewBuilder
     private func classicStageContent(track: Track, width: CGFloat, safeHeight: CGFloat) -> some View {
-        let coverSide = min(width - 64, max(96, safeHeight - 350), 410)
-        let previewRows = classicPreviewLineCount(safeHeight: safeHeight, coverSide: coverSide)
+        let coverSide = min(width - 44, max(96, safeHeight - 332), 460)
 
         VStack(spacing: 0) {
             closeHandle
@@ -199,19 +195,18 @@ struct PlayerView: View {
                 CrossfadeCoverArtwork(
                     image: player.currentCoverImage,
                     fallbackURL: track.resolvedCoverURL,
-                    cornerRadius: 26,
+                    cornerRadius: 18,
                     immersiveFeather: false
                 )
                 .frame(width: coverSide, height: coverSide)
                 .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
-                .shadow(color: Color(red: 8 / 255, green: 9 / 255, blue: 13 / 255).opacity(0.24), radius: 22, y: 12)
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
 
             Spacer(minLength: 12)
 
-            trackMetaAndPreview(track: track, maxPreviewLines: previewRows, immersive: false)
+            trackMetaAndPreview(track: track, maxPreviewLines: 0, immersive: false)
                 .padding(.horizontal, 20)
                 .transition(.opacity.combined(with: .offset(y: 9)))
         }
@@ -337,11 +332,11 @@ struct PlayerView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     MarqueeTitleText(
                         text: track.title,
-                        font: .system(size: immersive ? 23 : 21, weight: .bold),
+                        font: .system(size: 26, weight: .bold),
                         color: inkColor,
                         tracking: -0.35
                     )
-                    .frame(height: immersive ? 29 : 26)
+                    .frame(height: 32)
 
                     // Artist-only subtitle matching Web App `#now-artist` (tappable to open artist)
                     artistSubtitle(track, immersive: immersive)
@@ -411,10 +406,6 @@ struct PlayerView: View {
         return (start..<(start + count)).map { ($0, player.lyrics[$0]) }
     }
 
-    private func classicPreviewLineCount(safeHeight: CGFloat, coverSide: CGFloat) -> Int {
-        max(0, min(3, Int((safeHeight - coverSide - 330) / 22)))
-    }
-
     private func actionButtons(_ track: Track, forceDarkGlass: Bool) -> some View {
         HStack(spacing: 1) {
             Button {
@@ -425,7 +416,6 @@ struct PlayerView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(fav ? EnjoyTheme.favoriteRed : (forceDarkGlass ? .white : inkColor))
                     .frame(width: 36, height: 36)
-                    .modifier(PlayerGlassDisc(isLightTone: !forceDarkGlass))
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -439,7 +429,6 @@ struct PlayerView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(forceDarkGlass ? .white : inkColor)
                     .frame(width: 36, height: 36)
-                    .modifier(PlayerGlassDisc(isLightTone: !forceDarkGlass))
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -475,7 +464,7 @@ struct PlayerView: View {
                                 Text(line.text)
                                     .font(.title.bold())
                                     .lineSpacing(6)
-                                    .foregroundStyle(isCurrent && isLightTone ? account.accentPreset.lightColor : inkColor)
+                                    .foregroundStyle(inkColor)
                                     .opacity(lyricOpacity(index: idx, browsing: browsing))
                                     .scaleEffect((isCurrent || browsing || reduceMotion) ? 1.0 : 0.94, anchor: .leading)
                                     .multilineTextAlignment(.leading)
@@ -563,13 +552,12 @@ struct PlayerView: View {
                             AudioWaveView(color: inkColor, height: 24)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 26, weight: .semibold))
+                                .font(.system(size: 33, weight: .semibold))
                                 .foregroundStyle(inkColor)
                         }
                     }
                     .frame(width: 62, height: 62)
-                    .background(Color.accentColor.opacity(isLightTone ? 0.14 : 0.08), in: Circle())
-                    .modifier(PlayerGlassDisc(isLightTone: isLightTone))
+                    .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
@@ -619,6 +607,8 @@ struct PlayerView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("播放队列")
             }
+            .padding(.vertical, 3)
+            .enjoyGlass(cornerRadius: 25)
 
             if let hint = modeHintText ?? player.statusMessage, !hint.isEmpty {
                 Text(hint)
@@ -719,15 +709,19 @@ private struct PlaybackTimeline: View {
 
         return VStack(spacing: 2) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 10 : 5
+                let barHeight: CGFloat = isScrubbing ? 8 : 4
                 let width = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(inkColor.opacity(isLightTone ? 0.14 : 0.24))
                         .frame(height: barHeight)
                     Capsule()
-                        .fill(isLightTone ? Color.accentColor : inkColor)
+                        .fill(EnjoyTheme.lime)
                         .frame(width: max(barHeight, width * progress), height: barHeight)
+                    Circle()
+                        .fill(inkColor)
+                        .frame(width: 10, height: 10)
+                        .offset(x: max(0, (width - 10) * progress))
                 }
                 .frame(height: 30, alignment: .center)
                 .contentShape(Rectangle())

@@ -68,7 +68,7 @@ struct CoverImage: View {
                         if let loaded, loaded.request == request {
                             Image(uiImage: loaded.image).resizable().scaledToFill()
                         } else {
-                            LinearGradient(colors: [.mint.opacity(0.22), .accentColor.opacity(0.14)],
+                            LinearGradient(colors: [.primary.opacity(0.04), .primary.opacity(0.09)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)
                             Image(systemName: "opticaldisc")
                                 .resizable().scaledToFit()

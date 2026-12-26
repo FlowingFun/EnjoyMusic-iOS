@@ -5,7 +5,6 @@ struct LibraryView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
-    @Binding var isInSubpage: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
@@ -29,14 +28,14 @@ struct LibraryView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: accentColor)
+            EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
-                    PageHeading(title: "音乐库", accent: accentColor)
+                    PageHeading(title: "音乐库")
                         .padding(.horizontal, 20)
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 16) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 16) {
                         NavigationLink {
                             TrackCollectionListView(
                                 title: "收藏的歌曲",
@@ -45,10 +44,8 @@ struct LibraryView: View {
                                 onAddToPlaylist: onAddToPlaylist,
                                 onOpenCollection: onOpenCollection
                             )
-                            .onAppear { isInSubpage = true }
-                            .onDisappear { isInSubpage = false }
                         } label: {
-                            categoryTile(icon: "heart.fill", tint: EnjoyTheme.favoriteRed, title: "收藏", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart.fill", title: "收藏", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(.plain)
 
@@ -58,12 +55,9 @@ struct LibraryView: View {
                                 onAddToPlaylist: onAddToPlaylist,
                                 onOpenCollection: onOpenCollection
                             )
-                            .onAppear { isInSubpage = true }
-                            .onDisappear { isInSubpage = false }
                         } label: {
                             categoryTile(
                                 icon: "music.note.list",
-                                tint: accentColor,
                                 title: "歌单",
                                 count: "\(account.library.playlists.count + savedPlaylists.count) 个"
                             )
@@ -77,10 +71,8 @@ struct LibraryView: View {
                                 isCircle: false,
                                 onOpenCollection: onOpenCollection
                             )
-                            .onAppear { isInSubpage = true }
-                            .onDisappear { isInSubpage = false }
                         } label: {
-                            categoryTile(icon: "opticaldisc.fill", tint: .teal, title: "专辑", count: "\(savedAlbums.count) 个")
+                            categoryTile(icon: "opticaldisc.fill", title: "专辑", count: "\(savedAlbums.count) 个")
                         }
                         .buttonStyle(.plain)
 
@@ -91,10 +83,8 @@ struct LibraryView: View {
                                 isCircle: true,
                                 onOpenCollection: onOpenCollection
                             )
-                            .onAppear { isInSubpage = true }
-                            .onDisappear { isInSubpage = false }
                         } label: {
-                            categoryTile(icon: "person.2.fill", tint: .indigo, title: "歌手", count: "\(savedArtists.count) 个")
+                            categoryTile(icon: "person.2.fill", title: "歌手", count: "\(savedArtists.count) 个")
                         }
                         .buttonStyle(.plain)
                     }
@@ -110,7 +100,7 @@ struct LibraryView: View {
                             Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
                         .padding(20)
-                        .enjoyGlass(cornerRadius: 24, interactive: true)
+                        .paperPanel(colorScheme)
                         .padding(.horizontal, 20)
                     }
                     .buttonStyle(.plain)
@@ -130,8 +120,6 @@ struct LibraryView: View {
                                         onAddToPlaylist: onAddToPlaylist,
                                         onOpenCollection: onOpenCollection
                                     )
-                                    .onAppear { isInSubpage = true }
-                                    .onDisappear { isInSubpage = false }
                                 } label: {
                                     HStack(spacing: 2) {
                                         Text("查看全部")
@@ -183,7 +171,7 @@ struct LibraryView: View {
                     .padding(.horizontal, 6)
                 }
                 .padding(.top, 12)
-                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
+                .padding(.bottom, 32)
             }
             .refreshable {
                 try? await account.refreshState(force: true)
@@ -196,13 +184,13 @@ struct LibraryView: View {
         }
     }
 
-    private func categoryTile(icon: String, tint: Color, title: String, count: String) -> some View {
+    private func categoryTile(icon: String, title: String, count: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: icon)
                 .font(.title2.weight(.medium))
-                .foregroundStyle(tint)
-                .frame(width: 58, height: 58)
-                .background(tint.opacity(0.10), in: Circle())
+                .foregroundStyle(.primary)
+                .frame(width: 54, height: 54)
+                .background(Color.primary.opacity(0.045), in: Circle())
                 .padding(.bottom, 4)
             Text(title).font(.subheadline.bold())
             Text(count).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -228,7 +216,7 @@ private struct TrackCollectionListView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: accentColor)
+            EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -274,7 +262,7 @@ private struct TrackCollectionListView: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
+                .padding(.bottom, 32)
             }
         }
         .navigationTitle(title)
@@ -302,7 +290,7 @@ private struct PlaylistsDirectoryView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: accentColor)
+            EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
@@ -373,7 +361,7 @@ private struct PlaylistsDirectoryView: View {
                     }
                 }
                 .padding(.top, 10)
-                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
+                .padding(.bottom, 32)
             }
         }
         .navigationTitle("歌单")
@@ -451,7 +439,7 @@ private struct UserPlaylistDetailView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: accentColor)
+            EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 if let playlist {
@@ -500,7 +488,7 @@ private struct UserPlaylistDetailView: View {
                         }
                     }
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack != nil ? 152 : 86)
+                    .padding(.bottom, 32)
                 }
             }
         }
@@ -569,7 +557,7 @@ private struct SavedCollectionsListView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: accentColor)
+            EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 if items.isEmpty {
@@ -601,7 +589,7 @@ private struct SavedCollectionsListView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack != nil ? 152 : 86)
+                    .padding(.bottom, 32)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 18) {
                         ForEach(items, id: \.uniqueKey) { item in
@@ -627,7 +615,7 @@ private struct SavedCollectionsListView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack != nil ? 152 : 86)
+                    .padding(.bottom, 32)
                 }
             }
         }

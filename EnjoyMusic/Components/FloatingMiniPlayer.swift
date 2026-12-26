@@ -4,7 +4,6 @@ struct FloatingMiniPlayer: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
 
-    var isDetailPage = false
 
     var body: some View {
         if let track = player.currentTrack {
@@ -21,8 +20,8 @@ struct FloatingMiniPlayer: View {
                                 CoverImage(url: track.thumbnailCoverURL)
                             }
                         }
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .frame(width: 38, height: 38)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(track.title).font(.subheadline.bold())
                             Text(player.statusMessage ?? track.artist)
@@ -43,7 +42,7 @@ struct FloatingMiniPlayer: View {
                         .font(.title3)
                         .foregroundStyle(favorite ? EnjoyTheme.favoriteRed : Color.primary)
                         .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                       .contentShape(Circle())
                 }
                 .accessibilityLabel(favorite ? "取消收藏" : "收藏")
 
@@ -59,16 +58,12 @@ struct FloatingMiniPlayer: View {
                         }
                     }
                     .frame(width: 44, height: 44)
-                    .background(.primary.opacity(0.08), in: Circle())
-                    .overlay { MiniProgressRing() }
+                    .contentShape(Circle())
+                    .overlay { MiniProgressRing().padding(3) }
                 }
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             }
             .buttonStyle(.plain)
-            .padding(8)
-            .frame(maxWidth: isDetailPage ? 660 : 420)
-            .enjoyGlass(cornerRadius: 24)
-            .padding(.horizontal, 16)
         }
     }
 }

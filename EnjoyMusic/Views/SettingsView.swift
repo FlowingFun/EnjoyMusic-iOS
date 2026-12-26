@@ -39,11 +39,11 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: accentColor)
+            EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 24) {
-                    PageHeading(title: "设置", accent: accentColor)
+                    PageHeading(title: "设置")
                         .padding(.horizontal, 20)
                     accountSection
                     if account.user?.isSuperAdmin == true {
@@ -55,7 +55,7 @@ struct SettingsView: View {
                     logoutSection
                 }
                 .padding(.top, 10)
-                .padding(.bottom, player.currentTrack != nil ? 152 : 88)
+                .padding(.bottom, 32)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -268,7 +268,7 @@ struct SettingsView: View {
                     }
                 }
                 .padding(5)
-                .enjoyGlass(cornerRadius: 23)
+                .paperPanel(colorScheme)
 
                 VStack(spacing: 0) {
                     NavigationLink {
@@ -556,7 +556,7 @@ private struct AccentColorPickerView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: account.accentPreset.color(for: colorScheme))
+            EnjoyPageBackground()
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(EnjoyTheme.accentPresets) { preset in

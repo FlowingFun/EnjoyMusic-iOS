@@ -322,7 +322,7 @@ final class APIClient: @unchecked Sendable {
     func fetchTrackDetail(source: String = "local", trackId: String) async throws -> TrackDetailResponse {
         let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
         let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
-        return try await send(path: "/api/tracks/\(encSource)/\(encID)", query: [URLQueryItem(name: "coverStyle", value: "1")], authenticated: false)
+        return try await send(path: "/api/tracks/\(encSource)/\(encID)", authenticated: false)
     }
 
     func fetchLyrics(source: String = "local", trackId: String) async throws -> [LyricLine] {

@@ -138,7 +138,7 @@ struct CollectionDetailView: View {
                         }
                     }
                     .frame(width: fullWidth, alignment: .leading)
-                    .padding(.bottom, player.currentTrack != nil ? 116 : 42)
+                    .padding(.bottom, 32)
                 }
                 .coordinateSpace(name: "collectionScroll")
                 .onPreferenceChange(CollectionScrollOffsetKey.self) { val in
@@ -205,7 +205,7 @@ struct CollectionDetailView: View {
                 }
                 .clipped()
         } else {
-            EnjoyPageBackground(accent: account.accentPreset.color(for: colorScheme))
+            EnjoyPageBackground()
         }
     }
 

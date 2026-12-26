@@ -53,12 +53,9 @@ final class PlaybackEngine {
     var originalAvailable = false
     var isSwitchingQuality = false
 
-    // Cover Palette, Decoded Artwork & Lyrics
-    var coverStyle: CoverStyle?
+    // Decoded artwork and lyrics
     var currentCoverImage: UIImage?
     var currentCoverURL: URL?
-    var backdropDarkTexture: UIImage?
-    var backdropLightTexture: UIImage?
     var lyrics: [LyricLine] = []
     var lyricOffsetMs: Int64 = 0
     var isLoadingLyrics = false
@@ -125,12 +122,9 @@ final class PlaybackEngine {
         currentTime = 0
         duration = 0
         lyrics = []
-        coverStyle = nil
         currentCoverImage = nil
         currentCoverURL = nil
         requestedArtworkURL = nil
-        backdropDarkTexture = nil
-        backdropLightTexture = nil
         activeLyricIndex = -1
         statusMessage = nil
         isPlayerPresented = false
@@ -550,18 +544,6 @@ final class PlaybackEngine {
 
         let (detail, loadedLyrics) = await (detailTask, lyricsTask)
         guard currentTrack?.id == track.id else { return }
-
-        if let style = detail?.coverStyle {
-            let darkTex = decodeCSSDataURLImage(style.classic?.dark?.background)
-            let lightTex = decodeCSSDataURLImage(style.classic?.light?.background)
-            coverStyle = style
-            backdropDarkTexture = darkTex
-            backdropLightTexture = lightTex
-        } else {
-            coverStyle = nil
-            backdropDarkTexture = nil
-            backdropLightTexture = nil
-        }
 
         if let loadedLyrics {
             lyrics = filterDisplayLyrics(loadedLyrics, title: track.title, artist: track.artist)

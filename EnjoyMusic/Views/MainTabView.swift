@@ -17,7 +17,7 @@ enum MainTab: String, CaseIterable, Hashable {
 
     var symbolName: String {
         switch self {
-        case .home: return "music.note.house.fill"
+        case .home: return "house"
         case .explore: return "safari"
         case .library: return "music.note.list"
         case .settings: return "gearshape"
@@ -30,61 +30,23 @@ struct MainTabView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var mounted: Set<MainTab>
     @State private var selectedTab: MainTab
     private let initialHome: HomeResponse?
 
     init(initialTab: MainTab = .home, initialHome: HomeResponse? = nil) {
         _selectedTab = State(initialValue: initialTab)
-        _mounted = State(initialValue: [.home, initialTab])
         self.initialHome = initialHome
     }
 
     @State private var homeRoutes: [CollectionRoute] = []
     @State private var exploreRoutes: [CollectionRoute] = []
     @State private var libraryRoutes: [CollectionRoute] = []
-    @State private var libraryInSubpage = false
     @State private var playlistPickerTrack: Track?
-    @Namespace private var tabNS
-
-    private var isDetailActive: Bool {
-        switch selectedTab {
-        case .home: return !homeRoutes.isEmpty
-        case .explore: return !exploreRoutes.isEmpty
-        case .library: return !libraryRoutes.isEmpty || libraryInSubpage
-        case .settings: return false
-        }
-    }
-
-    private var accentColor: Color {
-        account.accentPreset.color(for: colorScheme)
-    }
-
     var body: some View {
         ZStack {
-            // Keep visited stacks alive to preserve scroll and navigation state.
-            // Using our own floating Liquid Glass tab bar completely avoids iOS 26/27 TabView z-order hit-testing bugs.
-            ZStack(alignment: .bottom) {
-                tabContentLayer
-
-                // Unified bottom dock: Mini Player stacked directly above Floating Tab Bar (zero overlap)
-                VStack(spacing: 8) {
-                    if player.currentTrack != nil {
-                        FloatingMiniPlayer(isDetailPage: isDetailActive)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-
-                    if !isDetailActive {
-                        floatingTabBar
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .padding(.bottom, 6)
-                .animation(.snappy(duration: 0.26), value: isDetailActive)
-                .animation(.snappy(duration: 0.26), value: player.currentTrack != nil)
-            }
-            .allowsHitTesting(!player.isPlayerPresented)
-            .accessibilityHidden(player.isPlayerPresented)
+            browsingTabs
+                .allowsHitTesting(!player.isPlayerPresented)
+                .accessibilityHidden(player.isPlayerPresented)
 
             // Full-screen player overlay keeps the browsing canvas & scroll position mounted underneath
             // so pulling down or edge-swiping smoothly reveals the exact page behind it, matching Web App.
@@ -124,136 +86,110 @@ struct MainTabView: View {
                 .environment(account)
         }
         .onChange(of: selectedTab) { _, tab in
-            mounted.insert(tab)
             if tab == .library || tab == .settings {
                 Task { await account.refreshStateIfStale() }
             }
         }
     }
 
-    private var tabContentLayer: some View {
-        ZStack {
+    @ViewBuilder
+    private var browsingTabs: some View {
+        #if compiler(>=6.2.1)
+        if #available(iOS 26.1, *) {
+            tabs
+                .tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
+                    FloatingMiniPlayer()
+                        .padding(.horizontal, 12)
+                }
+        } else {
+            tabs
+        }
+        #else
+        tabs
+        #endif
+    }
+
+    private var tabs: some View {
+        TabView(selection: $selectedTab) {
+            ForEach(MainTab.allCases, id: \.self) { tab in
+                stack(tab)
+                    .modifier(LegacyPlayerInset())
+                    .tabItem { Label(tab.title, systemImage: tab.symbolName) }
+                    .tag(tab)
+            }
+        }
+        .tint(account.accentPreset.color(for: colorScheme))
+    }
+
+    @ViewBuilder
+    private func stack(_ tab: MainTab) -> some View {
+        switch tab {
+        case .home:
             NavigationStack(path: $homeRoutes) {
                 HomeView(
                     home: initialHome,
-                    onOpenSettings: { selectedTab = .settings },
+                    onOpenSearch: { selectedTab = .explore },
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { homeRoutes.append($0) }
                 )
                 .navigationDestination(for: CollectionRoute.self) { route in
-                    CollectionDetailView(
-                        route: route,
-                        onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { homeRoutes.append($0) }
-                    )
+                    collection(route) { homeRoutes.append($0) }
                 }
             }
-            .opacity(selectedTab == .home ? 1 : 0)
-            .allowsHitTesting(selectedTab == .home)
-            .accessibilityHidden(selectedTab != .home)
-            .zIndex(selectedTab == .home ? 1 : 0)
-
-            if selectedTab == .explore || mounted.contains(.explore) {
-                NavigationStack(path: $exploreRoutes) {
-                    ExploreView(
-                        onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { exploreRoutes.append($0) }
-                    )
-                    .navigationDestination(for: CollectionRoute.self) { route in
-                        CollectionDetailView(
-                            route: route,
-                            onAddToPlaylist: { playlistPickerTrack = $0 },
-                            onOpenCollection: { exploreRoutes.append($0) }
-                        )
-                    }
+        case .explore:
+            NavigationStack(path: $exploreRoutes) {
+                ExploreView(
+                    onAddToPlaylist: { playlistPickerTrack = $0 },
+                    onOpenCollection: { exploreRoutes.append($0) }
+                )
+                .navigationDestination(for: CollectionRoute.self) { route in
+                    collection(route) { exploreRoutes.append($0) }
                 }
-                .opacity(selectedTab == .explore ? 1 : 0)
-                .allowsHitTesting(selectedTab == .explore)
-                .accessibilityHidden(selectedTab != .explore)
-                .zIndex(selectedTab == .explore ? 1 : 0)
             }
-
-            if selectedTab == .library || mounted.contains(.library) {
-                NavigationStack(path: $libraryRoutes) {
-                    LibraryView(
-                        isInSubpage: $libraryInSubpage,
-                        onAddToPlaylist: { playlistPickerTrack = $0 },
-                        onOpenCollection: { libraryRoutes.append($0) }
-                    )
-                    .navigationDestination(for: CollectionRoute.self) { route in
-                        CollectionDetailView(
-                            route: route,
-                            onAddToPlaylist: { playlistPickerTrack = $0 },
-                            onOpenCollection: { libraryRoutes.append($0) }
-                        )
-                    }
+        case .library:
+            NavigationStack(path: $libraryRoutes) {
+                LibraryView(
+                    onAddToPlaylist: { playlistPickerTrack = $0 },
+                    onOpenCollection: { libraryRoutes.append($0) }
+                )
+                .navigationDestination(for: CollectionRoute.self) { route in
+                    collection(route) { libraryRoutes.append($0) }
                 }
-                .opacity(selectedTab == .library ? 1 : 0)
-                .allowsHitTesting(selectedTab == .library)
-                .accessibilityHidden(selectedTab != .library)
-                .zIndex(selectedTab == .library ? 1 : 0)
             }
-
-            if selectedTab == .settings || mounted.contains(.settings) {
-                NavigationStack {
-                    SettingsView()
-                }
-                .opacity(selectedTab == .settings ? 1 : 0)
-                .allowsHitTesting(selectedTab == .settings)
-                .accessibilityHidden(selectedTab != .settings)
-                .zIndex(selectedTab == .settings ? 1 : 0)
-            }
+        case .settings:
+            NavigationStack { SettingsView() }
         }
     }
 
-    private var floatingTabBar: some View {
-        HStack(spacing: 3) {
-            ForEach(MainTab.allCases, id: \.self) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    if selectedTab == tab {
-                        // Pop current tab stack to root if tapping active tab
-                        switch tab {
-                        case .home: homeRoutes.removeAll()
-                        case .explore: exploreRoutes.removeAll()
-                        case .library: libraryRoutes.removeAll()
-                        case .settings: break
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
-                            selectedTab = tab
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: tab.symbolName)
-                            .font(.system(size: 19, weight: .medium))
-                        if isSelected {
-                            Text(tab.title)
-                                .font(.subheadline.bold())
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                    }
-                    .foregroundStyle(isSelected ? accentColor : Color.secondary)
-                    .frame(minWidth: isSelected ? 100 : 44, maxWidth: .infinity, minHeight: 48)
-                    .background {
-                        if isSelected {
-                            Capsule()
-                                .fill(accentColor.opacity(0.13))
-                                .matchedGeometryEffect(id: "activeTabPill", in: tabNS)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    private func collection(_ route: CollectionRoute, open: @escaping (CollectionRoute) -> Void) -> some View {
+        CollectionDetailView(route: route, onAddToPlaylist: { playlistPickerTrack = $0 }, onOpenCollection: open)
+    }
+}
+
+private struct LegacyPlayerInset: ViewModifier {
+    @Environment(PlaybackEngine.self) private var player
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2.1)
+        if #available(iOS 26.1, *) {
+            content
+        } else {
+            inset(content)
+        }
+        #else
+        inset(content)
+        #endif
+    }
+
+    private func inset(_ content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 4) {
+            if player.currentTrack != nil {
+                FloatingMiniPlayer()
+                    .padding(8)
+                    .frame(maxWidth: 500)
+                    .enjoyGlass(cornerRadius: 26)
+                    .padding(.horizontal, 16)
             }
         }
-        .padding(4)
-        .frame(maxWidth: 370)
-        .enjoyGlass(cornerRadius: 29, interactive: false)
-        .padding(.horizontal, 16)
     }
 }

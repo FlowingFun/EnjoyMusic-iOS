@@ -1,42 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// The server already supplies a diffused texture. Only crossfade on art
-/// changes instead of recomputing and blurring the whole screen on a timer.
-struct PlayerSkyBackdrop: View {
-    let isLight: Bool
-    let top: Color
-    let bottom: Color
-    let texture: UIImage?
-    let showFullLyrics: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack {
-            isLight ? Color(hex: "#F4FAFA") : Color(hex: "#101820")
-            LinearGradient(colors: [top.opacity(0.72), bottom.opacity(0.4)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            Color.clear.overlay {
-                if let texture {
-                    Image(uiImage: texture)
-                        .resizable().scaledToFill()
-                        .opacity(isLight ? 0.35 : 0.52)
-                        .id(ObjectIdentifier(texture))
-                        .transition(.opacity)
-                }
-            }
-            .clipped()
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: texture.map { ObjectIdentifier($0) })
-            if !isLight {
-                LinearGradient(colors: [.black.opacity(showFullLyrics ? 0.38 : 0.08), .black.opacity(0.52)],
-                               startPoint: .top, endPoint: .bottom)
-            } else {
-                Color.white.opacity(0.35)
-            }
-        }
-    }
-}
-
 // MARK: - 440ms Crossfading Cover Artwork (1:1 with frontend/artwork-motion.js)
 
 struct CrossfadeCoverArtwork: View {
@@ -163,7 +127,7 @@ struct MarqueeTitleText: View {
                 .onAppear { containerWidth = geo.size.width }
                 .onChange(of: geo.size.width) { _, w in containerWidth = w }
         }
-        .frame(height: 28)
+        .frame(height: 32)
         .clipped()
         .mask(
             HStack(spacing: 0) {

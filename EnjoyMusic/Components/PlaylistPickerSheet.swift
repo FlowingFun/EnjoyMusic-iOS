@@ -4,7 +4,6 @@ struct PlaylistPickerSheet: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
 
-    @Environment(\.colorScheme) private var scheme
     let track: Track
     @State private var showCreate = false
     @State private var newPlaylistName = ""
@@ -69,7 +68,7 @@ struct PlaylistPickerSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(EnjoyPageBackground(accent: account.accentPreset.color(for: scheme)))
+            .background(EnjoyPageBackground())
             .navigationTitle("加入歌单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

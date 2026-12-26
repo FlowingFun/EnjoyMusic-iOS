@@ -13,18 +13,18 @@ struct SimulatorGallery: App {
         account = AccountStore()
         player = PlaybackEngine()
         account.user = UserProfile(id: 1, username: "demo", role: "user", nickname: "小满")
-        account.recent = GalleryProtocol.tracks
+        account.recent = Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
-        player.currentTrack = GalleryProtocol.tracks[0]
+        player.currentTrack = screen == "home" ? nil : GalleryProtocol.tracks[0]
         player.queue = GalleryProtocol.tracks
         player.currentTime = 83
         player.duration = 215
-        player.currentCoverImage = UIImage(data: GalleryProtocol.artwork)
-        player.lyrics = ["风经过窗台", "海面铺满了光", "一朵云在远方"].enumerated().map {
-            LyricLine(timeMs: Int64(82000 + 3000 * $0.offset), text: $0.element)
+        player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[0])
+        player.lyrics = ["山坡上有风", "你回过头", "那年夏天很慢", "白衬衫晾在窗边", "我们坐到日落", "听潮声漫过海岸"].enumerated().map {
+            LyricLine(timeMs: Int64(76000 + 3000 * $0.offset), text: $0.element)
         }
-        player.activeLyricIndex = 0
-        player.isPlayerPresented = ["classic", "immersive"].contains(screen)
+        player.activeLyricIndex = 2
+        player.isPlayerPresented = ["classic", "immersive", "lyrics"].contains(screen)
     }
 
     var body: some Scene {
@@ -39,27 +39,19 @@ struct SimulatorGallery: App {
 }
 
 private final class GalleryProtocol: URLProtocol, @unchecked Sendable {
-    static let tracks = ["云层之上", "薄荷海岸", "从窗外经过", "漫游"].enumerated().map { index, title in
-        Track(source: "demo", trackId: String(index), title: title, artist: "六月来信",
-              artists: nil, album: "晴空", albumId: nil, coverUrl: "https://gallery.invalid/art",
+    static let tracks = ["风停以前", "红色日记", "落日以后", "白色花园"].enumerated().map { index, title in
+        Track(source: "demo", trackId: String(index), title: title, artist: "林夏",
+              artists: nil, album: "风停以前", albumId: nil, coverUrl: "https://gallery.invalid/\(index)",
               coverUrlLarge: nil, durationMs: 215000, rank: nil, catalog: nil)
     }
 
-    static let artwork: Data = {
-        let bounds = CGRect(x: 0, y: 0, width: 640, height: 640)
-        return UIGraphicsImageRenderer(bounds: bounds).pngData { renderer in
-            let context = renderer.cgContext
-            let colors = [UIColor(red: 0.22, green: 0.63, blue: 0.9, alpha: 1).cgColor,
-                          UIColor(red: 0.88, green: 1, blue: 0.92, alpha: 1).cgColor]
-            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                      colors: colors as CFArray, locations: nil)!
-            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 320, y: 560), options: [.drawsAfterEndLocation])
-            context.setFillColor(UIColor.white.cgColor)
-            context.fillEllipse(in: CGRect(x: 347, y: 100, width: 130, height: 130))
-            for n in 0..<5 {
-                context.setFillColor(UIColor(red: 0.02, green: 0.51, blue: 0.53, alpha: 0.36).cgColor)
-                context.fillEllipse(in: CGRect(x: -470 + n % 2 * 380, y: 280 + n * 65, width: 1150, height: 940))
-            }
+    // A 2x2 sheet of original demo sleeves, only bundled in the disposable target.
+    static let artwork: [Data] = {
+        let atlas = UIImage(named: "Gallery")!.cgImage!
+        let side = atlas.width / 2
+        return (0..<4).map { index in
+            let tile = CGRect(x: (index % 2) * side, y: (index / 2) * side, width: side, height: side)
+            return UIImage(cgImage: atlas.cropping(to: tile)!).jpegData(compressionQuality: 0.95)!
         }
     }()
 
@@ -67,15 +59,15 @@ private final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     static let home: HomeResponse = {
-        let albums = ["晴空", "山色"].map {
-            FeaturedAlbum(source: "demo", id: $0, name: $0, artist: "六月来信", coverUrl: "https://gallery.invalid/art")
+        let albums = ["风停以前", "山色"].map {
+            FeaturedAlbum(source: "demo", id: $0, name: $0, artist: "林夏", coverUrl: "https://gallery.invalid/0")
         }
         return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: albums, playlists: [])
     }()
 
     override func startLoading() {
         guard let url = request.url else { return }
-        let data = Self.artwork
+        let data = Self.artwork[Int(url.lastPathComponent) ?? 0]
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)

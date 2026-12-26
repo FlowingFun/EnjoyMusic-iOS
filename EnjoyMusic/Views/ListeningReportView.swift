@@ -59,7 +59,7 @@ struct ListeningReportView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(20)
-                        .enjoyGlass(cornerRadius: 24)
+                        .paperPanel(scheme)
                         .padding(.horizontal, 16)
 
                         Picker("榜单维度", selection: $group) {
@@ -139,7 +139,7 @@ struct ListeningReportView: View {
                 }
                 .padding(.top, 12)
             }
-            .background(EnjoyPageBackground(accent: account.accentPreset.color(for: scheme)))
+            .background(EnjoyPageBackground())
             .navigationTitle("听歌统计")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

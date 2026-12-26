@@ -23,7 +23,7 @@ Or run the **Build Unsigned iOS IPA** GitHub Actions workflow directly (configur
 
 推送到 `codex/ios-*` 分支会运行 **iOS preview**。该工作流不配置服务器地址，不写入 Release，构建产物保留 7 天。下载 `EnjoyMusic-preview-*` 后解压，得到需要自行签名的测试 IPA。正式发布仍使用原有的 **Build Unsigned iOS IPA**。
 
-预览工作流在单独的模拟器工程副本中使用演示数据，生成首页、经典播放、沉浸播放、深色音乐库和设置截图。截图入口不会进入 IPA。在装有 Xcode 26 和 iPhone 模拟器的 Mac 上可以运行 `bash scripts/simulator-gallery.sh`，输出在 `build/gallery/screens/`。
+预览工作流在单独的模拟器工程副本中使用演示数据，生成首页、经典播放、歌词、沉浸播放、深色音乐库和设置截图。截图入口不会进入 IPA。在装有 Xcode 26 和 iPhone 模拟器的 Mac 上可以运行 `bash scripts/simulator-gallery.sh`，输出在 `build/gallery/screens/`。
 
 运行收藏查询基准测试需要 Swift 6。
 

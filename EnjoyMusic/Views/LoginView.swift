@@ -5,7 +5,6 @@ private struct LoginPoster: Identifiable {
     let title: String
     let artist: String
     let year: String
-    let tintHex: String
     let coverURL: URL
 }
 
@@ -27,35 +26,35 @@ struct LoginView: View {
     // Exact same 8 albums as `frontend/login-albums.js`.
     private let posters: [LoginPoster] = [
         LoginPoster(
-            id: 0, title: "太阳之子", artist: "周杰伦", year: "2026", tintHex: "#f6c987",
+            id: 0, title: "太阳之子", artist: "周杰伦", year: "2026",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M0000041WVfh2vtlJE.jpg")!
         ),
         LoginPoster(
-            id: 1, title: "光阴副本", artist: "林俊杰", year: "2024", tintHex: "#ffb666",
+            id: 1, title: "光阴副本", artist: "林俊杰", year: "2024",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004G4ZWA180RuH.jpg")!
         ),
         LoginPoster(
-            id: 2, title: "黑马", artist: "李荣浩", year: "2024", tintHex: "#edb9b4",
+            id: 2, title: "黑马", artist: "李荣浩", year: "2024",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004HaG7p4ZkhXA.jpg")!
         ),
         LoginPoster(
-            id: 3, title: "天外来物", artist: "薛之谦", year: "2020", tintHex: "#ff9db9",
+            id: 3, title: "天外来物", artist: "薛之谦", year: "2020",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000000K9Zp13TZp5s.jpg")!
         ),
         LoginPoster(
-            id: 4, title: "余额", artist: "孙燕姿", year: "2021", tintHex: "#b0c7ff",
+            id: 4, title: "余额", artist: "孙燕姿", year: "2021",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000003OXqTd4DVUtn.jpg")!
         ),
         LoginPoster(
-            id: 5, title: "30", artist: "Adele", year: "2021", tintHex: "#a3d5e7",
+            id: 5, title: "30", artist: "Adele", year: "2021",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004gAmZG1Gg2YD.jpg")!
         ),
         LoginPoster(
-            id: 6, title: "Lover", artist: "Taylor Swift", year: "2019", tintHex: "#f6bfd9",
+            id: 6, title: "Lover", artist: "Taylor Swift", year: "2019",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000002MRY88057AhY.jpg")!
         ),
         LoginPoster(
-            id: 7, title: "Voicenotes", artist: "Charlie Puth", year: "2018", tintHex: "#f3ae93",
+            id: 7, title: "Voicenotes", artist: "Charlie Puth", year: "2018",
             coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000001v3NMj3Pi45u.jpg")!
         ),
     ]
@@ -64,18 +63,15 @@ struct LoginView: View {
         posters[selectedIndex % posters.count]
     }
 
-    private var tintColor: Color {
-        Color(hex: currentPoster.tintHex)
-    }
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
-                PageHeading(title: "乐己", accent: .accentColor)
+                PageHeading(title: "乐己")
                 VStack(spacing: 14) {
-                    RecordSleeve(url: currentPoster.coverURL, side: 164, accent: tintColor)
+                    CoverImage(url: currentPoster.coverURL, cornerRadius: 18)
+                        .frame(width: 212, height: 212)
                         .padding(.vertical, 10)
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
@@ -114,7 +110,7 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(EnjoyPageBackground(accent: tintColor))
+        .background(EnjoyPageBackground())
         .task(id: isPaused || reduceMotion) {
             guard !isPaused && !reduceMotion else { return }
             while !Task.isCancelled {
@@ -222,7 +218,7 @@ struct LoginView: View {
             .foregroundStyle(Color.white)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
-            .background(Color.accentColor.gradient, in: Capsule())
+            .background(Color.black, in: Capsule())
         }
         .disabled(isSubmitting || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
         .opacity(isSubmitting ? 0.65 : 1)

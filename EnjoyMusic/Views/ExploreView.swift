@@ -30,11 +30,11 @@ struct ExploreView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground(accent: accentColor)
+            EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    PageHeading(title: "发现", accent: accentColor)
+                    PageHeading(title: "发现")
                         .padding(.horizontal, 20)
                     searchBar
                         .padding(.horizontal, 16)
@@ -49,7 +49,7 @@ struct ExploreView: View {
                     }
                 }
                 .padding(.top, 12)
-                .padding(.bottom, player.currentTrack != nil ? 152 : 86)
+                .padding(.bottom, 32)
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
@@ -263,11 +263,6 @@ struct ExploreView: View {
                             }
                             .padding(15)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background {
-                                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .fill(LinearGradient(colors: [accentColor.opacity(0.09), .clear],
-                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                            }
                             .paperPanel(colorScheme)
                         }
                         .buttonStyle(.plain)

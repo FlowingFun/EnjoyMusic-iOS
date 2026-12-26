@@ -17,9 +17,9 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
 }
 
 enum EnjoyTheme {
-    // Keep the cross-client keys, with a sea-glass treatment for the iOS default.
+    // Keep the shared default key when syncing the iOS lime accent.
     static let accentPresets: [AccentPreset] = [
-        AccentPreset(id: "blue", label: "浅海蓝", swatchHex: "#19b8c1", lightHex: "#007985", darkHex: "#69e5d8"),
+        AccentPreset(id: "blue", label: "青柠", swatchHex: "#b1df21", lightHex: "#526800", darkHex: "#c1ed40"),
         AccentPreset(id: "iris", label: "鸢尾花紫", swatchHex: "#a25bff", lightHex: "#6e00ff", darkHex: "#d1adff"),
         AccentPreset(id: "matcha", label: "抹茶绿", swatchHex: "#b6d80b", lightHex: "#526105", darkHex: "#cfe55e"),
         AccentPreset(id: "avocado", label: "牛油果绿", swatchHex: "#92b21e", lightHex: "#506211", darkHex: "#b7cc6b"),
@@ -31,14 +31,15 @@ enum EnjoyTheme {
         AccentPreset(id: "imac_green", label: "森林绿", swatchHex: "#3e935c", lightHex: "#2b6640", darkHex: "#87cca0"),
     ]
 
+    static let lime = Color(hex: "#a6d414")
     static let favoriteRed = Color(hex: "#e34056")
 
     static func pageBase(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#10181F") : Color(hex: "#F8FBFB")
+        scheme == .dark ? Color(hex: "#101010") : .white
     }
 
     static func cardSurface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#1C2831") : .white
+        scheme == .dark ? Color(hex: "#1d1d1f") : Color(hex: "#f6f6f7")
     }
 
     static func raised(for scheme: ColorScheme) -> Color {
@@ -60,16 +61,9 @@ enum EnjoyTheme {
 
 struct EnjoyPageBackground: View {
     @Environment(\.colorScheme) private var scheme
-    let accent: Color
 
     var body: some View {
         EnjoyTheme.pageBase(for: scheme)
-            .overlay {
-                RadialGradient(colors: [accent.opacity(0.075), .clear],
-                               center: .topTrailing, startRadius: 0, endRadius: 320)
-                RadialGradient(colors: [.mint.opacity(0.11), .clear],
-                               center: .topLeading, startRadius: 0, endRadius: 330)
-            }
             .ignoresSafeArea()
             .allowsHitTesting(false)
     }
@@ -89,7 +83,6 @@ struct BrandMark: View {
 
 struct PageHeading: View {
     let title: String
-    let accent: Color
 
     var body: some View {
         HStack(spacing: 12) {
@@ -97,45 +90,8 @@ struct PageHeading: View {
             Text(title)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-            if title != "乐己" {
-                Circle().fill(accent).frame(width: 7, height: 7).offset(y: 9)
-            }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-    }
-}
-
-/// An iridescent disc, drawn once at the size of its sleeve.
-struct RecordSleeve: View {
-    let url: URL?
-    let side: CGFloat
-    let accent: Color
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Circle()
-                    .fill(AngularGradient(colors: [
-                        .white, .mint.opacity(0.62), .cyan.opacity(0.3), .white,
-                        .indigo.opacity(0.32), .white, .mint.opacity(0.5), .white
-                    ], center: .center))
-                    .background(.white, in: Circle())
-                    .overlay {
-                        Circle().fill(accent).scaleEffect(0.4)
-                        Circle().fill(.white).scaleEffect(0.12)
-                        Circle().strokeBorder(.white.opacity(0.8), lineWidth: 2)
-                        Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1).scaleEffect(0.92)
-                        Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1).scaleEffect(0.90)
-                    }
-                    .frame(width: side * 0.94, height: side * 0.94)
-            }
-            CoverImage(url: url, cornerRadius: side * 0.085)
-                .frame(width: side, height: side)
-                .shadow(color: .black.opacity(0.13), radius: 9, x: 5, y: 6)
-        }
-        .frame(width: side * 1.38, height: side)
-        .accessibilityHidden(true)
     }
 }
 
