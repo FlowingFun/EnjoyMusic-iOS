@@ -1,61 +1,38 @@
-name: iOS preview
+name: Split simulator gallery
 on:
   push:
-    branches: ['codex/ios-*']
-
+    branches: ['codex/ios-review-images']
 permissions:
+  actions: read
   contents: read
-
-concurrency:
-  group: preview-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  preview:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Select Xcode
-        run: |
-          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
-          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
-          xcodebuild -version
-      - name: Check favorite lookup
-        run: |
-          swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/FavoriteBenchmark.swift -o "$RUNNER_TEMP/benchmark"
-          "$RUNNER_TEMP/benchmark"
-      - name: Build unsigned preview without server configuration
-        run: bash scripts/build-ipa.sh 1.1.5 "$GITHUB_RUN_NUMBER"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: EnjoyMusic-preview-${{ github.run_number }}
-          path: build/EnjoyMusic.ipa
-          retention-days: 7
-          if-no-files-found: error
-
   gallery:
-    runs-on: macos-26
-    timeout-minutes: 32
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
-          persist-credentials: false
-      - name: Capture simulator gallery
-        run: |
-          if [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
-            bash scripts/simulator-gallery.sh login login-jj login-dark
-          elif [[ "$GITHUB_REF_NAME" == "codex/ios-navigation" ]]; then
-            bash scripts/simulator-gallery.sh home-purple home-large recommend recommend-dark explore
-          elif [[ "$GITHUB_REF_NAME" == "codex/ios-refine" || "$GITHUB_REF_NAME" == "codex/ios-panels" ]]; then
-            bash scripts/simulator-gallery.sh home-purple recommend recommend-dark album home home-large explore library settings classic immersive-dark lyrics queue quality-dark more recommend-options picker password nickname login-server motion
-          else
-            bash scripts/simulator-gallery.sh
-          fi
+          run-id: 51921765710
+          name: Simulator-gallery
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: shots
+      - run: |
+          mkdir player controls browse
+          mv shots/{motion.mp4,classic.png,immersive-dark.png,lyrics.png,queue.png,quality-dark.png,more.png} player/
+          mv shots/{recommend-options,picker,password,nickname,login-server}.png controls/
+          mv shots/*.png browse/
+          du -sh player controls browse
       - uses: actions/upload-artifact@v6
         with:
-          name: Simulator-gallery
-          path: build/gallery/screens
-          retention-days: 7
-          if-no-files-found: error
+          name: player
+          path: player
+          retention-days: 2
+      - uses: actions/upload-artifact@v6
+        with:
+          name: controls
+          path: controls
+          retention-days: 2
+      - uses: actions/upload-artifact@v6
+        with:
+          name: browse
+          path: browse
+          retention-days: 2
