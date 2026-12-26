@@ -1,18 +1,13 @@
 import SwiftUI
 
-private struct LoginPoster: Identifiable {
-    let id: Int
-    let title: String
-    let artist: String
-    let year: String
-    let coverURL: URL
-}
-
 struct LoginView: View {
     @Environment(AccountStore.self) private var account
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var serverURL = APIClient.shared.baseURL
-    @State private var showServerField = !APIClient.shared.isConfigured
+    private enum Field: Hashable { case username, password, invite }
+    @FocusState private var focus: Field?
+    @State private var showServerSettings = false
     @State private var username = ""
     @State private var password = ""
     @State private var inviteCode = ""
@@ -20,261 +15,300 @@ struct LoginView: View {
     @State private var revealPassword = false
     @State private var isSubmitting = false
     @State private var errorMessage: String?
-    @State private var selectedIndex = 0
-    @State private var isPaused = false
 
-    // Exact same 8 albums as `frontend/login-albums.js`.
-    private let posters: [LoginPoster] = [
-        LoginPoster(
-            id: 0, title: "太阳之子", artist: "周杰伦", year: "2026",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M0000041WVfh2vtlJE.jpg")!
-        ),
-        LoginPoster(
-            id: 1, title: "光阴副本", artist: "林俊杰", year: "2024",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004G4ZWA180RuH.jpg")!
-        ),
-        LoginPoster(
-            id: 2, title: "黑马", artist: "李荣浩", year: "2024",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004HaG7p4ZkhXA.jpg")!
-        ),
-        LoginPoster(
-            id: 3, title: "天外来物", artist: "薛之谦", year: "2020",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000000K9Zp13TZp5s.jpg")!
-        ),
-        LoginPoster(
-            id: 4, title: "余额", artist: "孙燕姿", year: "2021",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000003OXqTd4DVUtn.jpg")!
-        ),
-        LoginPoster(
-            id: 5, title: "30", artist: "Adele", year: "2021",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000004gAmZG1Gg2YD.jpg")!
-        ),
-        LoginPoster(
-            id: 6, title: "Lover", artist: "Taylor Swift", year: "2019",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000002MRY88057AhY.jpg")!
-        ),
-        LoginPoster(
-            id: 7, title: "Voicenotes", artist: "Charlie Puth", year: "2018",
-            coverURL: URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000001v3NMj3Pi45u.jpg")!
-        ),
-    ]
-
-    private var currentPoster: LoginPoster {
-        posters[selectedIndex % posters.count]
+    private var ink: Color {
+        scheme == .dark ? Color(hex: "#e7ffdb") : Color(hex: "#163d2d")
     }
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                PageHeading(title: "轻柠音乐")
-                VStack(spacing: 14) {
-                    CoverImage(url: currentPoster.coverURL, cornerRadius: 18)
-                        .frame(width: 212, height: 212)
-                        .padding(.vertical, 10)
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(currentPoster.title).font(.headline)
-                            Text("\(currentPoster.artist) · \(currentPoster.year)")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        .lineLimit(1)
-                        Spacer()
-                        Button { isPaused.toggle() } label: {
-                            Image(systemName: isPaused || reduceMotion ? "play.fill" : "pause.fill")
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel(isPaused ? "恢复轮播" : "暂停轮播")
-                        .disabled(reduceMotion)
-                        Button {
-                            selectedIndex = (selectedIndex + 1) % posters.count
-                        } label: {
-                            Image(systemName: "forward.end.fill").frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("下一张封面")
+        GeometryReader { geo in
+            let short = geo.size.height < 550
+            let gap = min(86, max(20, (geo.size.height - (isRegistering ? 584 : 524)) / 3))
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    serverButton
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.top, 8)
+
+                    brand(compact: short)
+                        .padding(.top, short ? 4 : gap)
+                        .padding(.bottom, short ? 20 : gap * 0.85)
+
+                    credentials
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 12)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .enjoyGlass(cornerRadius: 22)
+
+                    submitButton.padding(.top, 28)
+                    switchMode.padding(.top, 14)
                 }
-                credentialCard
-                if let errorMessage {
-                    Text(errorMessage).font(.footnote).foregroundStyle(.red)
-                }
-                submitButton
-                footerActions
+                .disabled(isSubmitting)
+                .frame(maxWidth: 396)
+                .padding(.horizontal, 26)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 410)
-            .padding(24)
-            .frame(maxWidth: .infinity)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(EnjoyPageBackground())
-        .task(id: isPaused || reduceMotion) {
-            guard !isPaused && !reduceMotion else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(8)) } catch { return }
-                withAnimation(.easeInOut(duration: 0.4)) {
-                    selectedIndex = (selectedIndex + 1) % posters.count
+        .background {
+            Image("LaunchMist")
+                .resizable()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
+        .tint(ink)
+        .sheet(isPresented: $showServerSettings) {
+            ServerSettingsView { errorMessage = nil }
+        }
+    }
+
+    private var serverButton: some View {
+        Button {
+            focus = nil
+            showServerSettings = true
+        } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(ink)
+                .frame(width: 42, height: 42)
+                .enjoyGlassCircle()
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("服务器设置")
+    }
+
+    private func brand(compact: Bool) -> some View {
+        let layout = compact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 18))
+        return layout {
+            BrandMark(side: compact ? 42 : 88)
+            VStack(spacing: 10) {
+                Image("LaunchName")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: compact ? 110 : 160)
+                    .accessibilityLabel("轻柠音乐")
+                    .accessibilityAddTraits(.isHeader)
+                if !compact {
+                    Text("听见自己")
+                        .font(.subheadline.weight(.medium))
+                        .tracking(7)
+                        .padding(.leading, 7)
+                        .foregroundStyle(ink.opacity(0.83))
                 }
             }
         }
     }
 
-    private var credentialCard: some View {
+    private var credentials: some View {
         VStack(spacing: 0) {
-            if showServerField {
-                HStack(spacing: 12) {
-                    Image(systemName: "server.rack")
-                        .foregroundStyle(Color.secondary)
-                        .frame(width: 20)
-                    TextField("", text: $serverURL, prompt: Text("服务器地址（https://...）").foregroundStyle(.secondary))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .foregroundStyle(.primary)
-                }
-                .frame(height: 52)
-
-                Divider()
-            }
-
-            HStack(spacing: 12) {
-                Image(systemName: "person")
-                    .foregroundStyle(Color.secondary)
-                    .frame(width: 20)
-                TextField("", text: $username, prompt: Text("用户名").foregroundStyle(.secondary))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+            row("person") {
+                TextField("用户名", text: $username)
                     .textContentType(.username)
-                    .foregroundStyle(.primary)
+                    .focused($focus, equals: .username)
+                    .submitLabel(.next)
+                    .onSubmit { focus = .password }
             }
-            .frame(height: 52)
-
             Divider()
-
-            HStack(spacing: 12) {
-                Image(systemName: "lock")
-                    .foregroundStyle(Color.secondary)
-                    .frame(width: 20)
+            row("lock") {
                 Group {
                     if revealPassword {
-                        TextField("", text: $password, prompt: Text("密码").foregroundStyle(.secondary))
+                        TextField("密码", text: $password)
                     } else {
-                        SecureField("", text: $password, prompt: Text("密码").foregroundStyle(.secondary))
+                        SecureField("密码", text: $password)
                     }
                 }
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+                .focused($focus, equals: .password)
                 .textContentType(isRegistering ? .newPassword : .password)
-                .foregroundStyle(.primary)
+                .submitLabel(isRegistering ? .next : .go)
+                .onSubmit {
+                    if isRegistering { focus = .invite } else { submit() }
+                }
 
                 Button {
+                    let wasEditing = focus == .password
                     revealPassword.toggle()
+                    if wasEditing {
+                        Task { @MainActor in focus = .password }
+                    }
                 } label: {
                     Image(systemName: revealPassword ? "eye.slash" : "eye")
-                        .foregroundStyle(Color.secondary)
-                        .frame(width: 38, height: 38)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(revealPassword ? "隐藏密码" : "显示密码")
             }
-            .frame(height: 52)
-
             if isRegistering {
                 Divider()
-                HStack(spacing: 12) {
-                    Image(systemName: "ticket")
-                        .foregroundStyle(Color.secondary)
-                        .frame(width: 20)
-                    TextField("", text: $inviteCode, prompt: Text("24 位邀请码").foregroundStyle(.secondary))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .foregroundStyle(.primary)
+                row("ticket") {
+                    TextField("24 位邀请码", text: $inviteCode)
+                        .focused($focus, equals: .invite)
+                        .submitLabel(.go)
+                        .onSubmit { submit() }
                 }
-                .frame(height: 52)
             }
         }
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
         .padding(.horizontal, 16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .enjoyGlass(cornerRadius: 26)
+    }
+
+    private func row<Content: View>(_ symbol: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            content()
+        }
+        .frame(minHeight: 60)
     }
 
     private var submitButton: some View {
-        Button {
-            Task { await submit() }
-        } label: {
+        Button(action: submit) {
             HStack(spacing: 8) {
                 if isSubmitting {
-                    ProgressView()
-                        .tint(Color.white)
-                } else {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 16, weight: .bold))
+                    ProgressView().tint(EnjoyTheme.pageBase(for: scheme))
                 }
-                Text(isRegistering ? "注册并进入轻柠音乐" : "登录轻柠音乐")
-                    .font(.system(size: 16, weight: .bold))
-                    .tracking(0.6)
+                Text(isRegistering ? "注册并登录" : "登录")
+                    .font(.headline)
             }
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background(Color.black, in: Capsule())
+            .foregroundStyle(EnjoyTheme.pageBase(for: scheme))
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(ink, in: Capsule())
         }
-        .disabled(isSubmitting || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
-        .opacity(isSubmitting ? 0.65 : 1)
+        .buttonStyle(.plain)
     }
 
-    private var footerActions: some View {
-        HStack(spacing: 22) {
-            Button {
-                withAnimation(.snappy(duration: 0.22)) {
-                    isRegistering.toggle()
-                    password = ""
-                    errorMessage = nil
-                }
-            } label: {
-                Text(isRegistering ? "已有账号？返回登录" : "使用邀请码注册")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(minHeight: 44)
+    private var switchMode: some View {
+        Button {
+            focus = nil
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                isRegistering.toggle()
+                password = ""
+                inviteCode = ""
+                revealPassword = false
+                errorMessage = nil
             }
-            .buttonStyle(.plain)
-
-            Button {
-                withAnimation(.snappy(duration: 0.22)) {
-                    showServerField.toggle()
-                }
-            } label: {
-                Text(showServerField ? "收起服务器" : "服务器设置")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
+        } label: {
+            Text(isRegistering ? "已有账号？返回登录" : "使用邀请码注册")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ink)
+                .frame(minHeight: 44)
         }
-        .frame(maxWidth: .infinity)
+        .buttonStyle(.plain)
     }
 
-    private func submit() async {
+    private func submit() {
+        guard !isSubmitting else { return }
         errorMessage = nil
-        if showServerField || !APIClient.shared.isConfigured {
-            APIClient.shared.baseURL = serverURL
-        }
         guard APIClient.shared.isConfigured else {
-            showServerField = true
-            errorMessage = "请先填写有效的 HTTPS 服务器地址"
+            focus = nil
+            showServerSettings = true
             return
         }
-        isSubmitting = true
-        defer { isSubmitting = false }
-        do {
-            if isRegistering {
-                try await account.register(username: username, password: password, inviteCode: inviteCode)
-            } else {
-                try await account.login(username: username, password: password)
-            }
-        } catch {
-            errorMessage = error.localizedDescription
+        guard !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            focus = .username
+            errorMessage = "请输入用户名"
+            return
         }
+        guard !password.isEmpty else {
+            focus = .password
+            errorMessage = "请输入密码"
+            return
+        }
+        if isRegistering && inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            focus = .invite
+            errorMessage = "请输入邀请码"
+            return
+        }
+        focus = nil
+        isSubmitting = true
+        Task { @MainActor in
+            defer { isSubmitting = false }
+            do {
+                if isRegistering {
+                    try await account.register(username: username, password: password, inviteCode: inviteCode)
+                } else {
+                    try await account.login(username: username, password: password)
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct ServerSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = APIClient.shared.baseURL
+    @State private var invalidAddress = false
+    @FocusState private var editing: Bool
+    let onSave: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("https://…", text: $address)
+                        .accessibilityLabel("服务器地址")
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($editing)
+                        .submitLabel(.done)
+                        .onSubmit { save() }
+                        .onChange(of: address) { _, _ in invalidAddress = false }
+                } header: {
+                    Text("服务器地址")
+                } footer: {
+                    if invalidAddress {
+                        Text("请填写完整的服务器地址，例如 https://example.com/music").foregroundStyle(.red)
+                    } else {
+                        Text("请使用你信任的服务器地址。")
+                    }
+                }
+
+                if !APIClient.bundledBaseURL.isEmpty {
+                    Button("使用默认地址") { address = APIClient.bundledBaseURL }
+                }
+            }
+            .navigationTitle("服务器设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save)
+                }
+            }
+            .onAppear { editing = address.isEmpty }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func save() {
+        let value = APIClient.normalizeBaseURL(address)
+        guard let url = URLComponents(string: value),
+              let host = url.host, !host.isEmpty, url.url != nil,
+              url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else {
+            invalidAddress = true
+            return
+        }
+        APIClient.shared.baseURL = value
+        onSave()
+        dismiss()
     }
 }

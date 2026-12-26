@@ -16,12 +16,14 @@ devices = json.load(sys.stdin)["devices"]
 print(next(d["udid"] for key in sorted(devices, reverse=True) if "iOS" in key
            for d in devices[key] if d["name"].startswith("iPhone")))
 ')
+xcrun simctl boot "$udid" || true
 xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData build
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
 container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
-for screen in launch launch-dark home classic lyrics immersive library settings; do
+if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic lyrics immersive library settings; fi
+for screen in "$@"; do
     ready="$container/Documents/ready-$screen"
     rm -f "$ready"
     SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios

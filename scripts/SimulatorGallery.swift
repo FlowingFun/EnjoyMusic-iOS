@@ -12,6 +12,7 @@ struct SimulatorGallery: App {
         URLProtocol.registerClass(GalleryProtocol.self)
         account = AccountStore()
         player = PlaybackEngine()
+        if screen.hasPrefix("login") { return }
         account.user = UserProfile(id: 1, username: "demo", role: "user", nickname: "小满")
         if screen == "home" {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
@@ -35,6 +36,8 @@ struct SimulatorGallery: App {
             Group {
                 if screen.hasPrefix("launch") {
                     LaunchBrandView().ignoresSafeArea()
+                } else if screen.hasPrefix("login") {
+                    LoginView().environment(account)
                 } else {
                     MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
                                 initialHome: GalleryProtocol.home)
@@ -42,7 +45,7 @@ struct SimulatorGallery: App {
                         .environment(player)
                 }
             }
-                .preferredColorScheme(["library", "launch-dark"].contains(screen) ? .dark : .light)
+                .preferredColorScheme(["library", "launch-dark", "login-dark"].contains(screen) ? .dark : .light)
                 .onAppear {
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
                     try? Data().write(to: ready, options: .atomic)
