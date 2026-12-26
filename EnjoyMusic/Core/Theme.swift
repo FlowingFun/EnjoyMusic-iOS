@@ -18,7 +18,8 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
 
 enum EnjoyTheme {
     static let accentPresets: [AccentPreset] = [
-        AccentPreset(id: "blue", label: "海盐蓝", swatchHex: "#238eed", lightHex: "#1165ca", darkHex: "#75caff"),
+        // The server stores the default accent under the shared "blue" key.
+        AccentPreset(id: "blue", label: "青柠", swatchHex: "#98d340", lightHex: "#497610", darkHex: "#b9e96d"),
         AccentPreset(id: "iris", label: "鸢尾花紫", swatchHex: "#a25bff", lightHex: "#6e00ff", darkHex: "#d1adff"),
         AccentPreset(id: "matcha", label: "抹茶绿", swatchHex: "#b6d80b", lightHex: "#526105", darkHex: "#cfe55e"),
         AccentPreset(id: "avocado", label: "牛油果绿", swatchHex: "#92b21e", lightHex: "#506211", darkHex: "#b7cc6b"),
