@@ -32,9 +32,8 @@ struct LibraryView: View {
             EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
-                    PageHeading(title: "音乐库")
-                        .padding(.horizontal, 20)
+                VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                    PageHeading(tab: .library)
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 16) {
                         NavigationLink {
@@ -89,20 +88,21 @@ struct LibraryView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, EnjoyLayout.margin)
 
                     Button {
                         showListeningReport = true
                     } label: {
-                        HStack(spacing: 14) {
+                        HStack(spacing: EnjoyLayout.rowGap) {
                             Image(systemName: "chart.bar.xaxis").enjoyIcon(.action).foregroundStyle(accentColor)
                             Text("听歌统计").font(EnjoyType.title)
                             Spacer()
                             Image(systemName: "chevron.right").enjoyIcon(.small).foregroundStyle(.secondary)
                         }
-                        .padding(20)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 56)
                         .paperPanel(colorScheme)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, EnjoyLayout.margin)
                     }
                     .buttonStyle(.plain)
 
@@ -134,8 +134,6 @@ struct LibraryView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.top, 10)
 
                         if account.recent.isEmpty {
                             HStack {
@@ -148,8 +146,7 @@ struct LibraryView: View {
                                 }
                                 Spacer()
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 16)
+                            .padding(.vertical, 12)
                         } else {
                             let preview = Array(account.recent.prefix(6))
                             VStack(spacing: 0) {
@@ -165,13 +162,11 @@ struct LibraryView: View {
                                     )
                                 }
                             }
-                            .padding(.horizontal, 14)
                             .padding(.bottom, 6)
                         }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, EnjoyLayout.margin)
                 }
-                .padding(.top, 12)
                 .padding(.bottom, 32)
             }
             .refreshable {
@@ -186,15 +181,15 @@ struct LibraryView: View {
     }
 
     private func categoryTile(icon: String, title: String, count: String) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             Image(systemName: icon)
                 .enjoyIcon(.category)
-                .foregroundStyle(.primary)
+                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 .frame(width: 54, height: 54)
                 .background(Color.primary.opacity(0.045), in: Circle())
                 .padding(.bottom, 4)
-            Text(title).font(.subheadline.weight(.medium))
-            Text(count).font(EnjoyType.counter).foregroundStyle(.secondary)
+            Text(title).font(EnjoyType.row.weight(.medium))
+            Text(count).font(EnjoyType.counter).foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
         }
         .frame(maxWidth: .infinity)
     }
@@ -239,7 +234,7 @@ private struct TrackCollectionListView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, EnjoyLayout.margin)
                         .padding(.bottom, 4)
                     }
 
@@ -259,7 +254,7 @@ private struct TrackCollectionListView: View {
                                 )
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, EnjoyLayout.margin)
                     }
                 }
                 .padding(.top, 8)
@@ -319,7 +314,7 @@ private struct PlaylistsDirectoryView: View {
                             .accessibilityLabel("新建歌单")
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, EnjoyLayout.margin)
 
                     if tab == 0 {
                         if account.library.playlists.isEmpty {
@@ -340,7 +335,7 @@ private struct PlaylistsDirectoryView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         }
                     } else {
                         if savedPlaylists.isEmpty {
@@ -357,7 +352,7 @@ private struct PlaylistsDirectoryView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         }
                     }
                 }
@@ -455,7 +450,7 @@ private struct UserPlaylistDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                             .padding(.bottom, 4)
                         }
 
@@ -477,7 +472,7 @@ private struct UserPlaylistDetailView: View {
                                     )
                                 }
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         }
                     }
                     .padding(.top, 8)
@@ -572,7 +567,7 @@ private struct SavedCollectionsListView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, EnjoyLayout.margin)
                     .padding(.top, 8)
                     .padding(.bottom, 32)
                 } else {
@@ -598,7 +593,7 @@ private struct SavedCollectionsListView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, EnjoyLayout.margin)
                     .padding(.top, 8)
                     .padding(.bottom, 32)
                 }

@@ -33,11 +33,10 @@ struct ExploreView: View {
             EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    PageHeading(title: "发现")
-                        .padding(.horizontal, 20)
+                VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                    PageHeading(tab: .explore)
                     searchBar
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, EnjoyLayout.margin)
 
                     if trimmedQuery.isEmpty {
                         if !account.searchHistory.isEmpty {
@@ -48,7 +47,6 @@ struct ExploreView: View {
                         searchResultsSection
                     }
                 }
-                .padding(.top, 12)
                 .padding(.bottom, 32)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -85,7 +83,7 @@ struct ExploreView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .enjoyIcon(.action)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 .padding(.leading, 14)
 
             TextField("搜索歌曲、歌手或专辑", text: $query)
@@ -108,7 +106,7 @@ struct ExploreView: View {
                 } label: {
                     Image(systemName: "xmark.circle")
                         .enjoyIcon(.action)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         .enjoyButtonTarget()
                 }
                 .buttonStyle(.plain)
@@ -147,13 +145,14 @@ struct ExploreView: View {
                     } else {
                         Image(systemName: "trash")
                             .enjoyIcon(.compact)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 40, height: 40)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                            .enjoyButtonTarget()
                     }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 16)
+            .padding(.leading, EnjoyLayout.margin)
+            .padding(.trailing, 10)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -161,14 +160,14 @@ struct ExploreView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
                                 .enjoyIcon(.small)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                             Text(term)
                                 .font(EnjoyType.metadata)
                                 .lineLimit(1)
                             if isEditingHistory {
                                 Image(systemName: "xmark.circle")
                                     .enjoyIcon(.small)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                             }
                         }
                         .padding(.horizontal, 13)
@@ -186,7 +185,7 @@ struct ExploreView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
         }
     }
@@ -203,7 +202,7 @@ struct ExploreView: View {
                     AudioWaveView(color: accentColor, height: 14)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, EnjoyLayout.margin)
 
             if let chartsError, charts.isEmpty {
                 ContentUnavailableView {
@@ -216,19 +215,19 @@ struct ExploreView: View {
                 }
                 .padding(.top, 24)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 16)], spacing: 16) {
                     ForEach(charts, id: \.id) { chart in
                         Button {
                             onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name))
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
-                                    CoverImage(url: chart.coverUrl.flatMap(URL.init), cornerRadius: 10)
-                                        .frame(width: 52, height: 52)
+                                    CoverImage(url: chart.coverUrl.flatMap(URL.init), cornerRadius: EnjoyLayout.coverRadius)
+                                        .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
 
                                     Text(chart.name)
                                         .font(EnjoyType.title)
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
 
@@ -236,7 +235,7 @@ struct ExploreView: View {
 
                                     Image(systemName: "chevron.right")
                                         .enjoyIcon(.small)
-                                        .foregroundStyle(.secondary.opacity(0.65))
+                                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                                 }
 
                                 VStack(spacing: 8) {
@@ -248,12 +247,12 @@ struct ExploreView: View {
                                                 .frame(width: 18, alignment: .leading)
                                             Text(t.title)
                                                 .font(EnjoyType.row)
-                                                .foregroundStyle(.primary)
+                                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                                 .lineLimit(1)
                                             Spacer(minLength: 8)
                                             Text(t.artist)
                                                 .font(EnjoyType.metadata)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                                                 .lineLimit(1)
                                                 .frame(maxWidth: 92, alignment: .trailing)
                                         }
@@ -261,14 +260,14 @@ struct ExploreView: View {
                                     }
                                 }
                             }
-                            .padding(15)
+                            .padding(16)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .paperPanel(colorScheme)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
         }
     }
@@ -298,7 +297,7 @@ struct ExploreView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("歌手")
                             .font(EnjoyType.section)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
                                 ForEach(artists) { artist in
@@ -311,7 +310,7 @@ struct ExploreView: View {
                                                 .frame(width: 88, height: 88)
                                             Text(artist.name)
                                                 .font(EnjoyType.caption)
-                                                .foregroundStyle(.primary)
+                                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                                 .lineLimit(1)
                                         }
                                         .frame(width: 92)
@@ -319,7 +318,7 @@ struct ExploreView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         }
                     }
                 }
@@ -328,7 +327,7 @@ struct ExploreView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("专辑")
                             .font(EnjoyType.section)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
                                 ForEach(albums) { album in
@@ -341,12 +340,12 @@ struct ExploreView: View {
                                                 .frame(width: 126, height: 126)
                                             Text(album.name)
                                                 .font(EnjoyType.caption)
-                                                .foregroundStyle(.primary)
+                                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                                 .lineLimit(1)
                                             if let artist = album.artist, !artist.isEmpty {
                                                 Text(artist)
                                                     .font(EnjoyType.metadata)
-                                                    .foregroundStyle(.secondary)
+                                                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                                                     .lineLimit(1)
                                             }
                                         }
@@ -355,7 +354,7 @@ struct ExploreView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         }
                     }
                 }
@@ -364,7 +363,7 @@ struct ExploreView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("歌曲")
                             .font(EnjoyType.section)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
 
                         LazyVStack(spacing: 0) {
                             ForEach(result.tracks.indices, id: \.self) { idx in
@@ -380,7 +379,7 @@ struct ExploreView: View {
                                 )
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, EnjoyLayout.margin)
                     }
                 }
             }

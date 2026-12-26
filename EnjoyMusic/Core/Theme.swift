@@ -169,7 +169,7 @@ extension Image {
 extension View {
     /// Apply to the label so the entire square responds, including the clear margin.
     func enjoyButtonTarget() -> some View {
-        frame(width: 45, height: 45)
+        frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
             .contentShape(Rectangle())
     }
 }
@@ -203,16 +203,42 @@ struct BrandMark: View {
     }
 }
 
+enum EnjoyLayout {
+    static let margin: CGFloat = 20
+    static let sectionGap: CGFloat = 20
+    static let buttonSide: CGFloat = 45
+    static let avatarSide: CGFloat = 36
+    static let coverSide: CGFloat = 52
+    static let coverRadius: CGFloat = 12
+    static let rowGap: CGFloat = 12
+    static let actionHeight: CGFloat = 52
+}
+
 struct PageHeading: View {
     @Environment(\.colorScheme) private var scheme
-    let title: String
+    let tab: MainTab
+    var onOpenProfile: (() -> Void)? = nil
 
     var body: some View {
-        Text(title)
-            .font(EnjoyType.page)
-            .foregroundStyle(EnjoyTheme.ink(scheme))
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+        HStack(spacing: 12) {
+            Text(tab.title)
+                .font(EnjoyType.page)
+                .foregroundStyle(EnjoyTheme.ink(scheme))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            if let onOpenProfile {
+                Button(action: onOpenProfile) {
+                    AccountAvatar(side: EnjoyLayout.avatarSide)
+                        .enjoyButtonTarget()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("个人设置")
+            }
+        }
+        .frame(minHeight: EnjoyLayout.buttonSide)
+        .padding(.leading, EnjoyLayout.margin)
+        .padding(.trailing, EnjoyLayout.margin - (EnjoyLayout.buttonSide - EnjoyLayout.avatarSide) / 2)
+        .padding(.top, 8)
     }
 }
 

@@ -62,7 +62,7 @@ struct LoginView: View {
                         .overlay(alignment: .topTrailing) {
                             serverButton
                                 .padding(.top, top + 6)
-                                .padding(.trailing, 22)
+                                .padding(.trailing, EnjoyLayout.margin)
                         }
 
                     VStack(spacing: 0) {
@@ -78,7 +78,7 @@ struct LoginView: View {
                         switchMode.padding(.top, 18)
                     }
                     .frame(maxWidth: 408)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, EnjoyLayout.margin)
                     .padding(.bottom, 24 + bottom)
                     .frame(maxWidth: .infinity)
                 }
@@ -164,13 +164,14 @@ struct LoginView: View {
     }
 
     private func row<Content: View>(_ symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: EnjoyLayout.rowGap) {
             Image(systemName: symbol)
                 .enjoyIcon(.action)
                 .foregroundStyle(.secondary)
-                .frame(width: 22)
+                .frame(width: 24)
                 .accessibilityHidden(true)
             content()
+                .font(.callout)
         }
         .padding(.leading, 18)
         .padding(.trailing, 10)

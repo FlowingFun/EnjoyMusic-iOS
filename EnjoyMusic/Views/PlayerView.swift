@@ -146,7 +146,7 @@ struct PlayerView: View {
         let safeHeight = screen.size.height
 
         let landscape = safeHeight < 450 && width > safeHeight
-        let inset: CGFloat = width < 375 ? 20 : 26
+        let inset: CGFloat = width < 375 ? EnjoyLayout.margin : 24
         let controlsHeight = min(348, max(260, safeHeight * 0.40))
         let coverHeight = max(126, safeHeight - controlsHeight)
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
@@ -154,9 +154,9 @@ struct PlayerView: View {
             if showFullLyrics {
                 VStack(spacing: 0) {
                     lyricsHeader(track)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, inset)
                         .padding(.vertical, 8)
-                    fullLyricsView
+                    fullLyricsView(inset: inset)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .transition(.opacity)
@@ -278,20 +278,20 @@ struct PlayerView: View {
     }
 
     private func lyricsHeader(_ track: Track) -> some View {
-        HStack(spacing: 11) {
+        HStack(spacing: EnjoyLayout.rowGap) {
             Button {
                 withAnimation(lyricTransition) {
                     showFullLyrics = false
                 }
             } label: {
-                HStack(spacing: 11) {
+                HStack(spacing: EnjoyLayout.rowGap) {
                     CrossfadeCoverArtwork(
                         image: player.currentCoverImage,
                         fallbackURL: track.thumbnailCoverURL,
-                        cornerRadius: 8,
+                        cornerRadius: EnjoyLayout.coverRadius,
                         immersiveFeather: false
                     )
-                    .frame(width: 50, height: 50)
+                    .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
                     .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -425,7 +425,6 @@ struct PlayerView: View {
                 Image(systemName: "ellipsis")
                     .enjoyIcon(.action)
                     .foregroundStyle(inkColor)
-                    .frame(width: 36, height: 36)
                     .enjoyButtonTarget()
             }
             .buttonStyle(.plain)
@@ -435,7 +434,7 @@ struct PlayerView: View {
 
     // MARK: - Full-Screen Synced Lyrics (`mobile.css` lines 1234-1251, 1627-1637)
 
-    private var fullLyricsView: some View {
+    private func fullLyricsView(inset: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 if player.isLoadingLyrics && player.lyrics.isEmpty {
@@ -474,7 +473,7 @@ struct PlayerView: View {
                         }
                         Color.clear.frame(height: 260)
                     }
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, inset)
                 }
             }
             .simultaneousGesture(
@@ -528,7 +527,7 @@ struct PlayerView: View {
             Image(systemName: direction < 0 ? "backward.end.fill" : "forward.end.fill")
                 .enjoyIcon(.skip)
                 .foregroundStyle(inkColor)
-                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 58)
+                .frame(minWidth: EnjoyLayout.buttonSide, maxWidth: .infinity, minHeight: 58)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -544,7 +543,7 @@ struct PlayerView: View {
                 Image(systemName: player.playMode.symbolName)
                     .enjoyIcon(.action)
                     .foregroundStyle(mutedInkColor)
-                    .frame(width: 44, height: 48)
+                    .frame(width: EnjoyLayout.buttonSide, height: 48)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("播放模式，\(player.playMode.label)")
@@ -572,7 +571,7 @@ struct PlayerView: View {
                 Image(systemName: "list.bullet")
                     .enjoyIcon(.action)
                     .foregroundStyle(mutedInkColor)
-                    .frame(width: 44, height: 48)
+                    .frame(width: EnjoyLayout.buttonSide, height: 48)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("播放队列")

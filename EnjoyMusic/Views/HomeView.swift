@@ -21,25 +21,13 @@ struct HomeView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let featuredSide = min(max(1, geo.size.width - 44), 460)
+            let featuredSide = min(max(1, geo.size.width - 2 * EnjoyLayout.margin), 460)
             ZStack {
                 EnjoyPageBackground()
 
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 24) {
-                        HStack {
-                            PageHeading(title: MainTab.home.title)
-                            Button(action: onOpenProfile) {
-                                AccountAvatar(side: 36)
-                                    .enjoyButtonTarget()
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("个人设置")
-                        }
-                        .padding(.leading, 22)
-                        .padding(.trailing, 18)
-                        .padding(.top, 6)
-                        .padding(.bottom, -6)
+                    LazyVStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                        PageHeading(tab: .home, onOpenProfile: onOpenProfile)
 
                         if isLoading && home == nil {
                             VStack(spacing: 14) {
@@ -94,11 +82,11 @@ struct HomeView: View {
 
     private func featuredSection(_ albums: [FeaturedAlbum], cardSide: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 22) {
+            LazyHStack(alignment: .top, spacing: EnjoyLayout.margin) {
                 ForEach(albums) { album in
                     VStack(spacing: 8) {
                         Button { open(album) } label: {
-                            CoverImage(url: URL(string: album.coverUrl), cornerRadius: 18)
+                            CoverImage(url: URL(string: album.coverUrl), cornerRadius: 20)
                                 .frame(width: cardSide, height: cardSide)
                         }
                         .accessibilityLabel("查看专辑，\(album.name)")
@@ -123,7 +111,7 @@ struct HomeView: View {
                                     }
                                     .multilineTextAlignment(.leading)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
                             Button {
@@ -153,7 +141,7 @@ struct HomeView: View {
             }
             .scrollTargetLayout()
         }
-        .contentMargins(.horizontal, 22, for: .scrollContent)
+        .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned)
     }
 
@@ -179,7 +167,7 @@ struct HomeView: View {
     private var recentSection: some View {
         let recent = account.recent
         return VStack(alignment: .leading, spacing: 12) {
-            shelfTitle("最近播放").padding(.horizontal, 22)
+            shelfTitle("最近播放").padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(0..<min(12, recent.count), id: \.self) { index in
@@ -195,7 +183,7 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
         }
     }
@@ -223,12 +211,12 @@ struct HomeView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)
                     .enjoyGlass(cornerRadius: 16, interactive: true)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: EnjoyLayout.buttonSide)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, EnjoyLayout.margin)
 
             // Each page owns its margins, so no sliver of the next cover is visible at rest.
             ScrollView(.horizontal, showsIndicators: false) {
@@ -239,15 +227,14 @@ struct HomeView: View {
                         VStack(spacing: 0) {
                             ForEach(start..<end, id: \.self) { index in
                                 if index != start {
-                                    Divider().opacity(0.55).padding(.leading, 68)
+                                    Divider().opacity(0.5).padding(.leading, TrackRowView.recommendationSide + EnjoyLayout.rowGap)
                                 }
                                 TrackRowView(track: tracks[index], showDuration: false, recommendation: true, onTap: {
                                     player.play(tracks: tracks, startIndex: index, openPlayer: true)
                                 }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                             }
                         }
-                        .padding(.leading, 22)
-                        .padding(.trailing, 12)
+                        .padding(.horizontal, EnjoyLayout.margin)
                         .containerRelativeFrame(.horizontal)
                         .id(group)
                     }
@@ -280,7 +267,7 @@ struct HomeView: View {
 
     private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            shelfTitle("推荐歌单").padding(.horizontal, 22)
+            shelfTitle("推荐歌单").padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(playlists) { item in
@@ -300,7 +287,7 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
         }
     }

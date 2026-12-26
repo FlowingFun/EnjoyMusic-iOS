@@ -262,8 +262,7 @@ struct PlayerSheetCloseButton: View {
                 .foregroundStyle(.primary)
                 .frame(width: 34, height: 34)
                 .enjoyGlassCircle()
-                .frame(width: 46, height: 46)
-                .contentShape(Circle())
+                .enjoyButtonTarget()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("关闭")
@@ -308,7 +307,7 @@ struct PlayerQueueSheet: View {
 
                     PlayerSheetCloseButton(action: onClose)
                 }
-                .padding(.leading, 18)
+                .padding(.leading, EnjoyLayout.margin)
                 .padding(.trailing, 8)
                 .padding(.bottom, 6)
 
@@ -324,12 +323,12 @@ struct PlayerQueueSheet: View {
                                 ForEach(player.queue.indices, id: \.self) { idx in
                                     let item = player.queue[idx]
                                     let isCurrent = idx == player.currentIndex
-                                    HStack(spacing: 12) {
+                                    HStack(spacing: EnjoyLayout.rowGap) {
                                         CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10)
-                                            .frame(width: 40, height: 40)
-                                        VStack(alignment: .leading, spacing: 2) {
+                                            .frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
+                                        VStack(alignment: .leading, spacing: 3) {
                                             Text(item.title)
-                                                .font(EnjoyType.row.weight(isCurrent ? .semibold : .medium))
+                                                .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                             Text(item.artist)
@@ -340,7 +339,7 @@ struct PlayerQueueSheet: View {
                                         Spacer()
                                         if isCurrent && (player.isPlaying || player.isLoading) {
                                             AudioWaveView(color: .primary, height: 14)
-                                                .padding(.trailing, 8)
+                                                .frame(width: EnjoyLayout.buttonSide)
                                         } else if !isCurrent {
                                             Button {
                                                 player.removeFromQueue(at: idx)
@@ -354,8 +353,9 @@ struct PlayerQueueSheet: View {
                                             .buttonStyle(.plain)
                                         }
                                     }
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 60)
+                                    .padding(.leading, 10)
+                                    .padding(.trailing, 4)
+                                    .frame(minHeight: rowHeight)
                                     .background(
                                         RoundedRectangle(cornerRadius: 15, style: .continuous)
                                             .fill(isCurrent ? Color.primary.opacity(0.09) : .clear)
@@ -398,7 +398,7 @@ struct PlayerQualitySheet: View {
                     Spacer()
                     PlayerSheetCloseButton(action: onClose)
                 }
-                .padding(.leading, 18)
+                .padding(.leading, EnjoyLayout.margin)
                 .padding(.trailing, 8)
 
                 VStack(spacing: 8) {
@@ -489,7 +489,7 @@ struct PlayerMoreSheet: View {
                     Spacer()
                     PlayerSheetCloseButton(action: onClose)
                 }
-                .padding(.leading, subPage == .root ? 18 : 10)
+                .padding(.leading, subPage == .root ? EnjoyLayout.margin : 8)
                 .padding(.trailing, 8)
 
                 Group {
@@ -630,7 +630,7 @@ struct PlayerMoreSheet: View {
                 Image(systemName: systemImage)
                     .enjoyIcon(.action)
                     .foregroundStyle(.primary)
-                    .frame(width: 22)
+                    .frame(width: 24)
                 Text(title)
                     .font(EnjoyType.row)
                     .foregroundStyle(.primary)
@@ -647,8 +647,8 @@ struct PlayerMoreSheet: View {
                         .foregroundStyle(.primary.opacity(0.74))
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 48)
+            .padding(.horizontal, 6)
+            .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

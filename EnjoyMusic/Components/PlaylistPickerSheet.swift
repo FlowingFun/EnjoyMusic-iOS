@@ -13,12 +13,12 @@ struct PlaylistPickerSheet: View {
         NavigationStack {
             List {
                 Section {
-                    HStack(spacing: 14) {
-                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14)
-                            .frame(width: 54, height: 54)
+                    HStack(spacing: EnjoyLayout.rowGap) {
+                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius)
+                            .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(track.title).font(EnjoyType.title)
-                            Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.secondary)
+                            Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.primary.opacity(0.74))
                         }
                         .lineLimit(1)
                     }
@@ -47,14 +47,14 @@ struct PlaylistPickerSheet: View {
                                 }
                             } label: {
                                 HStack(spacing: 12) {
-                                    CoverImage(url: list.tracks.first?.thumbnailCoverURL, cornerRadius: 8)
+                                    CoverImage(url: list.tracks.first?.thumbnailCoverURL, cornerRadius: 10)
                                         .frame(width: 45, height: 45)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(list.name)
                                             .font(EnjoyType.row)
                                             .foregroundStyle(.primary)
                                         Text("\(list.tracks.count) 首")
-                                            .font(.caption)
+                                            .font(EnjoyType.metadata)
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()

@@ -14,7 +14,7 @@ struct FloatingMiniPlayer: View {
                 Button {
                     player.isPlayerPresented = true
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: EnjoyLayout.rowGap) {
                         Group {
                             if let cover = player.currentCoverImage {
                                 Image(uiImage: cover).resizable().scaledToFill()
@@ -23,9 +23,9 @@ struct FloatingMiniPlayer: View {
                             }
                         }
                         .frame(width: 34, height: 34)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(track.title).font(.subheadline.weight(.medium))
+                            Text(track.title).font(EnjoyType.row.weight(.medium))
                             if typeSize <= .xLarge {
                                 Text(player.statusMessage ?? track.artist)
                                     .font(.caption)

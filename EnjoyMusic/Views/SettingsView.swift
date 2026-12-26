@@ -40,9 +40,8 @@ struct SettingsView: View {
             EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 24) {
-                    PageHeading(title: "设置")
-                        .padding(.horizontal, 20)
+                VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                    PageHeading(tab: .settings)
                     accountSection
                     if account.user?.isSuperAdmin == true {
                         inviteSection
@@ -52,7 +51,6 @@ struct SettingsView: View {
                     updatesSection
                     logoutSection
                 }
-                .padding(.top, 10)
                 .padding(.bottom, 32)
             }
         }
@@ -155,7 +153,7 @@ struct SettingsView: View {
                 }
             }
             .paperPanel(colorScheme)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, EnjoyLayout.margin)
         }
     }
 
@@ -182,7 +180,7 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .frame(minHeight: 52)
+                    .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -237,10 +235,10 @@ struct SettingsView: View {
                                 .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                             Image(systemName: "chevron.right")
                                 .enjoyIcon(.small)
-                                .foregroundStyle(.secondary.opacity(0.6))
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         }
                         .padding(.horizontal, 16)
-                        .frame(minHeight: 52)
+                        .frame(minHeight: EnjoyLayout.actionHeight)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -259,10 +257,10 @@ struct SettingsView: View {
                             }
                         }
                         .pickerStyle(.menu)
-                        .tint(.secondary)
+                        .tint(accentColor)
                     }
                     .padding(.horizontal, 16)
-                    .frame(minHeight: 52)
+                    .frame(minHeight: EnjoyLayout.actionHeight)
 
                     Toggle(isOn: Binding(
                         get: { player.showsLockScreenLyrics },
@@ -270,7 +268,7 @@ struct SettingsView: View {
                     )) {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("锁屏歌词").font(EnjoyType.row)
-                            Text("在锁屏和控制中心的歌手位置显示当前歌词，部分车载设备也会同步显示。")
+                            Text("用当前歌词替换锁屏和控制中心的歌手名，部分车载设备也会同步显示。")
                                 .font(EnjoyType.metadata)
                                 .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -301,7 +299,7 @@ struct SettingsView: View {
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
                 .padding(.horizontal, 16)
-                .frame(minHeight: 52)
+                .frame(minHeight: EnjoyLayout.actionHeight)
 
                 Button {
                     Task {
@@ -317,10 +315,10 @@ struct SettingsView: View {
                         Spacer()
                         Image(systemName: "chevron.right")
                             .enjoyIcon(.small)
-                            .foregroundStyle(.secondary.opacity(0.6))
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                     }
                     .padding(.horizontal, 16)
-                    .frame(minHeight: 52)
+                    .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -342,7 +340,7 @@ struct SettingsView: View {
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
                 .padding(.horizontal, 16)
-                .frame(minHeight: 52)
+                .frame(minHeight: EnjoyLayout.actionHeight)
 
                 Button {
                     Task { await checkUpdates() }
@@ -361,11 +359,11 @@ struct SettingsView: View {
                         } else {
                             Image(systemName: "chevron.right")
                                 .enjoyIcon(.small)
-                                .foregroundStyle(.secondary.opacity(0.6))
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         }
                     }
                     .padding(.horizontal, 16)
-                    .frame(minHeight: 52)
+                    .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -395,11 +393,11 @@ struct SettingsView: View {
                 .font(EnjoyType.row)
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity)
-                .frame(minHeight: 52)
+                .frame(minHeight: EnjoyLayout.actionHeight)
                 .paperPanel(colorScheme)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, EnjoyLayout.margin)
     }
 
     // MARK: - Helpers
@@ -408,12 +406,12 @@ struct SettingsView: View {
     private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(EnjoyType.caption)
+                .font(EnjoyType.row.weight(.medium))
                 .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                .padding(.horizontal, 20)
+                .accessibilityAddTraits(.isHeader)
             content()
-                .padding(.horizontal, 16)
         }
+        .padding(.horizontal, EnjoyLayout.margin)
     }
 
     private func settingsRow(title: String, icon: String = "arrow.up.right", value: String? = nil, action: @escaping () -> Void) -> some View {
@@ -435,10 +433,10 @@ struct SettingsView: View {
                 }
                 Image(systemName: "chevron.right")
                     .enjoyIcon(.small)
-                    .foregroundStyle(.secondary.opacity(0.6))
+                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: 52)
+            .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -546,7 +544,7 @@ private struct AccentColorPickerView: View {
                                 }
                             }
                             .padding(.horizontal, 16)
-                            .frame(minHeight: 52)
+                            .frame(minHeight: EnjoyLayout.actionHeight)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

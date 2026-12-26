@@ -23,14 +23,14 @@ struct ListeningReportView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                     Picker("周期", selection: $period) {
                         ForEach(periods, id: \.id) { item in
                             Text(item.label).tag(item.id)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, EnjoyLayout.margin)
 
                     if isLoading && report == nil {
                         HStack {
@@ -56,12 +56,12 @@ struct ListeningReportView: View {
                                 Label("\(report.days) 天", systemImage: "calendar")
                             }
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(20)
                         .paperPanel(scheme)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, EnjoyLayout.margin)
 
                         Picker("榜单维度", selection: $group) {
                             Text("最常听歌曲").tag(0)
@@ -69,13 +69,13 @@ struct ListeningReportView: View {
                             Text("常听专辑").tag(2)
                         }
                         .pickerStyle(.segmented)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, EnjoyLayout.margin)
 
                         let items = currentRanks(report)
                         if items.isEmpty {
                             Text("该周期内暂无听歌记录")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 36)
                         } else {
@@ -93,7 +93,7 @@ struct ListeningReportView: View {
                                             if !item.artist.isEmpty {
                                                 Text(item.artist)
                                                     .font(EnjoyType.metadata)
-                                                    .foregroundStyle(.secondary)
+                                                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                                                     .lineLimit(1)
                                             }
                                         }
@@ -103,7 +103,7 @@ struct ListeningReportView: View {
                                                 .font(EnjoyType.counter)
                                             Text("\(item.plays) 次")
                                                 .font(.caption2)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                                         }
                                     }
                                     .padding(.vertical, 10)
@@ -114,7 +114,7 @@ struct ListeningReportView: View {
                             }
                             .padding(.horizontal, 14)
                             .paperPanel(scheme)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, EnjoyLayout.margin)
                         }
 
                         // Controls
@@ -131,7 +131,7 @@ struct ListeningReportView: View {
                             }
                             .buttonStyle(.bordered)
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, EnjoyLayout.margin)
                         .padding(.bottom, 24)
                     }
                 }

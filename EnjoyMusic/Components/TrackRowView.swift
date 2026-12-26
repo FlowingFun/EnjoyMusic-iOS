@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct TrackRowView: View {
+    static let recommendationSide: CGFloat = 56
+
     @Environment(\.colorScheme) private var scheme
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -35,7 +37,7 @@ struct TrackRowView: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: onTap) {
-                HStack(spacing: 12) {
+                HStack(spacing: EnjoyLayout.rowGap) {
                     if let num = indexNumber {
                         ZStack {
                             if isCurrent && (player.isPlaying || player.isLoading) {
@@ -50,12 +52,12 @@ struct TrackRowView: View {
                     }
 
                     if showCover {
-                        let side: CGFloat = recommendation ? 56 : 50
+                        let side: CGFloat = recommendation ? Self.recommendationSide : EnjoyLayout.coverSide
                         ZStack {
-                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: 13)
+                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius)
                                 .frame(width: side, height: side)
                             if isCurrent && (player.isPlaying || player.isLoading) && indexNumber == nil {
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                RoundedRectangle(cornerRadius: EnjoyLayout.coverRadius, style: .continuous)
                                     .fill(.black.opacity(0.42))
                                     .frame(width: side, height: side)
                                 AudioWaveView(color: .white, height: 15)
@@ -104,19 +106,19 @@ struct TrackRowView: View {
                 optionsSheet
             }
         }
-        .padding(.vertical, recommendation ? 9 : 6)
+        .padding(.vertical, recommendation ? 8 : 6)
     }
 
     private var optionsSheet: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    HStack(spacing: 14) {
-                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
-                            .frame(width: 54, height: 54)
+                    HStack(spacing: EnjoyLayout.rowGap) {
+                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius)
+                            .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(track.title).font(EnjoyType.title).lineLimit(2)
-                            Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                            Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.primary.opacity(0.74)).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         PlayerSheetCloseButton { showingOptions = false }
@@ -152,7 +154,7 @@ struct TrackRowView: View {
                         option("移出此歌单", icon: "minus.circle", destructive: true, action: onRemoveFromPlaylist)
                     }
                 }
-                .padding(22)
+                .padding(EnjoyLayout.margin)
             }
             .background { PosterBackground(url: track.thumbnailCoverURL).ignoresSafeArea() }
         }
@@ -166,7 +168,7 @@ struct TrackRowView: View {
             pendingAction = action
             showingOptions = false
         } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: EnjoyLayout.rowGap) {
                 Image(systemName: icon).enjoyIcon(.action).frame(width: 24)
                 Text(title).font(EnjoyType.row)
                 Spacer()
@@ -175,7 +177,7 @@ struct TrackRowView: View {
                 }
             }
             .foregroundStyle(destructive ? Color.red : EnjoyTheme.ink(scheme))
-            .frame(minHeight: 50)
+            .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

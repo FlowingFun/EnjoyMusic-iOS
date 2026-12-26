@@ -339,7 +339,7 @@ struct CollectionDetailView: View {
                         .font(EnjoyType.metadata)
                         .foregroundStyle(Color.secondary)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
 
                 verticalTrackList(tracks: page.tracks, numbered: false, showCover: true, onDark: isImmersive)
             }
@@ -361,14 +361,14 @@ struct CollectionDetailView: View {
                         .font(EnjoyType.metadata)
                         .foregroundStyle(Color.secondary)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
 
                 LazyVGrid(columns: cols, spacing: 14) {
                     ForEach(albums) { album in
                         releaseCard(album: album, cardWidth: nil)
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
         }
     }
@@ -400,7 +400,7 @@ struct CollectionDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, EnjoyLayout.margin)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
@@ -426,7 +426,7 @@ struct CollectionDetailView: View {
                         .frame(width: colWidth, alignment: .leading)
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
         }
     }
@@ -454,7 +454,7 @@ struct CollectionDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, EnjoyLayout.margin)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 10) {
@@ -462,7 +462,7 @@ struct CollectionDetailView: View {
                         releaseCard(album: album, cardWidth: tileWidth)
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
         }
     }
@@ -514,7 +514,7 @@ struct CollectionDetailView: View {
                     if hasDescription(page) { aboutCircleButton(onDark: isImmersive) }
                     favoriteCircleButton(page: page, onDark: isImmersive)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
             .padding(.top, safeTop + 16)
 
@@ -540,7 +540,7 @@ struct CollectionDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
 
             verticalTrackList(tracks: page.tracks, numbered: false, showCover: true, onDark: isImmersive)
@@ -677,7 +677,7 @@ struct CollectionDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
                 .enjoyGlass(cornerRadius: 24)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
             .frame(width: fullWidth, height: posterHeight)
 
@@ -709,7 +709,7 @@ struct CollectionDetailView: View {
             Image(systemName: "info")
                 .enjoyIcon(.action)
                 .foregroundStyle(onDark ? .white : .primary)
-                .frame(width: 45, height: 45)
+                .frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
                 .modifier(PlayerGlassDisc(isLightTone: !onDark))
                 .frame(width: 52, height: 52)
                 .contentShape(Circle())
@@ -748,7 +748,7 @@ struct CollectionDetailView: View {
             Task { await account.toggleSavedCollection(item) }
         } label: {
             FavoriteHeart(isSaved: isSaved, ink: onDark ? .white : .primary)
-                .frame(width: 45, height: 45)
+                .frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
                 .modifier(PlayerGlassDisc(isLightTone: !onDark))
                 .frame(width: 52, height: 52)
                 .contentShape(Circle())
@@ -780,7 +780,7 @@ struct CollectionDetailView: View {
                 )
             }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, EnjoyLayout.margin)
     }
 
     private func releaseCard(album: AlbumRef, cardWidth: CGFloat?) -> some View {
