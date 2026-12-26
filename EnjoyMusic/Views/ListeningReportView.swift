@@ -5,6 +5,7 @@ struct ListeningReportView: View {
     @Environment(\.dismiss) private var dismiss
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(PlaybackEngine.self) private var player
     @State private var period = "month"
     @State private var group = 0 // 0: tracks, 1: artists, 2: albums
     @State private var report: ListeningReportResponse?
@@ -45,10 +46,10 @@ struct ListeningReportView: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             Label("收听时长", systemImage: "waveform")
-                                .font(.subheadline.bold())
+                                .font(EnjoyType.title)
                                 .foregroundStyle(account.accentPreset.color(for: scheme))
                             Text(formatHoursAndMinutes(ms: report.totals.ms))
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .font(Font.title.weight(.medium).monospacedDigit())
                             HStack(spacing: 16) {
                                 Label("\(report.totals.plays) 次播放", systemImage: "play.circle")
                                 Label("\(report.totals.completed) 次完播", systemImage: "checkmark.circle")
@@ -82,27 +83,24 @@ struct ListeningReportView: View {
                                 ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
                                     HStack(spacing: 12) {
                                         Text("\(idx + 1)")
-                                            .font(.subheadline.monospacedDigit().weight(.bold))
+                                            .font(EnjoyType.counter)
                                             .foregroundStyle(idx < 3 ? account.accentPreset.color(for: scheme) : .secondary)
                                             .frame(width: 24, alignment: .center)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.name)
-                                                .font(.subheadline.weight(.semibold))
+                                                .font(EnjoyType.title)
                                                 .lineLimit(1)
                                             if !item.artist.isEmpty {
                                                 Text(item.artist)
-                                                    .font(.caption)
+                                                    .font(EnjoyType.metadata)
                                                     .foregroundStyle(.secondary)
                                                     .lineLimit(1)
                                             }
                                         }
                                         Spacer()
                                         VStack(alignment: .trailing, spacing: 2) {
-                                            Label("收听时长", systemImage: "waveform")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(account.accentPreset.color(for: scheme))
-                            Text(formatHoursAndMinutes(ms: item.ms))
-                                                .font(.caption.monospacedDigit().weight(.semibold))
+                                            Text(formatHoursAndMinutes(ms: item.ms))
+                                                .font(EnjoyType.counter)
                                             Text("\(item.plays) 次")
                                                 .font(.caption2)
                                                 .foregroundStyle(.secondary)
@@ -139,7 +137,13 @@ struct ListeningReportView: View {
                 }
                 .padding(.top, 12)
             }
-            .background(EnjoyPageBackground())
+            .background {
+                if let cover = player.currentCoverImage {
+                    PosterBackground(cover: cover).ignoresSafeArea()
+                } else {
+                    EnjoyPageBackground()
+                }
+            }
             .navigationTitle("听歌统计")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -162,6 +166,7 @@ struct ListeningReportView: View {
                 Text("最近播放和续播进度会保留。")
             }
         }
+        .presentationDragIndicator(.visible)
     }
 
     private func currentRanks(_ r: ListeningReportResponse) -> [ListeningRank] {

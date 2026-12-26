@@ -179,26 +179,32 @@ struct MarqueeTitleText: View {
     private var overflow: CGFloat { max(0, textWidth - containerWidth) }
 
     var body: some View {
-        GeometryReader { geo in
-            Text(text)
-                .font(font)
-                .tracking(tracking)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .background(
-                    GeometryReader { textGeo in
-                        Color.clear
-                            .onAppear { textWidth = textGeo.size.width }
-                            .onChange(of: textGeo.size.width) { _, w in textWidth = w }
-                    }
-                )
-                .offset(x: offsetX)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .onAppear { containerWidth = geo.size.width }
-                .onChange(of: geo.size.width) { _, w in containerWidth = w }
-        }
-        .frame(height: 32)
+        Text(text)
+            .font(font)
+            .lineLimit(1)
+            .hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay {
+                GeometryReader { geo in
+                    Text(text)
+                        .font(font)
+                        .tracking(tracking)
+                        .foregroundStyle(color)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .background(
+                            GeometryReader { textGeo in
+                                Color.clear
+                                    .onAppear { textWidth = textGeo.size.width }
+                                    .onChange(of: textGeo.size.width) { _, w in textWidth = w }
+                            }
+                        )
+                        .offset(x: offsetX)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .onAppear { containerWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { _, w in containerWidth = w }
+                }
+            }
         .clipped()
         .mask(
             HStack(spacing: 0) {
@@ -273,6 +279,8 @@ struct WebPlayGlyph: Shape {
 
 struct PlayerFrostedSheetContainer<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var scheme
     @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.24)))
     private var pull: CGFloat = 0
     let onClose: () -> Void
@@ -281,7 +289,7 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             Capsule()
-                .fill(.white.opacity(0.38))
+                .fill(.primary.opacity(0.26))
                 .frame(width: 36, height: 5)
                 .frame(maxWidth: .infinity, minHeight: 28)
                 .contentShape(Rectangle())
@@ -301,8 +309,14 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
             content()
         }
         .frame(maxWidth: 580)
+        .foregroundStyle(EnjoyTheme.ink(scheme))
+        .background {
+            PosterBackground(cover: player.currentCoverImage, url: player.currentTrack?.thumbnailCoverURL)
+                .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
+                .opacity(0.94)
+                .padding(1)
+        }
         .enjoyGlass(cornerRadius: 30)
-        .environment(\.colorScheme, .dark)
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
         .offset(y: reduceMotion ? 0 : pull)
@@ -318,9 +332,9 @@ struct PlayerSheetCloseButton: View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundStyle(.primary)
                 .frame(width: 34, height: 34)
-                .background(Color.white.opacity(0.14), in: Circle())
+                .enjoyGlassCircle()
                 .frame(width: 46, height: 46)
                 .contentShape(Circle())
         }
@@ -340,11 +354,11 @@ struct PlayerQueueSheet: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text("播放队列")
-                        .font(.system(size: 21, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(EnjoyType.section)
+                        .foregroundStyle(.primary)
                     Text("\(player.queue.count)")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.58))
+                        .font(EnjoyType.counter)
+                        .foregroundStyle(.primary.opacity(0.74))
 
                     Button {
                         player.cycleMode()
@@ -353,12 +367,12 @@ struct PlayerQueueSheet: View {
                             Image(systemName: player.playMode.symbolName)
                                 .font(.system(size: 13, weight: .semibold))
                             Text(player.playMode.label)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(EnjoyType.caption)
                         }
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(.white.opacity(0.12), in: Capsule())
+                        .background(Color.primary.opacity(0.07), in: Capsule())
                     }
                     .buttonStyle(.plain)
 
@@ -368,13 +382,12 @@ struct PlayerQueueSheet: View {
                 }
                 .padding(.leading, 18)
                 .padding(.trailing, 8)
-                .padding(.top, 12)
                 .padding(.bottom, 6)
 
                 if player.queue.isEmpty {
                     Text("队列里还没有歌曲")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.64))
+                        .foregroundStyle(.primary.opacity(0.74))
                         .padding(.vertical, 48)
                 } else {
                     ScrollViewReader { proxy in
@@ -388,17 +401,17 @@ struct PlayerQueueSheet: View {
                                             .frame(width: 40, height: 40)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.title)
-                                                .font(.system(size: 15, weight: isCurrent ? .bold : .semibold))
-                                                .foregroundStyle(.white)
+                                                .font(EnjoyType.row.weight(isCurrent ? .semibold : .medium))
+                                                .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                             Text(item.artist)
-                                                .font(.system(size: 13))
-                                                .foregroundStyle(.white.opacity(0.66))
+                                                .font(EnjoyType.metadata)
+                                                .foregroundStyle(.primary.opacity(0.74))
                                                 .lineLimit(1)
                                         }
                                         Spacer()
                                         if isCurrent && (player.isPlaying || player.isLoading) {
-                                            AudioWaveView(color: .white, height: 14)
+                                            AudioWaveView(color: .primary, height: 14)
                                                 .padding(.trailing, 8)
                                         } else if !isCurrent {
                                             Button {
@@ -406,8 +419,9 @@ struct PlayerQueueSheet: View {
                                             } label: {
                                                 Image(systemName: "minus.circle")
                                                     .font(.system(size: 18))
-                                                    .foregroundStyle(.white.opacity(0.62))
-                                                    .frame(width: 40, height: 40)
+                                                    .foregroundStyle(.primary.opacity(0.74))
+                                                    .frame(width: 44, height: 44)
+                                                    .accessibilityLabel("从队列移除")
                                             }
                                             .buttonStyle(.plain)
                                         }
@@ -416,7 +430,7 @@ struct PlayerQueueSheet: View {
                                     .frame(minHeight: 60)
                                     .background(
                                         RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                            .fill(isCurrent ? Color.white.opacity(0.12) : .clear)
+                                            .fill(isCurrent ? Color.primary.opacity(0.09) : .clear)
                                     )
                                     .contentShape(Rectangle())
                                     .onTapGesture {
@@ -450,14 +464,13 @@ struct PlayerQualitySheet: View {
             VStack(spacing: 8) {
                 HStack {
                     Text("音乐品质")
-                        .font(.system(size: 21, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(EnjoyType.section)
+                        .foregroundStyle(.primary)
                     Spacer()
                     PlayerSheetCloseButton(action: onClose)
                 }
                 .padding(.leading, 18)
                 .padding(.trailing, 8)
-                .padding(.top, 12)
 
                 VStack(spacing: 8) {
                     ForEach(AudioQuality.allCases, id: \.rawValue) { q in
@@ -469,28 +482,28 @@ struct PlayerQualitySheet: View {
                             HStack(spacing: 12) {
                                 Image(systemName: q == .original ? "waveform" : "music.note")
                                     .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                                     .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(q.label)
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(.white)
+                                        .font(EnjoyType.title)
+                                        .foregroundStyle(.primary)
                                     Text(q.detail)
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(.white.opacity(0.68))
+                                        .font(EnjoyType.metadata)
+                                        .foregroundStyle(.primary.opacity(0.74))
                                 }
                                 Spacer()
                                 if selected {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(.primary)
                                 }
                             }
                             .padding(.horizontal, 14)
                             .frame(minHeight: 60)
                             .background(
                                 RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                    .fill(selected ? Color.white.opacity(0.16) : Color.white.opacity(0.06))
+                                    .fill(selected ? Color.primary.opacity(0.10) : Color.primary.opacity(0.035))
                             )
                         }
                         .buttonStyle(.plain)
@@ -533,23 +546,22 @@ struct PlayerMoreSheet: View {
                         } label: {
                             Image(systemName: "chevron.left")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .frame(width: 34, height: 34)
-                                .background(Color.white.opacity(0.14), in: Circle())
+                                .enjoyGlassCircle()
                                 .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.plain)
                     }
                     Text(headerTitle)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(EnjoyType.section)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Spacer()
                     PlayerSheetCloseButton(action: onClose)
                 }
                 .padding(.leading, subPage == .root ? 18 : 10)
                 .padding(.trailing, 8)
-                .padding(.top, 12)
 
                 Group {
                     switch subPage {
@@ -607,7 +619,6 @@ struct PlayerMoreSheet: View {
             }
 
             Divider()
-                .overlay(Color.white.opacity(0.12))
                 .padding(.vertical, 4)
 
             menuRow(
@@ -644,7 +655,7 @@ struct PlayerMoreSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
     }
 
     private var appearanceOptions: some View {
@@ -657,20 +668,20 @@ struct PlayerMoreSheet: View {
                 } label: {
                     HStack {
                         Text(style.label)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .font(EnjoyType.row)
+                            .foregroundStyle(.primary)
                         Spacer()
                         if selected {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 54)
                     .background(
                         RoundedRectangle(cornerRadius: 17, style: .continuous)
-                            .fill(selected ? Color.white.opacity(0.16) : Color.white.opacity(0.06))
+                            .fill(selected ? Color.primary.opacity(0.10) : Color.primary.opacity(0.035))
                     )
                 }
                 .buttonStyle(.plain)
@@ -689,27 +700,27 @@ struct PlayerMoreSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(.primary)
                     .frame(width: 22)
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(EnjoyType.row)
+                    .foregroundStyle(.primary)
                 Spacer()
                 if let detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(.primary.opacity(0.74))
                         .lineLimit(1)
                 }
                 if chevron {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(.primary.opacity(0.74))
                 }
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 48)
-            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -717,12 +728,12 @@ struct PlayerMoreSheet: View {
     private func infoRow(label: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text(label)
-                .font(.system(size: 14))
-                .foregroundStyle(.white.opacity(0.62))
+                .font(EnjoyType.metadata)
+                .foregroundStyle(.primary.opacity(0.74))
                 .frame(width: 40, alignment: .leading)
             Text(value)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white)
+                .font(EnjoyType.row)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

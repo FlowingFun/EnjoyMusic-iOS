@@ -28,21 +28,22 @@ struct HomeView: View {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         HStack {
-                            HStack(spacing: 9) {
-                                BrandMark(side: 31)
-                                Text("轻柠音乐").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                            }
+                            BrandMark(side: 29)
+                                .accessibilityLabel("轻柠音乐")
+                                .accessibilityAddTraits(.isHeader)
                             Spacer()
                             Button(action: onOpenProfile) {
-                                AccountAvatar(side: 40)
+                                AccountAvatar(side: 36)
                                     .frame(width: 44, height: 44)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("个人设置")
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 12)
+                        .padding(.leading, 22)
+                        .padding(.trailing, 18)
+                        .padding(.top, 6)
+                        .padding(.bottom, -6)
 
                         if isLoading && home == nil {
                             VStack(spacing: 14) {
@@ -99,7 +100,7 @@ struct HomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 22) {
                 ForEach(albums) { album in
-                    VStack(spacing: 14) {
+                    VStack(spacing: 8) {
                         Button { open(album) } label: {
                             CoverImage(url: URL(string: album.coverUrl), cornerRadius: 18)
                                 .frame(width: cardSide, height: cardSide)
@@ -107,27 +108,45 @@ struct HomeView: View {
                         .accessibilityLabel("查看专辑，\(album.name)")
                         HStack {
                             Button { open(album) } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(album.name).font(.title.weight(.semibold)).lineLimit(1)
-                                    Text(album.artist).font(.callout).foregroundStyle(EnjoyTheme.secondaryInk(colorScheme)).lineLimit(1)
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                        Text(album.name).font(EnjoyType.section)
+                                        if !album.artist.isEmpty {
+                                            Text("·").accessibilityHidden(true)
+                                            Text(album.artist)
+                                                .font(EnjoyType.row)
+                                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                                        }
+                                    }
+                                    .fixedSize(horizontal: true, vertical: false)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(album.name).font(EnjoyType.section).lineLimit(2)
+                                        Text(album.artist).font(EnjoyType.metadata).lineLimit(1)
+                                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                                    }
+                                    .multilineTextAlignment(.leading)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
                             Button {
                                 openingAlbum = album.id
                                 Task { await play(album) }
                             } label: {
-                                ZStack {
-                                    Circle().fill(Color.primary)
+                                Group {
                                     if openingAlbum == album.id {
-                                        AudioWaveView(color: EnjoyTheme.pageBase(for: colorScheme), height: 15)
+                                        AudioWaveView(color: accentColor, height: 15)
                                     } else {
                                         Image(systemName: "play.fill")
-                                            .foregroundStyle(EnjoyTheme.pageBase(for: colorScheme))
+                                            .font(.system(size: 15, weight: .medium))
+                                            .foregroundStyle(accentColor)
                                     }
                                 }
+                                .frame(width: 36, height: 36)
+                                .enjoyGlass(cornerRadius: 18, interactive: true)
                                 .frame(width: 44, height: 44)
+                                .contentShape(Circle())
                             }
                             .disabled(openingAlbum != nil)
                             .accessibilityLabel("播放专辑，\(album.name)")
@@ -164,7 +183,7 @@ struct HomeView: View {
 
     private var recentSection: some View {
         let recent = account.recent
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
             shelfTitle("最近播放").padding(.horizontal, 22)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
@@ -173,9 +192,10 @@ struct HomeView: View {
                         Button { player.play(tracks: recent, startIndex: index, openPlayer: true) } label: {
                             VStack(alignment: .leading, spacing: 9) {
                                 CoverImage(url: track.resolvedCoverURL, cornerRadius: 12)
-                                Text(track.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                    .frame(width: 112, height: 112)
+                                Text(track.title).font(EnjoyType.caption).lineLimit(1)
                             }
-                            .frame(width: 134, alignment: .leading)
+                            .frame(width: 112, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }
@@ -187,7 +207,7 @@ struct HomeView: View {
 
     private func shelfTitle(_ title: String) -> some View {
         Text(title)
-            .font(.title3.weight(.semibold))
+            .font(EnjoyType.section)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -203,7 +223,7 @@ struct HomeView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "play.fill").font(.caption2)
-                        Text("全部播放").font(.footnote.weight(.medium))
+                        Text("全部播放").font(EnjoyType.caption)
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)
@@ -264,7 +284,7 @@ struct HomeView: View {
     }
 
     private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             shelfTitle("推荐歌单").padding(.horizontal, 22)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
@@ -276,7 +296,7 @@ struct HomeView: View {
                                 CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 20)
                                     .frame(width: 158, height: 158)
                                 Text(item.name)
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(EnjoyType.caption)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
                             }

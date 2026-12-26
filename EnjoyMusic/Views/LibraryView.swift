@@ -8,6 +8,7 @@ struct LibraryView: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showListeningReport = false
 
     private var accentColor: Color {
@@ -35,7 +36,7 @@ struct LibraryView: View {
                     PageHeading(title: "音乐库")
                         .padding(.horizontal, 20)
 
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 16) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 16) {
                         NavigationLink {
                             TrackCollectionListView(
                                 title: "收藏的歌曲",
@@ -95,7 +96,7 @@ struct LibraryView: View {
                     } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "chart.bar.xaxis").font(.title2).foregroundStyle(accentColor)
-                            Text("听歌统计").font(.headline)
+                            Text("听歌统计").font(EnjoyType.title)
                             Spacer()
                             Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
@@ -108,7 +109,7 @@ struct LibraryView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
                             Text("最近播放")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(EnjoyType.section)
                                 .foregroundStyle(.primary)
                             Spacer()
                             if account.recent.count > 6 {
@@ -126,7 +127,7 @@ struct LibraryView: View {
                                         Image(systemName: "chevron.right")
                                             .font(.system(size: 11, weight: .semibold))
                                     }
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(EnjoyType.caption)
                                     .foregroundStyle(.secondary)
                                     .frame(minHeight: 36)
                                 }
@@ -140,9 +141,9 @@ struct LibraryView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text("还没有播放记录")
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(EnjoyType.title)
                                     Text("播放过的歌曲会显示在这里。")
-                                        .font(.system(size: 13))
+                                        .font(EnjoyType.metadata)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -192,8 +193,8 @@ struct LibraryView: View {
                 .frame(width: 54, height: 54)
                 .background(Color.primary.opacity(0.045), in: Circle())
                 .padding(.bottom, 4)
-            Text(title).font(.subheadline.bold())
-            Text(count).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(title).font(.subheadline.weight(.medium))
+            Text(count).font(EnjoyType.counter).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
     }
@@ -223,14 +224,14 @@ private struct TrackCollectionListView: View {
                     if !tracks.isEmpty {
                         HStack {
                             Text("共 \(tracks.count) 首")
-                                .font(.system(size: 14))
+                                .font(EnjoyType.metadata)
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button {
                                 player.play(tracks: tracks, startIndex: 0, openPlayer: true)
                             } label: {
                                 Label("播放", systemImage: "play.fill")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(EnjoyType.title)
                                     .foregroundStyle(accentColor)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
@@ -367,17 +368,9 @@ private struct PlaylistsDirectoryView: View {
         .navigationTitle("歌单")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .alert("新建歌单", isPresented: $showCreate) {
-            TextField("歌单名称", text: $newName)
-            Button("取消", role: .cancel) {}
-            Button("创建") {
-                Task {
-                    do {
-                        try await account.createPlaylist(name: newName)
-                    } catch {
-                        account.showToast(error.localizedDescription)
-                    }
-                }
+        .sheet(isPresented: $showCreate) {
+            NameEditorSheet(title: "新建歌单", value: $newName, submitLabel: "创建") { name in
+                try await account.createPlaylist(name: name)
             }
         }
     }
@@ -389,10 +382,10 @@ private struct PlaylistsDirectoryView: View {
             }
         } label: {
             Text(title)
-                .font(.system(size: 15, weight: tab == index ? .bold : .medium))
+                .font(EnjoyType.row.weight(tab == index ? .semibold : .regular))
                 .foregroundStyle(tab == index ? accentColor : .secondary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 38)
+                .frame(minHeight: 38)
                 .background(
                     tab == index ? accentColor.opacity(0.12) : .clear,
                     in: Capsule()
@@ -405,7 +398,7 @@ private struct PlaylistsDirectoryView: View {
         VStack(alignment: .leading, spacing: 7) {
             CoverImage(url: coverURL, cornerRadius: 19)
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(EnjoyType.section)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -447,14 +440,14 @@ private struct UserPlaylistDetailView: View {
                         if !playlist.tracks.isEmpty {
                             HStack {
                                 Text("共 \(playlist.tracks.count) 首")
-                                    .font(.system(size: 14))
+                                    .font(EnjoyType.metadata)
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Button {
                                     player.play(tracks: playlist.tracks, startIndex: 0, openPlayer: true)
                                 } label: {
                                     Label("播放", systemImage: "play.fill")
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(EnjoyType.title)
                                         .foregroundStyle(accentColor)
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
@@ -510,21 +503,13 @@ private struct UserPlaylistDetailView: View {
                         Label("删除歌单", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").accessibilityLabel("管理歌单")
                 }
             }
         }
-        .alert("重命名歌单", isPresented: $showRename) {
-            TextField("新名称", text: $renameText)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
-                Task {
-                    do {
-                        try await account.renamePlaylist(id: playlistId, name: renameText)
-                    } catch {
-                        account.showToast(error.localizedDescription)
-                    }
-                }
+        .sheet(isPresented: $showRename) {
+            NameEditorSheet(title: "重命名歌单", value: $renameText, coverURL: playlist?.tracks.first?.thumbnailCoverURL) { name in
+                try await account.renamePlaylist(id: playlistId, name: name)
             }
         }
         .confirmationDialog("确定删除此歌单？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
@@ -536,7 +521,7 @@ private struct UserPlaylistDetailView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("删除后不可恢复，但不会移除已收藏的歌曲。")
+            Text("删除「\(playlist?.name ?? "此歌单")」后无法恢复，已收藏的歌曲会保留。")
         }
     }
 }
@@ -573,7 +558,7 @@ private struct SavedCollectionsListView: View {
                                     CoverImage(url: item.coverUrl.flatMap(URL.init), isCircle: true)
                                         .frame(width: 42, height: 42)
                                     Text(item.name)
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(EnjoyType.title)
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: "chevron.right")
@@ -599,12 +584,12 @@ private struct SavedCollectionsListView: View {
                                 VStack(alignment: .leading, spacing: 6) {
                                     CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 13)
                                     Text(item.name)
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(EnjoyType.title)
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
                                     if let artist = item.artist, !artist.isEmpty {
                                         Text(artist)
-                                            .font(.system(size: 13))
+                                            .font(EnjoyType.metadata)
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                     }

@@ -89,7 +89,7 @@ struct ExploreView: View {
                 .padding(.leading, 14)
 
             TextField("搜索歌曲、歌手或专辑", text: $query)
-                .font(.system(size: 16))
+                .font(.callout)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -115,7 +115,7 @@ struct ExploreView: View {
                 .accessibilityLabel("清空搜索")
             }
         }
-        .frame(height: 52)
+        .frame(minHeight: 52)
         .enjoyGlass(cornerRadius: 26)
         .overlay(Capsule().strokeBorder(accentColor.opacity(searchFocused ? 0.55 : 0), lineWidth: 1.5))
     }
@@ -126,14 +126,14 @@ struct ExploreView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("搜索历史")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(EnjoyType.section)
                 Spacer()
                 if isEditingHistory {
                     Button("全部删除") {
                         account.clearSearchHistory()
                         isEditingHistory = false
                     }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(EnjoyType.caption)
                     .foregroundStyle(accentColor)
                     .padding(.trailing, 8)
                 }
@@ -142,7 +142,7 @@ struct ExploreView: View {
                 } label: {
                     if isEditingHistory {
                         Text("完成")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(EnjoyType.caption)
                             .foregroundStyle(accentColor)
                     } else {
                         Image(systemName: "trash")
@@ -163,7 +163,7 @@ struct ExploreView: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                             Text(term)
-                                .font(.system(size: 13))
+                                .font(EnjoyType.metadata)
                                 .lineLimit(1)
                             if isEditingHistory {
                                 Image(systemName: "xmark.circle.fill")
@@ -197,7 +197,7 @@ struct ExploreView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("排行榜")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(EnjoyType.section)
                 Spacer()
                 if isLoadingCharts {
                     AudioWaveView(color: accentColor, height: 14)
@@ -227,7 +227,7 @@ struct ExploreView: View {
                                         .frame(width: 52, height: 52)
 
                                     Text(chart.name)
-                                        .font(.system(size: 18, weight: .bold))
+                                        .font(EnjoyType.title)
                                         .foregroundStyle(.primary)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
@@ -243,16 +243,16 @@ struct ExploreView: View {
                                     ForEach(Array(chart.tracks.prefix(3).enumerated()), id: \.offset) { idx, t in
                                         HStack(spacing: 8) {
                                             Text("\(idx + 1)")
-                                                .font(.system(.subheadline, design: .rounded, weight: .bold).monospacedDigit())
+                                                .font(EnjoyType.counter.weight(.medium))
                                                 .foregroundStyle(accentColor)
                                                 .frame(width: 18, alignment: .leading)
                                             Text(t.title)
-                                                .font(.system(size: 14, weight: .medium))
+                                                .font(EnjoyType.row)
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                             Spacer(minLength: 8)
                                             Text(t.artist)
-                                                .font(.system(size: 12))
+                                                .font(EnjoyType.metadata)
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
                                                 .frame(maxWidth: 92, alignment: .trailing)
@@ -297,7 +297,7 @@ struct ExploreView: View {
                 if !artists.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("歌手")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(EnjoyType.section)
                             .padding(.horizontal, 16)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
@@ -310,7 +310,7 @@ struct ExploreView: View {
                                             CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true)
                                                 .frame(width: 88, height: 88)
                                             Text(artist.name)
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .font(EnjoyType.caption)
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                         }
@@ -327,7 +327,7 @@ struct ExploreView: View {
                 if !albums.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("专辑")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(EnjoyType.section)
                             .padding(.horizontal, 16)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
@@ -340,12 +340,12 @@ struct ExploreView: View {
                                             CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 15)
                                                 .frame(width: 126, height: 126)
                                             Text(album.name)
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .font(EnjoyType.caption)
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                             if let artist = album.artist, !artist.isEmpty {
                                                 Text(artist)
-                                                    .font(.system(size: 12))
+                                                    .font(EnjoyType.metadata)
                                                     .foregroundStyle(.secondary)
                                                     .lineLimit(1)
                                             }
@@ -363,7 +363,7 @@ struct ExploreView: View {
                 if !result.tracks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("歌曲")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(EnjoyType.section)
                             .padding(.horizontal, 16)
 
                         LazyVStack(spacing: 0) {

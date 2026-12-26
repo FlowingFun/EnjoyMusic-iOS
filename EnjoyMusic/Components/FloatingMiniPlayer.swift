@@ -5,6 +5,8 @@ struct FloatingMiniPlayer: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var scheme
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         if let track = player.currentTrack {
             let favorite = account.isFavorite(track)
@@ -23,16 +25,20 @@ struct FloatingMiniPlayer: View {
                         .frame(width: 34, height: 34)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(track.title).font(.subheadline.weight(.semibold))
-                            Text(player.statusMessage ?? track.artist)
-                                .font(.caption)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                            Text(track.title).font(.subheadline.weight(.medium))
+                            if typeSize <= .xLarge {
+                                Text(player.statusMessage ?? track.artist)
+                                    .font(.caption)
+                                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                            }
                         }
                         .lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .contentShape(Rectangle())
                 }
+                .accessibilityLabel("\(track.title)，\(player.statusMessage ?? track.artist)")
                 .accessibilityHint("打开播放页")
 
                 Button {

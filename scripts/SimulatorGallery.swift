@@ -33,7 +33,14 @@ struct SimulatorGallery: App {
             LyricLine(timeMs: Int64(76000 + 3000 * $0.offset), text: $0.element)
         }
         player.activeLyricIndex = 2
-        player.isPlayerPresented = ["classic", "immersive", "lyrics", "motion"].contains(screen)
+        player.isPlayerPresented = ["classic", "immersive", "immersive-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
+    }
+
+    private var previewHome: HomeResponse {
+        if screen == "recommend-options" {
+            return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: [], playlists: [])
+        }
+        return screen.hasPrefix("recommend") ? GalleryProtocol.recommendations : GalleryProtocol.home
     }
 
     var body: some Scene {
@@ -44,12 +51,13 @@ struct SimulatorGallery: App {
                 } else if screen.hasPrefix("login") {
                     LoginView(initialAlbum: screen == "login-jj" ? .jj : nil).environment(account)
                 } else {
-                    MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
-                                initialHome: screen.hasPrefix("recommend") ? GalleryProtocol.recommendations : GalleryProtocol.home)
+                    MainTabView(initialTab: ["password", "nickname"].contains(screen) ? .settings : (MainTab(rawValue: screen) ?? .home),
+                                initialHome: previewHome)
                         .environment(account)
                         .environment(player)
                 }
             }
+                .dynamicTypeSize(screen == "home-large" ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
                 .onAppear {
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
@@ -80,8 +88,8 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     static let home: HomeResponse = {
-        let albums = ["风停以前", "山色"].map {
-            FeaturedAlbum(source: "demo", id: $0, name: $0, artist: "林夏", coverUrl: "https://gallery.invalid/0")
+        let albums = ["风停以前", "山色"].enumerated().map { index, name in
+            FeaturedAlbum(source: "demo", id: String(index), name: name, artist: "林夏", coverUrl: "https://gallery.invalid/0")
         }
         return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: albums, playlists: [])
     }()

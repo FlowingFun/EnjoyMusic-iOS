@@ -11,8 +11,6 @@ struct SettingsView: View {
     @State private var nicknameInput = ""
     @State private var showNicknameSheet = false
 
-    @State private var currentPassword = ""
-    @State private var newPassword = ""
     @State private var showPasswordSheet = false
 
     @State private var selectedPhoto: PhotosPickerItem?
@@ -79,47 +77,13 @@ struct SettingsView: View {
             }
             Button("取消", role: .cancel) {}
         }
-        .alert("修改昵称", isPresented: $showNicknameSheet) {
-            TextField("最多 24 个字符", text: $nicknameInput)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
-                Task {
-                    do {
-                        try await account.updateNickname(nicknameInput)
-                    } catch {
-                        account.showToast(error.localizedDescription)
-                    }
-                }
+        .sheet(isPresented: $showNicknameSheet) {
+            NameEditorSheet(title: "修改昵称", value: $nicknameInput, nickname: true) { name in
+                try await account.updateNickname(name)
             }
         }
         .sheet(isPresented: $showPasswordSheet) {
-            NavigationStack {
-                Form {
-                    SecureField("当前密码", text: $currentPassword)
-                    SecureField("新密码（至少 8 位）", text: $newPassword)
-                }
-                .navigationTitle("修改密码")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showPasswordSheet = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("保存") {
-                            Task {
-                                do {
-                                    try await account.changePassword(current: currentPassword, next: newPassword)
-                                    showPasswordSheet = false
-                                } catch {
-                                    account.showToast(error.localizedDescription)
-                                }
-                            }
-                        }
-                        .disabled(currentPassword.isEmpty || newPassword.count < 8)
-                    }
-                }
-            }
-            .presentationDetents([.medium])
+            PasswordSheet()
         }
         .confirmationDialog("确定退出当前账号？", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) {
@@ -152,10 +116,10 @@ struct SettingsView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(account.user?.displayName ?? "未登录")
-                            .font(.title3.bold())
+                            .font(EnjoyType.section)
                         Text("@\(account.user?.username ?? "")")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
+                            .font(EnjoyType.metadata)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                     }
 
                     Spacer()
@@ -170,7 +134,7 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(EnjoyType.caption)
                         .foregroundStyle(accentColor)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -187,8 +151,6 @@ struct SettingsView: View {
                 }
 
                 settingsRow(title: "修改密码", icon: "lock") {
-                    currentPassword = ""
-                    newPassword = ""
                     showPasswordSheet = true
                 }
             }
@@ -205,14 +167,14 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text("生成 24 位邀请码")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(EnjoyType.row)
+                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
                         Spacer()
                         if isGeneratingInvite {
                             AudioWaveView(color: accentColor, height: 16)
                         } else {
                             Text("生成")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(EnjoyType.caption)
                                 .foregroundStyle(accentColor)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
@@ -235,7 +197,7 @@ struct SettingsView: View {
                             UIPasteboard.general.string = code
                             account.showToast("已复制邀请码")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(EnjoyType.caption)
                         .foregroundStyle(accentColor)
                     }
                     .padding(.horizontal, 16)
@@ -264,15 +226,15 @@ struct SettingsView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Text("主题色")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(.primary)
+                                .font(EnjoyType.row)
+                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                             Spacer()
                             Circle()
                                 .fill(account.accentPreset.swatchColor)
                                 .frame(width: 14, height: 14)
                             Text(account.accentPreset.label)
-                                .font(.system(size: 14))
-                                .foregroundStyle(.secondary)
+                                .font(EnjoyType.metadata)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.secondary.opacity(0.6))
@@ -285,8 +247,8 @@ struct SettingsView: View {
 
                     HStack {
                         Text("播放页样式")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(EnjoyType.row)
+                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
                         Spacer()
                         Picker("播放页样式", selection: Binding(
                             get: { account.playerAppearance },
@@ -316,11 +278,11 @@ struct SettingsView: View {
 
                 HStack {
                     Text("已占用空间")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(EnjoyType.row)
                     Spacer()
                     Text(ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .file))
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 52)
@@ -334,7 +296,7 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text("清除本地音频缓存")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(EnjoyType.row)
                             .foregroundStyle(cacheUsedBytes == 0 ? Color.secondary : Color.red)
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -357,11 +319,11 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("当前版本")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(EnjoyType.row)
                     Spacer()
                     Text("v\(AppUpdateChecker.currentVersion)")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 52)
@@ -371,15 +333,15 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text("检查新版本 IPA")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(EnjoyType.row)
+                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
                         Spacer()
                         if isCheckingUpdate {
                             AudioWaveView(color: accentColor, height: 16)
                         } else if !updateStatus.isEmpty {
                             Text(updateStatus)
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
+                                .font(EnjoyType.metadata)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         } else {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12, weight: .semibold))
@@ -414,7 +376,7 @@ struct SettingsView: View {
             showLogoutConfirm = true
         } label: {
             Text("退出登录")
-                .font(.system(size: 15, weight: .semibold))
+                .font(EnjoyType.row)
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 52)
@@ -430,9 +392,9 @@ struct SettingsView: View {
     private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.headline)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 24)
+                .font(EnjoyType.caption)
+                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                .padding(.horizontal, 20)
             content()
                 .padding(.horizontal, 16)
         }
@@ -445,13 +407,13 @@ struct SettingsView: View {
                     .foregroundStyle(accentColor)
                     .frame(width: 22)
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
+                    .font(EnjoyType.row)
+                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 Spacer()
                 if let value {
                     Text(value)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.right")
@@ -474,7 +436,7 @@ struct SettingsView: View {
                 Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max.fill" : "moon.stars.fill")
                     .font(.title2)
                     .symbolRenderingMode(.hierarchical)
-                Text(pref.label).font(.footnote.bold())
+                Text(pref.label).font(EnjoyType.caption)
             }
             .foregroundStyle(selected ? accentColor : Color.secondary)
             .frame(maxWidth: .infinity, minHeight: 78)
@@ -558,8 +520,8 @@ private struct AccentColorPickerView: View {
                                     .fill(preset.swatchColor)
                                     .frame(width: 22, height: 22)
                                 Text(preset.label)
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(.primary)
+                                    .font(EnjoyType.row)
+                                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                 Spacer()
                                 if account.accentPreset.id == preset.id {
                                     Image(systemName: "checkmark")
@@ -581,5 +543,77 @@ private struct AccentColorPickerView: View {
         .navigationTitle("主题色")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+private struct PasswordSheet: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(\.dismiss) private var dismiss
+    @State private var current = ""
+    @State private var next = ""
+    @State private var saving = false
+    @State private var errorText: String?
+    private enum Field { case current, next }
+    @FocusState private var focus: Field?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(spacing: 0) {
+                        SecureField("当前密码", text: $current)
+                            .textContentType(.password)
+                            .focused($focus, equals: .current)
+                            .submitLabel(.next)
+                            .onSubmit { focus = .next }
+                            .frame(minHeight: 54)
+                        Divider()
+                        SecureField("新密码", text: $next)
+                            .textContentType(.newPassword)
+                            .focused($focus, equals: .next)
+                            .frame(minHeight: 54)
+                    }
+                    .font(EnjoyType.row)
+                    .padding(.horizontal, 18)
+                    .enjoyGlass(cornerRadius: 22)
+                    .disabled(saving)
+                    Text(errorText ?? "新密码至少 8 个字符，不能与当前密码相同。")
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(errorText == nil ? Color.secondary : Color.red)
+                        .padding(.horizontal, 6)
+                }
+                .padding(20)
+            }
+            .background(EnjoyPageBackground())
+            .onChange(of: current) { _, _ in errorText = nil }
+            .onChange(of: next) { _, _ in errorText = nil }
+            .navigationTitle("修改密码")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            do {
+                                try await account.changePassword(current: current, next: next)
+                                dismiss()
+                            } catch {
+                                errorText = error.localizedDescription
+                            }
+                        }
+                    } label: {
+                        if saving { AudioWaveView() } else { Text("保存") }
+                    }
+                    .disabled(saving || current.isEmpty || next.count < 8 || current == next)
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

@@ -58,13 +58,13 @@ private struct RootContainerView: View {
                 VStack {
                     Spacer()
                     Text(toast)
-                        .font(.subheadline.weight(.semibold))
+                        .font(EnjoyType.row)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
                         .enjoyGlass(cornerRadius: 999)
                         .padding(.bottom, player.isPlayerPresented ? 42 : 124)
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.offset(y: 12).combined(with: .opacity))
                 .zIndex(1)
                 .allowsHitTesting(false)
             }

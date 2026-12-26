@@ -16,6 +16,9 @@ struct TrackRowView: View {
     var onOpenCollection: ((CollectionRoute) -> Void)? = nil
     var onRemoveFromPlaylist: (() -> Void)? = nil
 
+    @State private var showingOptions = false
+    @State private var pendingAction: (() -> Void)?
+
     private var isCurrent: Bool {
         player.currentTrack?.id == track.id
     }
@@ -39,7 +42,7 @@ struct TrackRowView: View {
                                 AudioWaveView(color: onDarkSurface ? .white : account.accentPreset.color(for: scheme), height: 14)
                             } else {
                                 Text("\(num)")
-                                    .font(.subheadline.monospacedDigit().weight(isCurrent ? .bold : .medium))
+                                    .font(EnjoyType.counter.weight(isCurrent ? .semibold : .regular))
                                     .foregroundStyle(isCurrent ? primaryColor : secondaryColor)
                             }
                         }
@@ -62,11 +65,11 @@ struct TrackRowView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(track.title)
-                            .font(.body.weight(.medium))
+                            .font(EnjoyType.title)
                             .foregroundStyle(primaryColor)
                             .lineLimit(1)
                         Text(subtitle)
-                            .font(.footnote)
+                            .font(EnjoyType.metadata)
                             .foregroundStyle(secondaryColor)
                             .lineLimit(1)
                     }
@@ -74,7 +77,7 @@ struct TrackRowView: View {
 
                     if showDuration {
                         Text(track.formattedDuration)
-                            .font(.footnote.monospacedDigit())
+                            .font(EnjoyType.counter)
                             .foregroundStyle(secondaryColor)
                     }
                 }
@@ -82,62 +85,8 @@ struct TrackRowView: View {
             }
             .buttonStyle(.plain)
 
-            Menu {
-                if !isCurrent {
-                    Button {
-                        player.addNext(track)
-                    } label: {
-                        Label("下一首播放", systemImage: "text.insert")
-                    }
-                }
-                Button {
-                    Task { await account.toggleFavorite(track) }
-                } label: {
-                    let fav = account.isFavorite(track)
-                    Label(fav ? "取消收藏" : "收藏歌曲", systemImage: fav ? "heart.slash" : "heart")
-                }
-                if let onAddToPlaylist {
-                    Button {
-                        onAddToPlaylist(track)
-                    } label: {
-                        Label("加入歌单", systemImage: "text.badge.plus")
-                    }
-                }
-                if let onOpenCollection, let albumId = track.resolvedAlbumId {
-                    Button {
-                        onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
-                    } label: {
-                        Label("查看专辑", systemImage: "square.stack")
-                    }
-                }
-                if let onOpenCollection {
-                    let artists = track.resolvedArtists.filter { !($0.id ?? "").isEmpty }
-                    if artists.count == 1, let first = artists.first, let aid = first.id {
-                        Button {
-                            onOpenCollection(.artist(source: track.catalogSource, id: aid, title: first.name))
-                        } label: {
-                            Label("查看歌手：\(first.name)", systemImage: "person")
-                        }
-                    } else if artists.count > 1 {
-                        Menu("查看歌手") {
-                            ForEach(artists, id: \.name) { artist in
-                                if let aid = artist.id {
-                                    Button(artist.name) {
-                                        onOpenCollection(.artist(source: track.catalogSource, id: aid, title: artist.name))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if let onRemoveFromPlaylist {
-                    Divider()
-                    Button(role: .destructive) {
-                        onRemoveFromPlaylist()
-                    } label: {
-                        Label("移出此歌单", systemImage: "minus.circle")
-                    }
-                }
+            Button {
+                showingOptions = true
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.medium))
@@ -145,9 +94,92 @@ struct TrackRowView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("更多操作")
+            .sheet(isPresented: $showingOptions, onDismiss: {
+                // Let the first sheet finish closing before opening a second one or navigating.
+                let action = pendingAction
+                pendingAction = nil
+                action?()
+            }) {
+                optionsSheet
+            }
         }
         .padding(.vertical, recommendation ? 9 : 6)
+    }
+
+    private var optionsSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    HStack(spacing: 14) {
+                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
+                            .frame(width: 54, height: 54)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(track.title).font(EnjoyType.title).lineLimit(2)
+                            Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        PlayerSheetCloseButton { showingOptions = false }
+                    }
+                    .padding(.bottom, 16)
+                    Divider()
+                    if !isCurrent {
+                        option("下一首播放", icon: "text.insert") { player.addNext(track) }
+                    }
+                    let favorite = account.isFavorite(track)
+                    option(favorite ? "取消收藏" : "收藏歌曲", icon: favorite ? "heart.slash" : "heart") {
+                        Task { await account.toggleFavorite(track) }
+                    }
+                    if let onAddToPlaylist {
+                        option("加入歌单", icon: "text.badge.plus") { onAddToPlaylist(track) }
+                    }
+                    if let onOpenCollection {
+                        if let albumId = track.resolvedAlbumId {
+                            option("查看专辑", icon: "square.stack", detail: track.album) {
+                                onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
+                            }
+                        }
+                        ForEach(track.resolvedArtists, id: \.self) { artist in
+                            if let id = artist.id, !id.isEmpty {
+                                option("查看歌手", icon: "person", detail: artist.name) {
+                                    onOpenCollection(.artist(source: track.catalogSource, id: id, title: artist.name))
+                                }
+                            }
+                        }
+                    }
+                    if let onRemoveFromPlaylist {
+                        Divider()
+                        option("移出此歌单", icon: "minus.circle", destructive: true, action: onRemoveFromPlaylist)
+                    }
+                }
+                .padding(22)
+            }
+            .background { PosterBackground(url: track.thumbnailCoverURL).ignoresSafeArea() }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func option(_ title: String, icon: String, detail: String? = nil, destructive: Bool = false,
+                        action: @escaping () -> Void) -> some View {
+        Button(role: destructive ? .destructive : nil) {
+            pendingAction = action
+            showingOptions = false
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon).frame(width: 24)
+                Text(title).font(EnjoyType.row)
+                Spacer()
+                if let detail {
+                    Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .foregroundStyle(destructive ? Color.red : EnjoyTheme.ink(scheme))
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var subtitle: String {

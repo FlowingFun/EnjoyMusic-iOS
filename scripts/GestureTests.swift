@@ -57,4 +57,23 @@ final class GestureTests: XCTestCase {
         back.tap()
         XCTAssertTrue(app.buttons["收起播放页"].firstMatch.waitForExistence(timeout: 16))
     }
+
+    func testSongSheetToPicker() {
+        let app = launch("recommend")
+        let options = app.buttons["更多操作"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 35))
+        options.tap()
+        let add = app.buttons["加入歌单"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        let create = app.buttons["新建歌单并加入"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let field = app.textFields["歌单名称"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        app.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(options.waitForExistence(timeout: 10))
+    }
 }
