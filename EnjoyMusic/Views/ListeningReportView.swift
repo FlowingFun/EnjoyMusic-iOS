@@ -33,12 +33,7 @@ struct ListeningReportView: View {
                     .padding(.horizontal, EnjoyLayout.margin)
 
                     if isLoading && report == nil {
-                        HStack {
-                            Spacer()
-                            AudioWaveView(color: account.accentPreset.color(for: scheme), height: 20)
-                            Spacer()
-                        }
-                        .padding(.top, 60)
+                        LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                     } else if let errorMessage, report == nil {
                         ContentUnavailableView("统计加载失败", systemImage: "chart.bar", description: Text(errorMessage))
                             .padding(.top, 40)

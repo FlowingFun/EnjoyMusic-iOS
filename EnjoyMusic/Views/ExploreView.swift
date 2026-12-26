@@ -49,15 +49,16 @@ struct ExploreView: View {
                     }
                 }
                 .padding(.bottom, 32)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .refreshable {
-                if trimmedQuery.isEmpty {
-                    await loadCharts()
-                } else {
-                    runSearch(trimmedQuery, immediate: true)
+                .waveRefresh {
+                    if trimmedQuery.isEmpty {
+                        await loadCharts()
+                    } else {
+                        runSearch(trimmedQuery, immediate: true)
+                        await searchTask?.value
+                    }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: query) { _, newValue in
@@ -209,13 +210,12 @@ struct ExploreView: View {
                 Text("排行榜")
                     .font(EnjoyType.section)
                 Spacer()
-                if isLoadingCharts {
-                    AudioWaveView(color: accentColor, height: 14)
-                }
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
-            if let chartsError, charts.isEmpty {
+            if isLoadingCharts && charts.isEmpty {
+                LoadingRows().padding(.horizontal, EnjoyLayout.margin)
+            } else if let chartsError, charts.isEmpty {
                 ContentUnavailableView {
                     Label("榜单暂不可用", systemImage: "chart.bar.xaxis")
                 } description: {
@@ -229,7 +229,7 @@ struct ExploreView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 16)], spacing: 16) {
                     ForEach(charts, id: \.id) { chart in
                         Button {
-                            onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name))
+                            onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name, cover: chart.coverUrl))
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
@@ -288,12 +288,7 @@ struct ExploreView: View {
     @ViewBuilder
     private var searchResultsSection: some View {
         if isSearching && searchResult == nil {
-            HStack {
-                Spacer()
-                AudioWaveView(color: accentColor, height: 20)
-                Spacer()
-            }
-            .padding(.top, 60)
+            LoadingRows().padding(.horizontal, EnjoyLayout.margin)
         } else if let searchError {
             ContentUnavailableView("搜索失败", systemImage: "exclamationmark.triangle", description: Text(searchError))
                 .padding(.top, 40)
@@ -314,7 +309,7 @@ struct ExploreView: View {
                                 ForEach(artists) { artist in
                                     Button {
                                         account.addSearchHistory(trimmedQuery)
-                                        onOpenCollection(.artist(source: artist.source, id: artist.id, title: artist.name))
+                                        onOpenCollection(.artist(source: artist.source, id: artist.id, title: artist.name, cover: artist.coverUrl))
                                     } label: {
                                         VStack(spacing: 8) {
                                             CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true)
@@ -344,7 +339,7 @@ struct ExploreView: View {
                                 ForEach(albums) { album in
                                     Button {
                                         account.addSearchHistory(trimmedQuery)
-                                        onOpenCollection(.album(source: album.source, id: album.id, title: album.name))
+                                        onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
                                     } label: {
                                         VStack(alignment: .leading, spacing: 6) {
                                             CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 15)
@@ -419,6 +414,7 @@ struct ExploreView: View {
     }
 
     private func loadCharts() async {
+        guard !isLoadingCharts else { return }
         isLoadingCharts = true
         chartsError = nil
         defer { isLoadingCharts = false }

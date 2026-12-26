@@ -663,8 +663,7 @@ struct InviteManagementView: View {
                 }
                 if records.isEmpty {
                     if loading {
-                        AudioWaveView(color: accent, height: 20)
-                            .frame(maxWidth: .infinity).padding(.top, 48)
+                        LoadingRows(count: 3, covers: false)
                     } else if errorMessage == nil {
                         ContentUnavailableView("暂无邀请记录", systemImage: "ticket",
                                                description: Text("生成后可在这里复制邀请码或查看使用状态。"))
@@ -680,6 +679,7 @@ struct InviteManagementView: View {
             }
             .padding(EnjoyLayout.margin)
             .padding(.bottom, 20)
+            .waveRefresh { await refresh() }
         }
         .background(EnjoyPageBackground())
         .foregroundStyle(ink)
@@ -687,7 +687,6 @@ struct InviteManagementView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task { await refresh() }
-        .refreshable { await refresh() }
         .onChange(of: phase) { _, next in
             if next == .active { Task { await refresh() } }
         }

@@ -32,6 +32,13 @@ actor ArtworkStore {
         cache.countLimit = 200
     }
 
+    func cachedImage(_ url: URL) -> UIImage? {
+        for pixels in [1440, 576, 192] {
+            if let hit = cache.object(forKey: "\(pixels):\(url.absoluteString)" as NSString) { return hit }
+        }
+        return nil
+    }
+
     func image(_ url: URL, pixels: Int = 1440) async -> UIImage? {
         let key = "\(pixels):\(url.absoluteString)"
         if let hit = cache.object(forKey: key as NSString) { return hit }

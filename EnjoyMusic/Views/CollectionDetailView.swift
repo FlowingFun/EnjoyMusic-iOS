@@ -58,7 +58,7 @@ struct CollectionDetailView: View {
             if let banner = page?.bannerUrl, !banner.isEmpty { return URL(string: banner) }
             if isAvatarOnlyArtist { return nil }
         }
-        return page?.coverUrl.flatMap(URL.init)
+        return page?.coverUrl.flatMap(URL.init) ?? route.initialCover
     }
 
     private var avatarFallbackURL: URL? {
@@ -133,7 +133,7 @@ struct CollectionDetailView: View {
                             )
 
                         if isLoading && page == nil {
-                            loadingState(fullWidth: fullWidth, safeTop: safeTop)
+                            loadingState(fullWidth: fullWidth, safeTop: safeTop, posterHeight: posterHeight)
                         } else if let errorMessage, page == nil {
                             errorState(message: errorMessage, fullWidth: fullWidth, safeTop: safeTop)
                         } else if let page {
@@ -148,6 +148,10 @@ struct CollectionDetailView: View {
                     }
                     .frame(width: fullWidth, alignment: .leading)
                     .padding(.bottom, 32)
+                    .waveRefresh {
+                        if owned == nil { await load(force: true) }
+                        else { try? await account.refreshState(force: true) }
+                    }
                 }
                 .clearPosterEdge(usesFullBleedPoster && stickyProgress <= 0.5)
                 .coordinateSpace(name: "collectionScroll")
@@ -160,6 +164,15 @@ struct CollectionDetailView: View {
                 }
             }
             .ignoresSafeArea(.container, edges: .top)
+            .overlay(alignment: .top) {
+                // Stretched artwork covers the scroll view's underlay.
+                if usesFullBleedPoster && (pullStretch > 24 || (isLoading && page != nil)) {
+                    AudioWaveView(color: EnjoyTheme.ink(colorScheme), height: 18)
+                        .frame(width: 45, height: 45)
+                        .enjoyGlassCircle(interactive: false)
+                        .allowsHitTesting(false)
+                }
+            }
             // Keep UIKit's navigation controller in charge of the back button,
             // interactive pop and cancellation, even when the poster is full bleed.
             .toolbar(.visible, for: .navigationBar)
@@ -198,14 +211,18 @@ struct CollectionDetailView: View {
             .presentationDragIndicator(.visible)
         }
         .task {
-            if page == nil { await load() }
+            if page == nil { await load() } else { isLoading = false }
         }
         .task(id: heroImageURL) {
-            decodedHeroImage = nil
-            if usesFullBleedPoster, let imgURL = heroImageURL {
-                let image = await ArtworkStore.shared.image(imgURL)
-                if !Task.isCancelled { decodedHeroImage = image }
+            guard usesFullBleedPoster, let url = heroImageURL else {
+                decodedHeroImage = nil
+                return
             }
+            let preview = await ArtworkStore.shared.cachedImage(url)
+            guard !Task.isCancelled else { return }
+            decodedHeroImage = preview
+            let image = await ArtworkStore.shared.image(url)
+            if !Task.isCancelled, let image { decodedHeroImage = image }
         }
     }
 
@@ -242,16 +259,42 @@ struct CollectionDetailView: View {
 
     // MARK: - Loading & Error States
 
-    private func loadingState(fullWidth: CGFloat, safeTop: CGFloat) -> some View {
-        let onDark = isImmersive || colorScheme == .dark
-        return VStack(spacing: 14) {
-            AudioWaveView(color: onDark ? .white : account.accentPreset.color(for: colorScheme), height: 22)
-            Text("正在加载…")
-                .font(.subheadline)
-                .foregroundStyle(onDark ? Color.white.opacity(0.74) : Color.secondary)
+    private func loadingState(fullWidth: CGFloat, safeTop: CGFloat, posterHeight: CGFloat) -> some View {
+        VStack(spacing: 16) {
+            ZStack(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.065))
+                    .overlay {
+                        if let decodedHeroImage {
+                            Image(uiImage: decodedHeroImage).resizable().scaledToFill()
+                        }
+                    }
+                    .clipped()
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.78),
+                                                  .init(color: .clear, location: 1)],
+                                         startPoint: .top, endPoint: .bottom))
+                if !displayTitle.isEmpty {
+                    Text(displayTitle)
+                        .font(EnjoyType.detail).lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: route.kind == "artist" ? .center : .leading)
+                        .padding(18)
+                        .enjoyGlass(cornerRadius: 24)
+                        .padding(.horizontal, EnjoyLayout.margin)
+                }
+            }
+            .frame(width: fullWidth, height: usesFullBleedPoster ? posterHeight : safeTop + 130)
+
+            if usesFullBleedPoster {
+                HStack(spacing: 20) {
+                    Circle().frame(width: 52, height: 52)
+                    Circle().frame(width: 68, height: 68)
+                    Circle().frame(width: 52, height: 52)
+                }
+                .foregroundStyle(Color.primary.opacity(0.075))
+            }
+            LoadingRows(covers: route.kind != "album").padding(.horizontal, EnjoyLayout.margin)
         }
-        .frame(width: fullWidth)
-        .padding(.top, safeTop + 180)
+        .allowsHitTesting(false)
     }
 
     private func errorState(message: String, fullWidth: CGFloat, safeTop: CGFloat) -> some View {
@@ -756,7 +799,7 @@ struct CollectionDetailView: View {
 
     private func releaseCard(album: AlbumRef, cardWidth: CGFloat?) -> some View {
         Button {
-            onOpenCollection(.album(source: album.source ?? route.source, id: album.id, title: album.name))
+            onOpenCollection(.album(source: album.source ?? route.source, id: album.id, title: album.name, cover: album.coverUrl))
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 18)
@@ -781,21 +824,26 @@ struct CollectionDetailView: View {
 
     // MARK: - Data Loading
 
-    private func load() async {
+    private func load(force: Bool = false) async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
-            let loaded = try await APIClient.shared.fetchCatalog(kind: route.kind, source: route.source, id: route.id)
+            let loaded = try await CatalogCache.shared.page(for: route, force: force)
             guard !Task.isCancelled else { return }
             if route.kind == "artist" { hotArtistTracks = rankedTracks(loaded) }
             remotePage = loaded
-            decodedTexture = decodeCSSDataURLImage(loaded.coverStyle?.classic?.dark?.background)
+            let texture = loaded.coverStyle?.classic?.dark?.background
+            let decoded = await Task.detached(priority: .utility) { decodeCSSDataURLImage(texture) }.value
+            guard !Task.isCancelled else { return }
+            decodedTexture = decoded
             if route.kind == "album" {
                 albumMinutes = Int(loaded.tracks.reduce(Int64(0)) { $0 + max(0, $1.durationMs) } / 60000)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled else { return }
+            if page != nil { account.showToast(error.localizedDescription) }
+            else { errorMessage = error.localizedDescription }
         }
     }
 }

@@ -138,7 +138,7 @@ struct TrackRowView: View {
                     if let onOpenCollection {
                         if let albumId = track.resolvedAlbumId {
                             option("查看专辑", icon: "square.stack", detail: track.album) {
-                                onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
+                                onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album, cover: track.coverUrlLarge ?? track.coverUrl))
                             }
                         }
                         ForEach(track.resolvedArtists, id: \.self) { artist in

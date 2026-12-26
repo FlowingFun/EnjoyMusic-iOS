@@ -551,7 +551,7 @@ struct PlayerMoreSheet: View {
             if let albumId = track.resolvedAlbumId {
                 menuRow(title: "查看专辑", systemImage: "square.stack") {
                     onClose()
-                    onNavigateCollection(.album(source: track.catalogSource, id: albumId, title: track.album))
+                    onNavigateCollection(.album(source: track.catalogSource, id: albumId, title: track.album, cover: track.coverUrlLarge ?? track.coverUrl))
                 }
             }
 

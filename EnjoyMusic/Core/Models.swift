@@ -519,10 +519,10 @@ struct ListeningSample: Codable, Sendable {
 // MARK: - Navigation Routes
 
 enum CollectionRoute: Hashable, Sendable {
-    case album(source: String, id: String, title: String?)
-    case artist(source: String, id: String, title: String?)
-    case playlist(source: String, id: String, title: String?)
-    case chart(source: String, id: String, title: String?)
+    case album(source: String, id: String, title: String?, cover: String? = nil)
+    case artist(source: String, id: String, title: String?, cover: String? = nil)
+    case playlist(source: String, id: String, title: String?, cover: String? = nil)
+    case chart(source: String, id: String, title: String?, cover: String? = nil)
 
     var kind: String {
         switch self {
@@ -535,22 +535,30 @@ enum CollectionRoute: Hashable, Sendable {
 
     var source: String {
         switch self {
-        case .album(let s, _, _), .artist(let s, _, _), .playlist(let s, _, _), .chart(let s, _, _):
+        case .album(let s, _, _, _), .artist(let s, _, _, _), .playlist(let s, _, _, _), .chart(let s, _, _, _):
             return s
         }
     }
 
     var id: String {
         switch self {
-        case .album(_, let i, _), .artist(_, let i, _), .playlist(_, let i, _), .chart(_, let i, _):
+        case .album(_, let i, _, _), .artist(_, let i, _, _), .playlist(_, let i, _, _), .chart(_, let i, _, _):
             return i
         }
     }
 
     var initialTitle: String {
         switch self {
-        case .album(_, _, let t), .artist(_, _, let t), .playlist(_, _, let t), .chart(_, _, let t):
+        case .album(_, _, let t, _), .artist(_, _, let t, _), .playlist(_, _, let t, _), .chart(_, _, let t, _):
             return t ?? ""
+        }
+    }
+    var initialCover: URL? {
+        switch self {
+        case .album(_, _, _, let raw), .artist(_, _, _, let raw),
+             .playlist(_, _, _, let raw), .chart(_, _, _, let raw):
+            guard let raw, !raw.isEmpty else { return nil }
+            return URL(string: raw)
         }
     }
 }

@@ -162,9 +162,7 @@ struct LibraryView: View {
                     .padding(.horizontal, EnjoyLayout.margin)
                 }
                 .padding(.bottom, 32)
-            }
-            .refreshable {
-                try? await account.refreshState(force: true)
+                .waveRefresh { try? await account.refreshState(force: true) }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -340,7 +338,7 @@ private struct PlaylistsDirectoryView: View {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
                                 ForEach(savedPlaylists) { item in
                                     Button {
-                                        onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name))
+                                        onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                                     } label: {
                                         playlistCard(coverURL: item.coverUrl.flatMap(URL.init), title: item.name)
                                     }
@@ -472,7 +470,7 @@ private struct SavedCollectionsListView: View {
                     LazyVStack(spacing: 4) {
                         ForEach(items, id: \.uniqueKey) { item in
                             Button {
-                                onOpenCollection(.artist(source: item.source, id: item.id, title: item.name))
+                                onOpenCollection(.artist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                             } label: {
                                 HStack(spacing: 12) {
                                     CoverImage(url: item.coverUrl.flatMap(URL.init), isCircle: true)
@@ -499,7 +497,7 @@ private struct SavedCollectionsListView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 18) {
                         ForEach(items, id: \.uniqueKey) { item in
                             Button {
-                                onOpenCollection(.album(source: item.source, id: item.id, title: item.name))
+                                onOpenCollection(.album(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                             } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 13)

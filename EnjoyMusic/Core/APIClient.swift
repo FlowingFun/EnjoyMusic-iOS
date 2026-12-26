@@ -373,3 +373,36 @@ private struct AnyEncodable: Encodable {
         try encodeClosure(encoder)
     }
 }
+
+/// Public catalog data only. Bound memory by both result count and track count.
+actor CatalogCache {
+    static let shared = CatalogCache()
+    private struct Key: Hashable {
+        let server: String
+        let kind: String
+        let source: String
+        let id: String
+    }
+    private var pages: [Key: (page: CatalogPage, fetched: ContinuousClock.Instant)] = [:]
+    private var pending: [Key: Task<CatalogPage, Error>] = [:]
+
+    func page(for route: CollectionRoute, force: Bool = false) async throws -> CatalogPage {
+        let api = APIClient.shared
+        let key = Key(server: api.baseURL, kind: route.kind, source: route.source, id: route.id)
+        if let task = pending[key] { return try await task.value }
+        if !force, let cached = pages[key], cached.fetched.duration(to: .now) < .seconds(90) {
+            return cached.page
+        }
+        let task = Task { try await api.fetchCatalog(kind: route.kind, source: route.source, id: route.id) }
+        pending[key] = task
+        defer { pending[key] = nil }
+        let result = try await task.value
+        guard api.baseURL == key.server else { throw CancellationError() }
+        pages[key] = (result, .now)
+        while pages.count > 10 || pages.values.reduce(0, { $0 + $1.page.tracks.count }) > 4000 {
+            guard let oldest = pages.min(by: { $0.value.fetched < $1.value.fetched }) else { break }
+            pages.removeValue(forKey: oldest.key)
+        }
+        return result
+    }
+}

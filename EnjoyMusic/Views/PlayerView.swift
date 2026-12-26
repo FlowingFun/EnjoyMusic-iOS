@@ -389,7 +389,7 @@ struct PlayerView: View {
                         if !album.isEmpty {
                             if let id = track.resolvedAlbumId {
                                 Button(album) {
-                                    onNavigateCollection(.album(source: track.catalogSource, id: id, title: album))
+                                    onNavigateCollection(.album(source: track.catalogSource, id: id, title: album, cover: track.coverUrlLarge ?? track.coverUrl))
                                 }
                                 .accessibilityHint("查看专辑")
                             } else { Text(album) }

@@ -28,15 +28,13 @@ struct HomeView: View {
                     LazyVStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                         PageHeading(tab: .home, onOpenProfile: onOpenProfile)
 
-                        if isLoading && home == nil {
-                            VStack(spacing: 14) {
-                                AudioWaveView(color: accentColor, height: 22)
-                                Text("正在为你挑歌…")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 110)
+                        if home == nil && errorMessage == nil {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(Color.primary.opacity(0.07))
+                                .frame(width: featuredSide, height: featuredSide)
+                                .padding(.horizontal, EnjoyLayout.margin)
+                                .accessibilityHidden(true)
+                            LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                         } else if let errorMessage, home == nil {
                             ContentUnavailableView {
                                 Label("首页加载失败", systemImage: "wifi.exclamationmark")
@@ -63,11 +61,9 @@ struct HomeView: View {
                         }
                     }
                     .padding(.bottom, 32)
+                    .waveRefresh { await load() }
                 }
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                .refreshable {
-                    await load()
-                }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -101,7 +97,7 @@ struct HomeView: View {
     }
 
     private func open(_ album: FeaturedAlbum) {
-        onOpenCollection(.album(source: album.source, id: album.id, title: album.name))
+        onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
     }
 
     private func featuredCaption(_ album: FeaturedAlbum) -> some View {
@@ -195,7 +191,7 @@ struct HomeView: View {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(playlists) { item in
                         Button {
-                            onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name))
+                            onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                         } label: {
                             VStack(alignment: .leading, spacing: 9) {
                                 CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 20)
@@ -216,6 +212,7 @@ struct HomeView: View {
     }
 
     private func load() async {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
