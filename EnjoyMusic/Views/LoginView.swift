@@ -49,11 +49,14 @@ struct LoginView: View {
         GeometryReader { geo in
             let top = geo.safeAreaInsets.top
             let available = geo.size.height + top
-            let formHeight: CGFloat = isRegistering ? 372 : 304
-            let hero = max(top + 64, min(available * 0.55, available - formHeight, geo.size.width * 1.16))
+            let bottom = geo.safeAreaInsets.bottom
+            // Reserve just the controls and bottom breathing room for the form.
+            // Registration adds one 56 pt field and 12 pt of spacing.
+            let formHeight: CGFloat = isRegistering ? 366 : 298
+            let hero = max(top + 64, available - formHeight)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    LoginArtwork(formDepth: available - hero, initialAlbum: initialAlbum)
+                    LoginArtwork(formDepth: formHeight + bottom, initialAlbum: initialAlbum)
                         .frame(height: hero)
                         .overlay(alignment: .topTrailing) {
                             serverButton
@@ -75,14 +78,14 @@ struct LoginView: View {
                     }
                     .frame(maxWidth: 408)
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 24 + bottom)
                     .frame(maxWidth: .infinity)
                 }
                 .disabled(isSubmitting)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .ignoresSafeArea(.container, edges: .top)
+            .ignoresSafeArea(.container, edges: .vertical)
         }
         .background(paper.ignoresSafeArea())
         .tint(accent)
@@ -279,20 +282,17 @@ private struct LoginArtwork: View {
             let size = geo.size
             // Keep the actual cover flush with the top. Only its lower edge
             // dissolves into an enlarged, defocused copy beneath the controls.
-            let blend = min(132, size.height * 0.34)
-            let depth = max(390, formDepth + 64)
+            let blend = min(116, size.height * 0.32)
+            let depth = formDepth + 100
             cover.resizable().scaledToFill()
                 .frame(width: size.width, height: depth + blend)
                 .clipped()
-                .blur(radius: 30, opaque: true)
-                .saturation(1.28)
+                .blur(radius: 32, opaque: true)
+                .saturation(1.20)
                 .overlay {
-                    LinearGradient(stops: [
-                        .init(color: paper.opacity(0.16), location: 0),
-                        .init(color: paper.opacity(0.48), location: 0.28),
-                        .init(color: paper.opacity(0.54), location: 0.63),
-                        .init(color: paper, location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
+                    // Preserve the album color through the home indicator.
+                    LinearGradient(colors: [paper.opacity(0.14), paper.opacity(0.42)],
+                                   startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.30))
                 }
                 .offset(y: size.height - blend)
                 .allowsHitTesting(false)
