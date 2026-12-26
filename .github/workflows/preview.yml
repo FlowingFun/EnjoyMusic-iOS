@@ -23,7 +23,7 @@ jobs:
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
-          bash scripts/simulator-gallery.sh library home album artist-dark playlist
+          bash scripts/simulator-gallery.sh library
       - uses: actions/upload-artifact@v6
         with:
           name: Simulator-gallery

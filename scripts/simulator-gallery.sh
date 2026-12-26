@@ -64,7 +64,29 @@ seed("Components/AudioWaveView.swift", "        var refreshing = false", """    
 seed("Components/AudioWaveView.swift", "            updateWave()", """            updateWave()
             checkNativeRefresh()""")
 seed("Components/AudioWaveView.swift", "        await onRefresh()", """        await onRefresh()
-        try? await Task.sleep(for: .seconds(35))""")
+        _ = await Task.detached { try? await Task.sleep(for: .seconds(20)) }.value""")
+# The scroll view can replace the first anchor while installing the fixture account.
+# Verify from the actually mounted indicator, independently of the first anchor.
+seed("Components/AudioWaveView.swift", "        refreshing = true", """        refreshing = true
+        try? Data().write(to: URL.documentsDirectory.appending(path: "probe-action"))""")
+seed("Components/AudioWaveView.swift", "        view.refreshing = refreshing", """        view.refreshing = refreshing
+        if refreshing { try? Data().write(to: URL.documentsDirectory.appending(path: "probe-state")) }""")
+seed("Components/AudioWaveView.swift", "            wave = bars", """            wave = bars
+            if window != nil, scroll.window != nil, control.layer.mask === spinnerMask, bars.superview === scroll {
+                try? Data().write(to: URL.documentsDirectory.appending(path: "probe-nativeMasked"))
+                Task { @MainActor [weak scroll, weak bars] in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    guard let scroll, let bars, bars.window != nil else { return }
+                    for _ in 0..<65 {
+                        guard bars.window != nil else { return }
+                        scroll.setContentOffset(CGPoint(x:0, y: -scroll.adjustedContentInset.top - 60), animated: false)
+                        if !bars.bounds.isEmpty {
+                            try? Data().write(to: URL.documentsDirectory.appending(path: "refresh-observed"))
+                        }
+                        try? await Task.sleep(for: .milliseconds(150))
+                    }
+                }
+            }""")
 # Compare playlist and playlist-pull at a fixed 96 pt displacement in the simulator.
 seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("-pull") == true {
                             Color.clear.frame(height: 96)
