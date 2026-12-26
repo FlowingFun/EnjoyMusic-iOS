@@ -236,6 +236,17 @@ final class APIClient: @unchecked Sendable {
         try await sendNoContent(path: "/api/account/password", method: "PUT", body: Payload(currentPassword: current, newPassword: next))
     }
 
+    func inviteHistory() async throws -> InviteHistory {
+        try await send(path: "/api/account/invites")
+    }
+
+    func revokeInvite(id: String) async throws {
+        guard id.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil else {
+            throw APIError.invalidURL
+        }
+        try await sendNoContent(path: "/api/account/invites/" + id, method: "DELETE")
+    }
+
     func createInvite() async throws -> InviteResponse {
         try await send(path: "/api/account/invites", method: "POST")
     }

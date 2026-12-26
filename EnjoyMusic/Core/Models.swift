@@ -29,8 +29,38 @@ struct AuthResponse: Codable, Sendable {
 }
 
 struct InviteResponse: Codable, Sendable {
+    let id: String
     let code: String
-    let expiresAt: String?
+    let createdAt: Int64
+    let expiresAt: Int64
+}
+
+struct InviteHistory: Codable, Sendable {
+    let invites: [InviteRecord]
+}
+
+struct InviteRecord: Codable, Identifiable, Sendable {
+    enum Status: String, Codable, Sendable {
+        case active, used, revoked, expired
+        var label: String {
+            switch self {
+            case .active: return "未使用"
+            case .used: return "已使用"
+            case .revoked: return "已撤销"
+            case .expired: return "已过期"
+            }
+        }
+    }
+    let id: String
+    let createdAt: Int64
+    let expiresAt: Int64
+    let usedAt: Int64?
+    let usedBy: String?
+    var status: Status
+
+    func state(at now: Date) -> Status {
+        status == .active && now.timeIntervalSince1970 >= Double(expiresAt) ? .expired : status
+    }
 }
 
 struct NicknameResponse: Codable, Sendable {

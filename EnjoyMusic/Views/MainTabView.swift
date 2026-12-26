@@ -102,7 +102,7 @@ struct MainTabView: View {
                     FloatingMiniPlayer()
                         .padding(.leading, 12)
                         .padding(.trailing, 6)
-                        .background(EnjoyTheme.pageBase(for: colorScheme).opacity(0.50), in: Capsule())
+                        .background { MiniPlayerBackdrop() }
                 }
         } else {
             tabs
@@ -190,9 +190,23 @@ private struct LegacyPlayerInset: ViewModifier {
                 FloatingMiniPlayer()
                     .padding(8)
                     .frame(maxWidth: 500)
-                    .enjoyGlass(cornerRadius: 26)
+                    .background { MiniPlayerBackdrop() }
+                    .enjoyGlass(cornerRadius: 30.5)
                     .padding(.horizontal, 16)
             }
         }
+    }
+}
+
+private struct MiniPlayerBackdrop: View {
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    var body: some View {
+        PosterBackground(cover: player.currentCoverImage, url: player.currentTrack?.thumbnailCoverURL,
+                         placement: .mini)
+            .opacity(opaque ? 1 : 0.78)
+            .clipShape(Capsule())
+            .allowsHitTesting(false)
     }
 }

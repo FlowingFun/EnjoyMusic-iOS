@@ -14,8 +14,11 @@ struct SimulatorGallery: App {
         player = PlaybackEngine()
         account.settings.accentColor = screen == "home" ? "blue" : "imac_purple"
         if screen.hasPrefix("login") { return }
+        if screen.hasPrefix("invites") {
+            KeychainStore.saveInviteCodes(["A3kveX": "Demo_Invite_For_Previews"], scope: "gallery")
+        }
         APIClient.shared.baseURL = "https://gallery.invalid"
-        account.user = UserProfile(id: 1, username: "demo", role: "user", nickname: "小满")
+        account.user = UserProfile(id: 1, username: "demo", role: screen == "settings" || screen.hasPrefix("invites") ? "superadmin" : "user", nickname: "小满")
         if screen.hasPrefix("home") || screen.hasPrefix("recommend") {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
         }
@@ -67,6 +70,8 @@ struct SimulatorGallery: App {
             Group {
                 if screen.hasPrefix("launch") {
                     LaunchBrandView().ignoresSafeArea()
+                } else if screen.hasPrefix("invites") {
+                    NavigationStack { InviteManagementView(scope: "gallery") }.environment(account)
                 } else if screen.hasPrefix("login") {
                     LoginView(initialAlbum: screen == "login-jj" ? .jj : nil).environment(account)
                 } else {
@@ -140,6 +145,15 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         let data: Data
         let type: String
         switch url.path {
+        case "/api/account/invites":
+            let now = Int64(Date().timeIntervalSince1970)
+            let records = [InviteRecord.Status.active, .used, .revoked, .expired].enumerated().map { i, state in
+                InviteRecord(id: ["A3kveX", "Mbg79j", "K289CX", "71uStY"][i],
+                             createdAt: now - Int64(i * 259200), expiresAt: now + Int64(604800 - i * 259200),
+                             usedAt: i == 1 ? now - 86400 : nil, usedBy: i == 1 ? "summer" : nil, status: state)
+            }
+            data = try! JSONEncoder().encode(InviteHistory(invites: records))
+            type = "application/json"
         case "/api/charts":
             data = try! JSONEncoder().encode(Self.charts)
             type = "application/json"

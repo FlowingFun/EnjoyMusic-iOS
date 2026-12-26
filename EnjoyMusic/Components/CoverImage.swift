@@ -118,7 +118,7 @@ struct PosterBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var poster: UIImage?
 
-    enum Placement { case panel, immersive, classic, lyrics }
+    enum Placement { case panel, immersive, classic, lyrics, mini }
 
     var cover: UIImage? = nil
     var url: URL? = nil
@@ -149,7 +149,7 @@ struct PosterBackground: View {
                     Image(uiImage: poster)
                         .resizable()
                         .interpolation(.high)
-                        .scaledToFill()
+                        .aspectRatio(placement == .mini ? size.width / max(1, height) : nil, contentMode: .fill)
                         .frame(width: size.width, height: height)
                         .clipped()
                         .saturation(placement == .panel ? 1.24 : 1.40)
