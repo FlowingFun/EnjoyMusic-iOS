@@ -1,3 +1,4 @@
+import CoreImage
 import ImageIO
 import SwiftUI
 
@@ -7,6 +8,24 @@ actor ArtworkStore {
     static let shared = ArtworkStore()
     private let cache = NSCache<NSString, UIImage>()
     private var pending: [String: Task<UIImage?, Never>] = [:]
+
+    private lazy var blurContext = CIContext(options: [.cacheIntermediates: false])
+    private weak var posterSource: UIImage?
+    private var lastPoster: UIImage?
+
+    // Blur once on the artwork actor. Keep a tiny output and share it across panels.
+    func blurredPoster(_ cover: UIImage) -> UIImage? {
+        if posterSource === cover { return lastPoster }
+        guard let bitmap = cover.cgImage else { return nil }
+        let scale = 112 / CGFloat(max(bitmap.width, bitmap.height))
+        let input = CIImage(cgImage: bitmap).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: 8).cropped(to: input.extent)
+        guard let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
+        let image = UIImage(cgImage: result)
+        posterSource = cover
+        lastPoster = image
+        return image
+    }
 
     private init() {
         cache.totalCostLimit = 48 * 1024 * 1024
@@ -88,5 +107,67 @@ struct CoverImage: View {
             .clipShape(RoundedRectangle(cornerRadius: isCircle ? 999 : cornerRadius,
                                         style: isCircle ? .circular : .continuous))
             .accessibilityHidden(true)
+    }
+}
+
+/// A readable wash of the selected artwork, shared by player and system sheets.
+struct PosterBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var poster: UIImage?
+
+    var cover: UIImage? = nil
+    var url: URL? = nil
+
+    private struct Source: Equatable {
+        let cover: UIImage?
+        let url: URL?
+        let opaque: Bool
+    }
+
+    var body: some View {
+        let source = Source(cover: cover, url: url, opaque: opaque)
+        let paper = EnjoyTheme.pageBase(for: scheme)
+        let darkness = scheme == .dark
+        let strength = contrast == .increased ? 0.18 : 0.0
+        ZStack {
+            EnjoyTheme.cardSurface(for: scheme)
+            if !opaque, let poster {
+                GeometryReader { proxy in
+                    Image(uiImage: poster)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                        .saturation(1.32)
+                        .id(ObjectIdentifier(poster))
+                        .transition(.opacity)
+                }
+                LinearGradient(colors: [
+                    paper.opacity((darkness ? 0.54 : 0.58) + strength),
+                    paper.opacity((darkness ? 0.68 : 0.74) + strength)
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
+        .task(id: source) {
+            guard !opaque else { poster = nil; return }
+            var image = cover
+            if image == nil, let url {
+                image = await ArtworkStore.shared.image(url, pixels: 192)
+            }
+            guard !Task.isCancelled else { return }
+            let next: UIImage?
+            if let image {
+                next = await ArtworkStore.shared.blurredPoster(image)
+            } else {
+                next = nil
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { poster = next }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

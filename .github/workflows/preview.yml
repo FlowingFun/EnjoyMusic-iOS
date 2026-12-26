@@ -47,7 +47,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
             bash scripts/simulator-gallery.sh login login-jj login-dark
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-refine" ]]; then
-            bash scripts/simulator-gallery.sh home-purple recommend recommend-dark album home home-large explore library settings classic immersive-dark lyrics motion
+            bash scripts/simulator-gallery.sh home-purple recommend recommend-dark album home home-large explore library settings classic immersive-dark lyrics queue quality-dark more motion
           else
             bash scripts/simulator-gallery.sh
           fi

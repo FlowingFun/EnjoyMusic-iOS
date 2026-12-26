@@ -33,7 +33,7 @@ struct SimulatorGallery: App {
             LyricLine(timeMs: Int64(76000 + 3000 * $0.offset), text: $0.element)
         }
         player.activeLyricIndex = 2
-        player.isPlayerPresented = ["classic", "immersive", "immersive-dark", "lyrics", "motion"].contains(screen)
+        player.isPlayerPresented = ["classic", "immersive", "immersive-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
     }
 
     var body: some Scene {

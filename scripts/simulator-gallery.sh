@@ -25,7 +25,11 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
             _homeRoutes = State(initialValue: [.album(source: "demo", id: "0", title: "风停以前")])
         }""")
 seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task {
-            guard ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "motion" else { return }
+            let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
+            if scene == "queue" { showQueueSheet = true }
+            if scene == "quality-dark" { showQualitySheet = true }
+            if scene == "more" { showMoreSheet = true }
+            guard scene == "motion" else { return }
             let marker = URL.documentsDirectory.appending(path: "record-motion")
             for _ in 0..<180 {
                 if FileManager.default.fileExists(atPath: marker.path) { break }

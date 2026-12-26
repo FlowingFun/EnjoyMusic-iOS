@@ -31,6 +31,7 @@ struct PlaylistPickerSheet: View {
                         Label("新建歌单并加入", systemImage: "plus.circle.fill")
                             .font(EnjoyType.title)
                     }
+                    .listRowBackground(Color.primary.opacity(0.045))
                 }
 
                 Section("我的歌单") {
@@ -66,9 +67,10 @@ struct PlaylistPickerSheet: View {
                         }
                     }
                 }
+                .listRowBackground(Color.primary.opacity(0.045))
             }
             .scrollContentBackground(.hidden)
-            .background(EnjoyPageBackground())
+            .background { PosterBackground(url: track.thumbnailCoverURL).ignoresSafeArea() }
             .navigationTitle("加入歌单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

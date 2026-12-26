@@ -153,10 +153,12 @@ struct CollectionDetailView: View {
             NavigationStack {
                 ScrollView {
                     Text(page?.description ?? "暂无简介")
+                        .font(EnjoyType.row)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .lineSpacing(6)
                         .padding(22)
                 }
+                .background { PosterBackground(cover: decodedHeroImage, url: heroImageURL).ignoresSafeArea() }
                 .navigationTitle(page?.name ?? "简介")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
