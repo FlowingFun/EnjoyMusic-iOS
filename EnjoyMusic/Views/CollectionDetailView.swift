@@ -34,7 +34,6 @@ struct CollectionDetailView: View {
         )
     }
 
-    @State private var decodedTexture: UIImage?
     @State private var decodedHeroImage: UIImage?
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -175,7 +174,7 @@ struct CollectionDetailView: View {
                         .lineSpacing(6)
                         .padding(22)
                 }
-                .background { PosterBackground(cover: decodedHeroImage, url: heroImageURL).ignoresSafeArea() }
+                .background { PosterBackground(cover: decodedHeroImage, url: heroImageURL ?? avatarFallbackURL).ignoresSafeArea() }
                 .navigationTitle(displayTitle.isEmpty ? "简介" : displayTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -207,28 +206,12 @@ struct CollectionDetailView: View {
 
     @ViewBuilder
     private var pageBackdrop: some View {
-        if isImmersive {
-            let baseHex = page?.coverStyle?.dark?.bottom ?? "#191b23"
-            Color(hex: baseHex)
-                .overlay {
-                    if let tex = decodedTexture {
-                        Image(uiImage: tex)
-                            .resizable()
-                            .scaledToFill()
-                    }
-                }
-                .overlay {
-                    // Exact `styles.css` line 1358 dark atmospheric gradient over texture
-                    LinearGradient(
-                        colors: [
-                            Color(red: 14 / 255, green: 16 / 255, blue: 24 / 255).opacity(0.54),
-                            Color(red: 10 / 255, green: 12 / 255, blue: 18 / 255).opacity(0.80),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                }
-                .clipped()
+        if usesFullBleedPoster {
+            // Reuse the visible poster, including its cached preview during loading.
+            // A reviewed portrait may be the only artwork available for an artist.
+            PosterBackground(cover: decodedHeroImage,
+                             url: isAvatarOnlyArtist ? avatarFallbackURL : nil,
+                             placement: .classic)
         } else {
             EnjoyPageBackground()
         }
@@ -359,7 +342,7 @@ struct CollectionDetailView: View {
             artistListContent(mode, page: page)
                 .padding(.vertical, 16)
         }
-        .background(EnjoyPageBackground())
+        .background { pageBackdrop.ignoresSafeArea() }
         .navigationTitle(mode == .allSongs ? "全部歌曲" : "全部专辑")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -804,10 +787,6 @@ struct CollectionDetailView: View {
             guard !Task.isCancelled else { return }
             if route.kind == "artist" { hotArtistTracks = rankedTracks(loaded) }
             remotePage = loaded
-            let texture = loaded.coverStyle?.classic?.dark?.background
-            let decoded = await Task.detached(priority: .utility) { decodeCSSDataURLImage(texture) }.value
-            guard !Task.isCancelled else { return }
-            decodedTexture = decoded
             if route.kind == "album" {
                 albumMinutes = Int(loaded.tracks.reduce(Int64(0)) { $0 + max(0, $1.durationMs) } / 60000)
             }

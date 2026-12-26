@@ -45,7 +45,7 @@ struct MainTabView: View {
     @State private var playlistPickerTrack: Track?
     var body: some View {
         ZStack {
-            browsingTabs
+            tabs
                 .allowsHitTesting(!player.isPlayerPresented)
                 .accessibilityHidden(player.isPlayerPresented)
 
@@ -93,27 +93,20 @@ struct MainTabView: View {
         }
     }
 
-    @ViewBuilder
-    private var browsingTabs: some View {
-        #if compiler(>=6.2.1)
-        if #available(iOS 26.1, *) {
-            tabs
-                .tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
-                    FloatingMiniPlayer(insets: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 6))
-                }
-        } else {
-            tabs
-        }
-        #else
-        tabs
-        #endif
-    }
-
     private var tabs: some View {
         TabView(selection: $selectedTab) {
             ForEach(MainTab.allCases, id: \.self) { tab in
                 stack(tab)
-                    .modifier(LegacyPlayerInset())
+                    // The system tab accessory has a fixed, separate glass shell.
+                    // Reserve the bar's actual height on every navigation stack.
+                    .safeAreaInset(edge: .bottom, spacing: 8) {
+                        if player.currentTrack != nil {
+                            FloatingMiniPlayer()
+                                .frame(maxWidth: 500)
+                                .padding(.horizontal, 18)
+                                .padding(.bottom, 6)
+                        }
+                    }
                     .tabItem { tab.tabLabel }
                     .tag(tab)
             }
@@ -163,32 +156,5 @@ struct MainTabView: View {
 
     private func collection(_ route: CollectionRoute, open: @escaping (CollectionRoute) -> Void) -> some View {
         CollectionDetailView(route: route, onAddToPlaylist: { playlistPickerTrack = $0 }, onOpenCollection: open)
-    }
-}
-
-private struct LegacyPlayerInset: ViewModifier {
-    @Environment(PlaybackEngine.self) private var player
-
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2.1)
-        if #available(iOS 26.1, *) {
-            content
-        } else {
-            inset(content)
-        }
-        #else
-        inset(content)
-        #endif
-    }
-
-    private func inset(_ content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 4) {
-            if player.currentTrack != nil {
-                FloatingMiniPlayer(insets: EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-                    .frame(maxWidth: 500)
-                    .enjoyGlass(cornerRadius: 30.5)
-                    .padding(.horizontal, 16)
-            }
-        }
     }
 }

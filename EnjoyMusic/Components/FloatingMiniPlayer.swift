@@ -7,7 +7,6 @@ struct FloatingMiniPlayer: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    let insets: EdgeInsets
     @State private var thumbnail: (url: URL, image: UIImage)?
 
     var body: some View {
@@ -29,9 +28,9 @@ struct FloatingMiniPlayer: View {
                                 CoverImage(url: nil)
                             }
                         }
-                        .frame(width: 34, height: 34)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        VStack(alignment: .leading, spacing: 1) {
+                        .frame(width: 42, height: 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(track.title).font(EnjoyType.row.weight(.medium))
                             if typeSize <= .xLarge {
                                 Text(player.statusMessage ?? track.artist)
@@ -43,6 +42,7 @@ struct FloatingMiniPlayer: View {
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(minHeight: 45)
                     .contentShape(Rectangle())
                 }
                 .accessibilityLabel("\(track.title)，\(player.statusMessage ?? track.artist)")
@@ -75,8 +75,11 @@ struct FloatingMiniPlayer: View {
             }
             .foregroundStyle(EnjoyTheme.ink(scheme))
             .buttonStyle(EnjoyPressStyle(compact: true))
-            .padding(insets)
+            .padding(.leading, 10)
+            .padding(.trailing, 8)
+            .frame(minHeight: 60)
             .background { MiniPlayerBackdrop(artwork: artwork) }
+            .contentShape(Capsule())
             .task(id: url) {
                 guard let url else { thumbnail = nil; return }
                 guard thumbnail?.url != url else { return }
@@ -89,7 +92,7 @@ struct FloatingMiniPlayer: View {
     }
 }
 
-/// The tab accessory (or legacy material) supplies the glass below this tint.
+/// One boundary for the tint, artwork and native glass, independent of tab layout.
 private struct MiniPlayerBackdrop: View {
     let artwork: UIImage?
     @Environment(\.colorScheme) private var scheme
@@ -99,30 +102,42 @@ private struct MiniPlayerBackdrop: View {
     var body: some View {
         Group {
             if opaque || contrast == .increased {
-                EnjoyTheme.cardSurface(for: scheme)
-            } else if let artwork {
-                // Match mobile.css: center / cover with 28 pt of overscan.
-                // Blur before the final crop so edges don't fade into the capsule.
-                let dark = scheme == .dark
-                Color(hex: dark ? "#14161e" : "#fafcff")
-                    .opacity(dark ? 0.46 : 0.56)
+                Capsule().fill(EnjoyTheme.cardSurface(for: scheme))
+            } else {
+                glass
                     .overlay {
-                        GeometryReader { proxy in
-                            Image(uiImage: artwork)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: proxy.size.width, height: proxy.size.height)
-                                .clipped()
-                                .blur(radius: 15)
-                                .saturation(1.45)
-                                .opacity(0.38)
+                        if let artwork {
+                            GeometryReader { proxy in
+                                Image(uiImage: artwork)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                                    .clipped()
+                                    .blur(radius: 15)
+                                    .saturation(1.32)
+                            }
+                            .padding(-28)
+                            .opacity(0.38)
+                            .background(EnjoyTheme.pageBase(for: scheme).opacity(0.48))
+                            .clipShape(Capsule())
                         }
-                        .padding(-28)
                     }
             }
         }
-        .clipShape(Capsule())
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var glass: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: Capsule())
+        } else {
+            Capsule().fill(.regularMaterial)
+        }
+        #else
+        Capsule().fill(.regularMaterial)
+        #endif
     }
 }

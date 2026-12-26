@@ -118,7 +118,11 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
         var refreshing = false
         private weak var scroll: UIScrollView?
         private weak var styledControl: UIRefreshControl?
-        private var originalTint: UIColor?
+        // UIKit can animate its spinner independently of tintColor on release.
+        // Mask the system artwork only. The control still owns the gesture,
+        // refresh action, inset animation and accessibility.
+        private let spinnerMask = CALayer()
+        private var previousMask: CALayer?
         private var wave: UIView?
 
         override func didMoveToWindow() {
@@ -142,18 +146,25 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
 
         // Observe the existing pan. Do not add a recognizer or send refresh events.
         @objc private func updateWave() {
-            guard let scroll, let control = scroll.refreshControl else {
-                clearWave()
+            guard let scroll, let control = scroll.refreshControl,
+                  control.isDescendant(of: scroll) else {
+                resetControl()
                 return
+            }
+            if control !== styledControl {
+                resetControl()
+                styledControl = control
+                previousMask = control.layer.mask
+                control.layer.mask = spinnerMask
             }
             let pull = -scroll.contentOffset.y - scroll.adjustedContentInset.top
             let dragging = scroll.panGestureRecognizer.state == .changed
-            if !refreshing && !(dragging && pull > 4) {
-                clearWave()
+            guard refreshing || (dragging && pull > 4) else {
+                wave?.removeFromSuperview()
+                wave = nil
                 return
             }
-            guard control !== styledControl else { return }
-            clearWave()
+            guard wave == nil else { return }
             let tint = color
             let bars = UIHostingConfiguration {
                 AudioWaveView(color: tint, height: 22)
@@ -161,7 +172,8 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
             bars.backgroundColor = .clear
             bars.isUserInteractionEnabled = false
             bars.translatesAutoresizingMaskIntoConstraints = false
-            control.addSubview(bars)
+            // Siblings share a center, but the wave is outside the spinner mask.
+            scroll.addSubview(bars)
             NSLayoutConstraint.activate([
                 bars.centerXAnchor.constraint(equalTo: control.centerXAnchor),
                 bars.centerYAnchor.constraint(equalTo: control.centerYAnchor),
@@ -169,22 +181,21 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
                 bars.heightAnchor.constraint(equalToConstant: 32)
             ])
             wave = bars
-            originalTint = control.tintColor
-            styledControl = control
-            control.tintColor = .clear
         }
 
-        private func clearWave() {
-            guard let wave else { return }
-            wave.removeFromSuperview()
-            self.wave = nil
-            styledControl?.tintColor = originalTint
+        private func resetControl() {
+            wave?.removeFromSuperview()
+            wave = nil
+            if let control = styledControl, control.layer.mask === spinnerMask {
+                control.layer.mask = previousMask
+            }
+            previousMask = nil
             styledControl = nil
         }
 
         func detach() {
             scroll?.panGestureRecognizer.removeTarget(self, action: #selector(updateWave))
-            clearWave()
+            resetControl()
             scroll = nil
         }
     }
