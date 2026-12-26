@@ -115,6 +115,7 @@ struct MarqueeTitleText: View {
     var tracking: CGFloat = -0.35
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var textWidth: CGFloat = 0
     @State private var containerWidth: CGFloat = 0
     @State private var offsetX: CGFloat = 0
@@ -123,6 +124,18 @@ struct MarqueeTitleText: View {
     private var overflow: CGFloat { max(0, textWidth - containerWidth) }
 
     var body: some View {
+        if reduceMotion {
+            Text(text)
+                .font(font)
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            scrollingTitle
+        }
+    }
+
+    private var scrollingTitle: some View {
         Text(text)
             .font(font)
             .lineLimit(1)
@@ -165,6 +178,9 @@ struct MarqueeTitleText: View {
         )
         .onChange(of: text) { _, _ in restartMarquee() }
         .onChange(of: overflow) { _, _ in restartMarquee() }
+        .onChange(of: scenePhase) { _, _ in restartMarquee() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
         .onAppear { restartMarquee() }
         .onDisappear { animTask?.cancel() }
     }
@@ -172,8 +188,8 @@ struct MarqueeTitleText: View {
     private func restartMarquee() {
         animTask?.cancel()
         offsetX = 0
-        guard overflow > 4 && !reduceMotion else { return }
-        let dist = overflow + 8
+        guard overflow > 2, !reduceMotion, scenePhase == .active, containerWidth > 0 else { return }
+        let dist = overflow
         let travelDuration = max(2.2, Double(dist) / 28.0)
         animTask = Task { @MainActor in
             while !Task.isCancelled {

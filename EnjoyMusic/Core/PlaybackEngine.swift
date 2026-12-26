@@ -257,9 +257,11 @@ final class PlaybackEngine {
             return
         }
         let target = CMTime(seconds: clamped, preferredTimescale: 600)
-        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        let generation = playGeneration
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            guard finished else { return }
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, self.playGeneration == generation else { return }
                 self.updateNowPlayingInfo()
                 await self.accountStore?.saveQueueProgress(positionMs: Int64(clamped * 1000))
             }
@@ -569,45 +571,16 @@ final class PlaybackEngine {
     }
 
     func lyricLine(at seconds: Double) -> LyricLine? {
-        guard !lyrics.isEmpty else { return nil }
-        let positionMs = Int64(seconds * 1000) + lyricOffsetMs
-        var lo = 0
-        var hi = lyrics.count - 1
-        var match = -1
-        while lo <= hi {
-            let mid = (lo + hi) / 2
-            if lyrics[mid].timeMs <= positionMs {
-                match = mid
-                lo = mid + 1
-            } else {
-                hi = mid - 1
-            }
-        }
-        guard match >= 0, lyrics.indices.contains(match) else { return nil }
-        return lyrics[match]
+        let index = LyricTimeline.index(in: lyrics, at: seconds, offsetMs: lyricOffsetMs)
+        return lyrics.indices.contains(index) ? lyrics[index] : nil
+    }
+
+    func seekToLyric(_ line: LyricLine) {
+        seek(to: LyricTimeline.playbackTime(for: line, offsetMs: lyricOffsetMs))
     }
 
     private func updateActiveLyric() {
-        guard !lyrics.isEmpty else {
-            if activeLyricIndex != -1 {
-                activeLyricIndex = -1
-                if showsLockScreenLyrics { updateNowPlayingSubtitle() }
-            }
-            return
-        }
-        let positionMs = Int64(currentTime * 1000) + lyricOffsetMs
-        var lo = 0
-        var hi = lyrics.count - 1
-        var match = -1
-        while lo <= hi {
-            let mid = (lo + hi) / 2
-            if lyrics[mid].timeMs <= positionMs {
-                match = mid
-                lo = mid + 1
-            } else {
-                hi = mid - 1
-            }
-        }
+        let match = LyricTimeline.index(in: lyrics, at: currentTime, offsetMs: lyricOffsetMs)
         if activeLyricIndex != match {
             activeLyricIndex = match
             if showsLockScreenLyrics { updateNowPlayingSubtitle() }

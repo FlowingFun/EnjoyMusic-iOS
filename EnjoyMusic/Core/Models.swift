@@ -262,6 +262,28 @@ struct LyricLine: Codable, Identifiable, Equatable, Sendable {
     var id: String { "\(timeMs)-\(text)" }
 }
 
+/// Playback highlighting, slider previews and line taps must share the same clock.
+enum LyricTimeline {
+    static func index(in lines: [LyricLine], at seconds: Double, offsetMs: Int64) -> Int {
+        guard !lines.isEmpty, seconds.isFinite else { return -1 }
+        let time = (seconds * 1000).rounded() + Double(offsetMs)
+        var lower = 0, upper = lines.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if Double(lines[middle].timeMs) <= time {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower - 1
+    }
+
+    static func playbackTime(for line: LyricLine, offsetMs: Int64) -> Double {
+        max(0, (Double(line.timeMs) - Double(offsetMs)) / 1000)
+    }
+}
+
 struct LyricsResponse: Codable, Sendable {
     let lines: [LyricLine]
 }

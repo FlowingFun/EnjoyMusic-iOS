@@ -15,21 +15,21 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchBadge" translatesAutoresizingMaskIntoConstraints="NO" id="NRm-zH-u1A">
-                                <rect key="frame" x="118" y="386.5" width="45" height="45"/>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchNote" translatesAutoresizingMaskIntoConstraints="NO" id="NRm-zH-u1A">
+                                <rect key="frame" x="156.5" y="353" width="80" height="80"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="45" id="Xuj-Bg-tUo"/>
-                                    <constraint firstAttribute="height" constant="45" id="NB5-r2-5jW"/>
+                                    <constraint firstAttribute="width" constant="80" id="Xuj-Bg-tUo"/>
+                                    <constraint firstAttribute="height" constant="80" id="NB5-r2-5jW"/>
                                 </constraints>
                             </imageView>
                             <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="轻柠音乐" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="brd-mN-8Bv">
-                                <rect key="frame" x="173" y="392" width="102" height="34"/>
-                                <fontDescription key="fontDescription" type="system" weight="medium" pointSize="24"/>
+                                <rect key="frame" x="106.5" y="447" width="180" height="30"/>
+                                <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="22"/>
                                 <color key="textColor" name="LaunchInk"/>
                                 <nil key="highlightedColor"/>
                             </label>
                             <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="听见自己" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="y3E-f7-slg">
-                                <rect key="frame" x="106.5" y="445.5" width="180" height="20"/>
+                                <rect key="frame" x="106.5" y="482" width="180" height="20"/>
                                 <fontDescription key="fontDescription" type="system" pointSize="14"/>
                                 <color key="textColor" name="LaunchSubtitle"/>
                                 <nil key="highlightedColor"/>
@@ -38,14 +38,14 @@
                         <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
                         <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
-                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" constant="-56" id="VgX-Id-kvj"/>
-                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" constant="-17" id="hZG-3y-Gzw"/>
-                            <constraint firstItem="brd-mN-8Bv" firstAttribute="centerY" secondItem="NRm-zH-u1A" secondAttribute="centerY" id="NUk-8B-xp2"/>
-                            <constraint firstItem="brd-mN-8Bv" firstAttribute="leading" secondItem="NRm-zH-u1A" secondAttribute="trailing" constant="10" id="RNe-dZ-Xbb"/>
-                            <constraint firstItem="brd-mN-8Bv" firstAttribute="width" constant="102" id="xhD-L6-Rjt"/>
-                            <constraint firstItem="brd-mN-8Bv" firstAttribute="height" constant="34" id="3ng-Ln-F2e"/>
+                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="VgX-Id-kvj"/>
+                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" constant="-33" id="hZG-3y-Gzw"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="NUk-8B-xp2"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="top" secondItem="NRm-zH-u1A" secondAttribute="bottom" constant="14" id="RNe-dZ-Xbb"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="width" constant="180" id="xhD-L6-Rjt"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="height" constant="30" id="3ng-Ln-F2e"/>
                             <constraint firstItem="y3E-f7-slg" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="LB1-Ju-Tqw"/>
-                            <constraint firstItem="y3E-f7-slg" firstAttribute="top" secondItem="NRm-zH-u1A" secondAttribute="bottom" constant="14" id="Dmo-y8-Nvy"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="top" secondItem="brd-mN-8Bv" secondAttribute="bottom" constant="5" id="Dmo-y8-Nvy"/>
                             <constraint firstItem="y3E-f7-slg" firstAttribute="width" constant="180" id="e1Z-Y1-Sa5"/>
                             <constraint firstItem="y3E-f7-slg" firstAttribute="height" constant="20" id="QUf-i4-cW8"/>
                         </constraints>
@@ -56,15 +56,15 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchBadge" width="40" height="40"/>
+        <image name="LaunchNote" width="80" height="80"/>
         <namedColor name="LaunchBackground">
             <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
         </namedColor>
         <namedColor name="LaunchInk">
-            <color red="0.1255" green="0.1294" blue="0.1490" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0.0706" green="0.0745" blue="0.0863" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
         <namedColor name="LaunchSubtitle">
-            <color red="0.3922" green="0.3961" blue="0.4314" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0.4510" green="0.4588" blue="0.4745" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>

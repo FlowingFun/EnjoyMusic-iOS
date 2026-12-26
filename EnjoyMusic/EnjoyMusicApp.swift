@@ -43,7 +43,7 @@ private struct RootContainerView: View {
                         if minimumLaunchTimeElapsed && account.isBootstrapping {
                             AudioWaveView(color: account.accentPreset.color(for: colorScheme), height: 16)
                                 .accessibilityLabel("正在恢复登录状态")
-                                .offset(y: 68)
+                                .offset(y: 108)
                         }
                     }
                     .transition(.opacity)

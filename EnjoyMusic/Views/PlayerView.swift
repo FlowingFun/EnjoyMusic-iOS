@@ -26,7 +26,8 @@ struct PlayerView: View {
     @State private var dragOffset: CGSize = .zero
     @GestureState private var dragging = false
     @State private var finishingDismissal = false
-    @State private var manualLyricBrowseUntil: Date = .distantPast
+    @GestureState private var movingLyrics = false
+    @State private var browsingLyrics = false
     @State private var modeHintText: String?
     @State private var modeHintTask: Task<Void, Never>?
 
@@ -190,6 +191,7 @@ struct PlayerView: View {
                 }
                 PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
                                  isLightTone: isLightTone, isScrubbing: $isScrubbing)
+                    .id(track.id)
                 transportSection
                     .padding(.top, landscape ? 6 : 16)
                     .padding(.bottom, landscape ? 4 : (safeHeight > 720 ? 24 : 12))
@@ -451,16 +453,16 @@ struct PlayerView: View {
                         ForEach(player.lyrics.indices, id: \.self) { idx in
                             let line = player.lyrics[idx]
                             let isCurrent = idx == player.activeLyricIndex
-                            let browsing = Date() < manualLyricBrowseUntil
                             Button {
-                                manualLyricBrowseUntil = .distantPast
-                                player.seek(to: Double(line.timeMs) / 1000.0)
+                                browsingLyrics = false
+                                player.seekToLyric(line)
+                                if isCurrent { centerLyric(idx, in: proxy) }
                             } label: {
                                 Text(line.text)
                                     .font(.title2.weight(isCurrent ? .semibold : .regular))
                                     .lineSpacing(6)
                                     .foregroundStyle(inkColor)
-                                    .opacity(lyricOpacity(index: idx, browsing: browsing))
+                                    .opacity(lyricOpacity(index: idx, browsing: browsingLyrics))
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .animation(
@@ -471,16 +473,28 @@ struct PlayerView: View {
                             .buttonStyle(EnjoyPressStyle())
                             .id(idx)
                         }
-                        Color.clear.frame(height: 260)
+                        Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.68 }
                     }
                     .padding(.horizontal, inset)
                 }
             }
             .simultaneousGesture(
-                DragGesture().onChanged { _ in
-                    manualLyricBrowseUntil = Date().addingTimeInterval(1.8)
+                DragGesture().updating($movingLyrics) { value, moving, _ in
+                    if abs(value.translation.height) > abs(value.translation.width) { moving = true }
                 }
             )
+            .task(id: movingLyrics) {
+                if movingLyrics {
+                    browsingLyrics = true
+                    return
+                }
+                guard browsingLyrics else { return }
+                do { try await Task.sleep(for: .milliseconds(2400)) } catch { return }
+                guard browsingLyrics, !Task.isCancelled else { return }
+                browsingLyrics = false
+                centerLyric(player.activeLyricIndex, in: proxy)
+            }
+            .onDisappear { browsingLyrics = false }
             .mask(
                 LinearGradient(
                     stops: [
@@ -494,16 +508,21 @@ struct PlayerView: View {
                 )
             )
             .onChange(of: player.activeLyricIndex) { _, newIdx in
-                guard newIdx >= 0, Date() > manualLyricBrowseUntil else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
-                    proxy.scrollTo(newIdx, anchor: UnitPoint(x: 0.5, y: 0.32))
-                }
+                guard !browsingLyrics, !movingLyrics else { return }
+                centerLyric(newIdx, in: proxy)
             }
             .onAppear {
                 if player.activeLyricIndex >= 0 {
                     proxy.scrollTo(player.activeLyricIndex, anchor: UnitPoint(x: 0.5, y: 0.32))
                 }
             }
+        }
+    }
+
+    private func centerLyric(_ index: Int, in proxy: ScrollViewProxy) {
+        guard player.lyrics.indices.contains(index) else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
+            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.32))
         }
     }
 
@@ -689,18 +708,22 @@ private struct PlaybackTimeline: View {
     let isLightTone: Bool
     @Binding var isScrubbing: Bool
     @State private var scrubTime: Double = 0
+    @GestureState private var touchingRail = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // The rail follows the player surface, independent of the navigation accent.
         let played = EnjoyTheme.ink(isLightTone ? .light : .dark)
         let displayedTime = isScrubbing ? scrubTime : player.currentTime
-        let total = max(player.duration, 1)
-        let progress = max(0, min(1, displayedTime / total))
+        let seekable = player.duration.isFinite && player.duration > 0
+        let total = seekable ? player.duration : 1
+        let progress = seekable ? max(0, min(1, displayedTime / total)) : 0
         let scrubLyric = isScrubbing ? player.lyricLine(at: scrubTime)?.text : nil
 
         return VStack(spacing: 0) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 7 : 3.5
+                let barHeight: CGFloat = isScrubbing ? 6 : 3.5
+                let thumb: CGFloat = isScrubbing ? 15 : 10
                 let width = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -711,13 +734,14 @@ private struct PlaybackTimeline: View {
                         .frame(width: max(barHeight, width * progress), height: barHeight)
                     Circle()
                         .fill(played)
-                        .frame(width: 10, height: 10)
-                        .offset(x: max(0, (width - 10) * progress))
+                        .frame(width: thumb, height: thumb)
+                        .offset(x: max(0, (width - thumb) * progress))
                 }
-                .frame(height: 30, alignment: .center)
+                .frame(height: EnjoyLayout.buttonSide, alignment: .center)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
+                        .updating($touchingRail) { _, touching, _ in touching = true }
                         .onChanged { value in
                             isScrubbing = true
                             let ratio = max(0, min(1, value.location.x / width))
@@ -731,36 +755,38 @@ private struct PlaybackTimeline: View {
                             player.seek(to: target)
                         }
                 )
-                .animation(.easeOut(duration: 0.14), value: isScrubbing)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isScrubbing)
             }
-            .frame(height: 30)
+            .frame(height: EnjoyLayout.buttonSide)
+            .disabled(!seekable)
+            .onChange(of: touchingRail) { _, touching in
+                // System gestures can interrupt a drag without calling onEnded.
+                if !touching { isScrubbing = false }
+            }
+            .onDisappear { isScrubbing = false }
             .accessibilityElement()
             .accessibilityLabel("播放进度")
             .accessibilityValue(Track.formatSeconds(displayedTime))
             .accessibilityAdjustableAction { direction in
+                guard seekable else { return }
                 player.seek(to: displayedTime + (direction == .increment ? 10 : -10))
             }
 
-            ZStack {
-                HStack {
-                    Text(Track.formatSeconds(displayedTime))
-                        .font(EnjoyType.counter)
-                        .foregroundStyle(mutedInkColor)
-                    Spacer()
-                    Text(player.duration > 0 ? "-\(Track.formatSeconds(max(0, player.duration - displayedTime)))" : "—")
-                        .font(EnjoyType.counter)
-                        .foregroundStyle(mutedInkColor)
-                }
-
-                // While scrubbing, preview target lyric right between timestamps (`mobile.css` lines 1036-1048)
-                if let scrubLyric, !scrubLyric.isEmpty {
-                    Text(scrubLyric)
-                        .font(EnjoyType.caption)
-                        .foregroundStyle(inkColor)
-                        .lineLimit(1)
-                        .padding(.horizontal, 52)
-                }
+            // Reserve the actual timestamp widths, including large text and long tracks.
+            HStack(spacing: 10) {
+                Text(Track.formatSeconds(displayedTime))
+                    .fixedSize()
+                Text(scrubLyric ?? "")
+                    .font(EnjoyType.caption)
+                    .foregroundStyle(inkColor)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                Text(seekable ? "-\(Track.formatSeconds(max(0, total - displayedTime)))" : "—")
+                    .fixedSize()
             }
+            .font(EnjoyType.counter)
+            .foregroundStyle(mutedInkColor)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .frame(minHeight: 18)
         }
     }
