@@ -1,0 +1,36 @@
+name: iOS preview
+on:
+  push:
+    branches: ['codex/ios-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+      - name: Check favorite lookup
+        run: |
+          swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/FavoriteBenchmark.swift -o "$RUNNER_TEMP/benchmark"
+          "$RUNNER_TEMP/benchmark"
+      - name: Build unsigned preview without server configuration
+        run: bash scripts/build-ipa.sh 1.1.0 "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnjoyMusic-preview-${{ github.run_number }}
+          path: build/EnjoyMusic.ipa
+          retention-days: 7
+          if-no-files-found: error

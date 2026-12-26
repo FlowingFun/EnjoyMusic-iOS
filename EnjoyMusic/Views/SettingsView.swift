@@ -2,10 +2,6 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// Matches Web App mobile Settings page (`frontend/mobile.css` lines 641-680):
-/// No redundant large nav title; top section heading aligns with Home "精选";
-/// 21pt rounded glass cards on EnjoyPageBackground; 3-column visual theme preview cards;
-/// cache limit options matching DESIGN.md (Off / 50 / 100 / 150 MB).
 struct SettingsView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -47,6 +43,8 @@ struct SettingsView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 24) {
+                    PageHeading(title: "设置", accent: accentColor)
+                        .padding(.horizontal, 20)
                     accountSection
                     if account.user?.isSuperAdmin == true {
                         inviteSection
@@ -143,18 +141,18 @@ struct SettingsView: View {
                                 Image(uiImage: img)
                                     .resizable()
                                     .scaledToFill()
-                                    .frame(width: 52, height: 52)
+                                    .frame(width: 60, height: 60)
                                     .clipShape(Circle())
                             } else {
                                 Text(account.user?.initial ?? "乐")
                                     .font(.title3.weight(.bold))
                                     .foregroundStyle(accentColor)
-                                    .frame(width: 52, height: 52)
+                                    .frame(width: 60, height: 60)
                                     .background(accentColor.opacity(0.15), in: Circle())
                             }
                             if isUploadingAvatar {
                                 ProgressView()
-                                    .frame(width: 52, height: 52)
+                                    .frame(width: 60, height: 60)
                                     .background(.ultraThinMaterial, in: Circle())
                             }
                         }
@@ -202,11 +200,7 @@ struct SettingsView: View {
                     showPasswordSheet = true
                 }
             }
-            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-            )
+            .paperPanel(colorScheme)
         }
     }
 
@@ -255,11 +249,7 @@ struct SettingsView: View {
                     .padding(.bottom, 14)
                 }
             }
-            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-            )
+            .paperPanel(colorScheme)
         }
     }
 
@@ -317,11 +307,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16)
                     .frame(minHeight: 52)
                 }
-                .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                        .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                )
+                .paperPanel(colorScheme)
             }
         }
     }
@@ -367,11 +353,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
                 .disabled(cacheUsedBytes == 0)
             }
-            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-            )
+            .paperPanel(colorScheme)
         }
     }
 
@@ -428,11 +410,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-            )
+            .paperPanel(colorScheme)
         }
     }
 
@@ -445,11 +423,7 @@ struct SettingsView: View {
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 52)
-                .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                        .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                )
+                .paperPanel(colorScheme)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
@@ -461,9 +435,9 @@ struct SettingsView: View {
     private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 18)
+                .font(.headline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 24)
             content()
                 .padding(.horizontal, 16)
         }
@@ -633,11 +607,7 @@ private struct AccentColorPickerView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                        .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                )
+                .paperPanel(colorScheme)
                 .padding(16)
             }
         }

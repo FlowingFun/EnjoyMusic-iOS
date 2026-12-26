@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// 1:1 native SwiftUI replica of Web App mobile player (`frontend/mobile.css`, `frontend/styles.css`,
-/// `frontend/artwork-motion.js`, `frontend/mobile.js`, `DESIGN.md`).
 struct PlayerView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -19,7 +17,6 @@ struct PlayerView: View {
     @State private var showQualitySheet = false
     @State private var showMoreSheet = false
     @State private var isScrubbing = false
-    @State private var scrubTime: Double = 0
     @State private var dragOffset: CGFloat = 0
     @State private var manualLyricBrowseUntil: Date = .distantPast
     @State private var modeHintText: String?
@@ -51,20 +48,14 @@ struct PlayerView: View {
         isLightTone ? Color(hex: "#595961") : Color.white.opacity(0.76)
     }
 
-    private var backdropState: PlayerBackdropState {
+    private var backdrop: some View {
         let palette = isLightTone ? player.coverStyle?.light : player.coverStyle?.dark
-        let topHex = palette?.top ?? (isLightTone ? "#e6e8f0" : "#262836")
-        let bottomHex = palette?.bottom ?? (isLightTone ? "#f5f5f8" : "#14121a")
-        let tex = isLightTone ? player.backdropLightTexture : player.backdropDarkTexture
-        return PlayerBackdropState(
-            key: "\(track?.id ?? "")-\(isLightTone)-\(isImmersive)-\(topHex)-\(bottomHex)-\(tex != nil)",
+        return PlayerSkyBackdrop(
             isLight: isLightTone,
-            isImmersive: isImmersive,
-            topHex: topHex,
-            bottomHex: bottomHex,
-            hasTexture: tex != nil,
-            textureImage: tex,
-            coverImage: player.currentCoverImage
+            top: Color(hex: palette?.top ?? (isLightTone ? "#c1e9ea" : "#284458")),
+            bottom: Color(hex: palette?.bottom ?? (isLightTone ? "#f5fafa" : "#101820")),
+            texture: isLightTone ? player.backdropLightTexture : player.backdropDarkTexture,
+            showFullLyrics: showFullLyrics
         )
     }
 
@@ -79,7 +70,8 @@ struct PlayerView: View {
             ZStack {
                 if let track {
                     mainPlayerStage(track: track, screen: screen)
-                        .blur(radius: anySheetOpen ? 6 : 0)
+                        .allowsHitTesting(!anySheetOpen)
+                        .accessibilityHidden(anySheetOpen)
                         .animation(.easeOut(duration: 0.24), value: anySheetOpen)
                 }
 
@@ -116,12 +108,8 @@ struct PlayerView: View {
             }
             .frame(width: screen.size.width, height: screen.size.height)
             .background {
-                PlayerSkyBackdrop(
-                    current: backdropState,
-                    isPlaying: player.isPlaying,
-                    showFullLyrics: showFullLyrics
-                )
-                .ignoresSafeArea()
+                backdrop
+                    .ignoresSafeArea()
             }
             .offset(y: max(0, dragOffset))
             .simultaneousGesture(dismissGesture(screenHeight: screen.size.height))
@@ -145,62 +133,81 @@ struct PlayerView: View {
         let width = screen.size.width
         let safeHeight = screen.size.height
 
-        VStack(spacing: 0) {
+        let landscape = safeHeight < 450 && width > safeHeight
+        let layout = landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
             if showFullLyrics {
-                // Portrait full-screen lyrics: NO close button, NO blank top row (`mobile.css` line 1065)
-                lyricsHeader(track)
-                    .padding(.top, 10)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-                    .transition(.opacity)
-
-                fullLyricsView
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity.combined(with: .offset(y: 10)))
+                VStack(spacing: 0) {
+                    lyricsHeader(track)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                    fullLyricsView
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transition(.opacity)
+            } else if landscape {
+                VStack(spacing: 6) {
+                    closeHandle
+                    Button { openFullLyricsIfAvailable() } label: {
+                        CrossfadeCoverArtwork(image: player.currentCoverImage,
+                                              fallbackURL: track.resolvedCoverURL,
+                                              cornerRadius: 22, immersiveFeather: false)
+                            .aspectRatio(1, contentMode: .fit)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 12)
+                }
+                .frame(maxWidth: width * 0.42)
             } else if isImmersive {
                 immersiveStageContent(track: track, width: width, safeHeight: safeHeight, safeTop: safeTop)
             } else {
                 classicStageContent(track: track, width: width, safeHeight: safeHeight)
             }
 
-            // Bottom timeline + 2-row transport anchored consistently across cover & full-lyrics views
             VStack(spacing: 4) {
-                timelineSection
+                if landscape && !showFullLyrics {
+                    trackMetaAndPreview(track: track, maxPreviewLines: 0, immersive: false)
+                }
+                PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
+                                 isLightTone: isLightTone, isScrubbing: $isScrubbing,
+                                 showQualitySheet: $showQualitySheet)
                 transportSection
             }
+            .frame(maxWidth: 540)
             .padding(.horizontal, 20)
-            .padding(.top, 6)
-            .padding(.bottom, 12)
+            .padding(.vertical, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var closeHandle: some View {
+        Button(action: onDismiss) {
+            Capsule().fill(mutedInkColor.opacity(0.6))
+                .frame(width: 42, height: 5)
+                .frame(width: 96, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("收起播放页")
     }
 
     // MARK: - Classic Cover Stage (`mobile.css` lines 1573-1599)
 
     @ViewBuilder
     private func classicStageContent(track: Track, width: CGFloat, safeHeight: CGFloat) -> some View {
-        let coverSide = min(width - 40, max(180, safeHeight - 310), 410)
+        let coverSide = min(width - 64, max(96, safeHeight - 350), 410)
         let previewRows = classicPreviewLineCount(safeHeight: safeHeight, coverSide: coverSide)
 
         VStack(spacing: 0) {
-            // Top-left circular glass close button (`36pt` glass disc inside `46x46pt` hit target)
-            HStack {
-                closeButton
-                Spacer()
-            }
-            .padding(.horizontal, 15)
-            .padding(.top, 4)
+            closeHandle
+            Spacer(minLength: 4)
 
-            Spacer(minLength: 10)
-
-            // Square artwork aligned with timeline width (`width - 40`), 18pt radius, no pause shrink
             Button {
                 openFullLyricsIfAvailable()
             } label: {
                 CrossfadeCoverArtwork(
                     image: player.currentCoverImage,
                     fallbackURL: track.resolvedCoverURL,
-                    cornerRadius: 18,
+                    cornerRadius: 26,
                     immersiveFeather: false
                 )
                 .frame(width: coverSide, height: coverSide)
@@ -225,10 +232,10 @@ struct PlayerView: View {
     private func immersiveStageContent(track: Track, width: CGFloat, safeHeight: CGFloat, safeTop: CGFloat) -> some View {
         // Total physical poster height starts at physical y = 0 (behind status bar) down to feathered edge
         let fullHeight = safeHeight + safeTop
-        let reservedBelow: CGFloat = safeHeight >= 720 ? 310 : 275
-        let posterHeight = min(width * 1.12, max(240, fullHeight - reservedBelow), 694)
+        let reservedBelow: CGFloat = safeHeight >= 720 ? 334 : 306
+        let posterHeight = min(width * 1.12, max(128, fullHeight - reservedBelow), 694)
         let visiblePosterBelowSafeTop = max(160, posterHeight - safeTop)
-        let previewRows = immersivePreviewLineCount(availableBelow: safeHeight - visiblePosterBelowSafeTop - 165)
+        let previewRows = max(0, min(3, Int((safeHeight - visiblePosterBelowSafeTop - 266) / 24)))
 
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
@@ -279,7 +286,7 @@ struct PlayerView: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(isLightTone ? inkColor : .white)
                 .frame(width: 36, height: 36)
-                .modifier(PlayerGlassDisc(isLightTone: isLightTone, showSpecularRing: false))
+                .modifier(PlayerGlassDisc(isLightTone: isLightTone))
                 .frame(width: 46, height: 46)
                 .contentShape(Circle())
         }
@@ -413,21 +420,7 @@ struct PlayerView: View {
     }
 
     private func classicPreviewLineCount(safeHeight: CGFloat, coverSide: CGFloat) -> Int {
-        let remaining = safeHeight - coverSide - 235
-        if remaining < 44 { return 0 }
-        if remaining < 68 { return 1 }
-        if remaining < 92 { return 2 }
-        if remaining < 118 { return 3 }
-        if remaining < 144 { return 4 }
-        return 5
-    }
-
-    private func immersivePreviewLineCount(availableBelow: CGFloat) -> Int {
-        if availableBelow < 65 { return 1 }
-        if availableBelow < 90 { return 2 }
-        if availableBelow < 120 { return 3 }
-        if availableBelow < 150 { return 4 }
-        return 5
+        max(0, min(3, Int((safeHeight - coverSide - 330) / 22)))
     }
 
     private func actionButtons(_ track: Track, forceDarkGlass: Bool) -> some View {
@@ -479,7 +472,8 @@ struct PlayerView: View {
                 } else {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         Color.clear.frame(height: 18)
-                        ForEach(Array(player.lyrics.enumerated()), id: \.offset) { idx, line in
+                        ForEach(player.lyrics.indices, id: \.self) { idx in
+                            let line = player.lyrics[idx]
                             let isCurrent = idx == player.activeLyricIndex
                             let browsing = Date() < manualLyricBrowseUntil
                             Button {
@@ -487,7 +481,7 @@ struct PlayerView: View {
                                 player.seek(to: Double(line.timeMs) / 1000.0)
                             } label: {
                                 Text(line.text)
-                                    .font(.system(size: 27, weight: .bold))
+                                    .font(.title.bold())
                                     .lineSpacing(6)
                                     .foregroundStyle(isCurrent ? Color.white : Color(hex: "#f4f8ff"))
                                     .opacity(lyricOpacity(index: idx, browsing: browsing))
@@ -552,160 +546,42 @@ struct PlayerView: View {
 
     // MARK: - Timeline + Quality / Scrubbing Lyric Preview (`mobile.css` lines 1031-1055)
 
-    private var timelineSection: some View {
-        let displayedTime = isScrubbing ? scrubTime : player.currentTime
-        let total = max(player.duration, 1)
-        let progress = max(0, min(1, displayedTime / total))
-        let scrubLyric = isScrubbing ? player.lyricLine(at: scrubTime)?.text : nil
+    // MARK: - Two-Row Transport (`mobile.css` lines 1600-1624, max-width 326pt)
 
-        return VStack(spacing: 2) {
-            GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 10 : 7
-                let width = max(1, geo.size.width)
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(inkColor.opacity(isLightTone ? 0.14 : 0.24))
-                        .frame(height: barHeight)
-                    Capsule()
-                        .fill(inkColor.opacity(isScrubbing ? 1.0 : 0.88))
-                        .frame(width: max(barHeight, width * progress), height: barHeight)
-                }
-                .frame(height: 30, alignment: .center)
+    private func skipButton(direction: Int) -> some View {
+        Button { player.step(direction) } label: {
+            Image(systemName: direction < 0 ? "backward.fill" : "forward.fill")
+                .font(.title2)
+                .foregroundStyle(inkColor)
+                .frame(maxWidth: .infinity, minHeight: 58)
                 .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            isScrubbing = true
-                            let ratio = max(0, min(1, value.location.x / width))
-                            scrubTime = ratio * total
-                        }
-                        .onEnded { value in
-                            let ratio = max(0, min(1, value.location.x / width))
-                            let target = ratio * total
-                            scrubTime = target
-                            isScrubbing = false
-                            player.seek(to: target)
-                        }
-                )
-                .animation(.easeOut(duration: 0.14), value: isScrubbing)
-            }
-            .frame(height: 30)
-
-            ZStack {
-                HStack {
-                    Text(Track.formatSeconds(displayedTime))
-                        .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(mutedInkColor)
-                    Spacer()
-                    Text(player.duration > 0 ? "-\(Track.formatSeconds(max(0, player.duration - displayedTime)))" : "—")
-                        .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(mutedInkColor)
-                }
-
-                // While scrubbing, preview target lyric right between timestamps (`mobile.css` lines 1036-1048)
-                if let scrubLyric, !scrubLyric.isEmpty {
-                    Text(scrubLyric)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(inkColor)
-                        .lineLimit(1)
-                        .padding(.horizontal, 52)
-                } else {
-                    qualityBadgeButton
-                }
-            }
-            .frame(minHeight: 32)
-        }
-    }
-
-    private var qualityBadgeButton: some View {
-        Button {
-            if player.originalAvailable {
-                withAnimation(.easeOut(duration: 0.24)) { showQualitySheet = true }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: player.quality == .original ? "waveform" : "music.note")
-                    .font(.system(size: 11, weight: .bold))
-                Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .foregroundStyle(player.originalAvailable ? (isLightTone ? inkColor : .white) : mutedInkColor)
-            .padding(.horizontal, player.originalAvailable ? 11 : 6)
-            .frame(height: 24)
-            .background {
-                if player.originalAvailable {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Capsule().fill(
-                                isLightTone
-                                    ? Color.black.opacity(0.08)
-                                    : Color(red: 19 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.34)
-                            )
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(.white.opacity(isLightTone ? 0.5 : 0.28), lineWidth: 0.65)
-                        )
-                }
-            }
-            .frame(minHeight: 36)
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(!player.originalAvailable)
+        .accessibilityLabel(direction < 0 ? "上一首" : "下一首")
     }
-
-    // MARK: - Two-Row Transport (`mobile.css` lines 1600-1624, max-width 326pt)
 
     private var transportSection: some View {
         VStack(spacing: 4) {
-            // Row 1: Previous (38pt), Play/Pause (50pt, borderless), Next (38pt)
             HStack(spacing: 0) {
-                Button {
-                    player.step(-1)
-                } label: {
-                    WebSkipGlyph()
-                        .fill(inkColor)
-                        .frame(width: 38, height: 38)
-                        .scaleEffect(x: -1, y: 1)
-                        .frame(maxWidth: .infinity, minHeight: 58)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("上一首")
-
+                skipButton(direction: -1)
                 Button {
                     player.togglePlayPause()
                 } label: {
                     ZStack {
                         if player.isLoading {
                             AudioWaveView(color: inkColor, height: 24)
-                        } else if player.isPlaying {
-                            WebPauseGlyph(color: inkColor)
-                                .frame(width: 46, height: 46)
                         } else {
-                            WebPlayGlyph()
-                                .fill(inkColor)
-                                .frame(width: 46, height: 46)
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 26, weight: .semibold))
+                                .foregroundStyle(inkColor)
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 62)
-                    .contentShape(Rectangle())
+                    .frame(width: 62, height: 62)
+                    .modifier(PlayerGlassDisc(isLightTone: isLightTone))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
-
-                Button {
-                    player.step(1)
-                } label: {
-                    WebSkipGlyph()
-                        .fill(inkColor)
-                        .frame(width: 38, height: 38)
-                        .frame(maxWidth: .infinity, minHeight: 58)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("下一首")
+                skipButton(direction: 1)
             }
 
             // Row 2: Play Mode (25pt), Lyrics Icon (21x18pt + 36pt glass disc when active), Queue (25pt)
@@ -728,16 +604,11 @@ struct PlayerView: View {
                         showFullLyrics.toggle()
                     }
                 } label: {
-                    ZStack {
-                        if showFullLyrics {
-                            WebLyricsIcon(color: .white)
-                                .frame(width: 36, height: 36)
-                                .modifier(PlayerGlassDisc(isLightTone: false))
-                        } else {
-                            WebLyricsIcon(color: mutedInkColor.opacity(player.lyrics.isEmpty ? 0.45 : 1.0))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    Image(systemName: showFullLyrics ? "quote.bubble.fill" : "quote.bubble")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(showFullLyrics ? inkColor : mutedInkColor)
+                        .opacity(player.lyrics.isEmpty ? 0.45 : 1)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -807,6 +678,14 @@ struct PlayerView: View {
                 }
             }
             .onEnded { value in
+                if !anySheetOpen && !showFullLyrics && !isScrubbing
+                    && value.startLocation.y < screenHeight - 200
+                    && value.startLocation.x > 44
+                    && abs(value.translation.width) > max(60, abs(value.translation.height) * 1.5) {
+                    dragOffset = 0
+                    player.step(value.translation.width < 0 ? 1 : -1)
+                    return
+                }
                 guard dragOffset > 0 else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
@@ -827,5 +706,125 @@ struct PlayerView: View {
                     }
                 }
             }
+    }
+}
+
+/// Keep AVPlayer time changes scoped to the controls that actually display time.
+private struct PlaybackTimeline: View {
+    @Environment(PlaybackEngine.self) private var player
+    let inkColor: Color
+    let mutedInkColor: Color
+    let isLightTone: Bool
+    @Binding var isScrubbing: Bool
+    @Binding var showQualitySheet: Bool
+    @State private var scrubTime: Double = 0
+
+    var body: some View {
+        let displayedTime = isScrubbing ? scrubTime : player.currentTime
+        let total = max(player.duration, 1)
+        let progress = max(0, min(1, displayedTime / total))
+        let scrubLyric = isScrubbing ? player.lyricLine(at: scrubTime)?.text : nil
+
+        return VStack(spacing: 2) {
+            GeometryReader { geo in
+                let barHeight: CGFloat = isScrubbing ? 10 : 5
+                let width = max(1, geo.size.width)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(inkColor.opacity(isLightTone ? 0.14 : 0.24))
+                        .frame(height: barHeight)
+                    Capsule()
+                        .fill(inkColor.opacity(isScrubbing ? 1.0 : 0.88))
+                        .frame(width: max(barHeight, width * progress), height: barHeight)
+                }
+                .frame(height: 30, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            isScrubbing = true
+                            let ratio = max(0, min(1, value.location.x / width))
+                            scrubTime = ratio * total
+                        }
+                        .onEnded { value in
+                            let ratio = max(0, min(1, value.location.x / width))
+                            let target = ratio * total
+                            scrubTime = target
+                            isScrubbing = false
+                            player.seek(to: target)
+                        }
+                )
+                .animation(.easeOut(duration: 0.14), value: isScrubbing)
+            }
+            .frame(height: 30)
+            .accessibilityElement()
+            .accessibilityLabel("播放进度")
+            .accessibilityValue(Track.formatSeconds(displayedTime))
+            .accessibilityAdjustableAction { direction in
+                player.seek(to: displayedTime + (direction == .increment ? 10 : -10))
+            }
+
+            ZStack {
+                HStack {
+                    Text(Track.formatSeconds(displayedTime))
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(mutedInkColor)
+                    Spacer()
+                    Text(player.duration > 0 ? "-\(Track.formatSeconds(max(0, player.duration - displayedTime)))" : "—")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(mutedInkColor)
+                }
+
+                // While scrubbing, preview target lyric right between timestamps (`mobile.css` lines 1036-1048)
+                if let scrubLyric, !scrubLyric.isEmpty {
+                    Text(scrubLyric)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(inkColor)
+                        .lineLimit(1)
+                        .padding(.horizontal, 52)
+                } else {
+                    qualityBadgeButton
+                }
+            }
+            .frame(minHeight: 32)
+        }
+    }
+
+    private var qualityBadgeButton: some View {
+        Button {
+            if player.originalAvailable {
+                withAnimation(.easeOut(duration: 0.24)) { showQualitySheet = true }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: player.quality == .original ? "waveform" : "music.note")
+                    .font(.system(size: 11, weight: .bold))
+                Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(player.originalAvailable ? (isLightTone ? inkColor : .white) : mutedInkColor)
+            .padding(.horizontal, player.originalAvailable ? 11 : 6)
+            .frame(height: 24)
+            .background {
+                if player.originalAvailable {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            Capsule().fill(
+                                isLightTone
+                                    ? Color.black.opacity(0.08)
+                                    : Color(red: 19 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.34)
+                            )
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(.white.opacity(isLightTone ? 0.5 : 0.28), lineWidth: 0.65)
+                        )
+                }
+            }
+            .frame(minHeight: 36)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!player.originalAvailable)
     }
 }

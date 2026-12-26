@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Matches Web App mobile Library overview (`frontend/mobile.css` lines 348-404, 507-614):
-/// No redundant large title; 2x2 glass category cards (accent icon top-left, count top-right, title bottom-left),
-/// followed by a single "最近播放" card with inline "听歌统计" & "查看全部" actions and up to 3 compact rows.
 struct LibraryView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -36,7 +33,9 @@ struct LibraryView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
-                    // 2x2 Category Grid matching `.library-categories`
+                    PageHeading(title: "音乐库", accent: accentColor)
+                        .padding(.horizontal, 20)
+
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         NavigationLink {
                             TrackCollectionListView(
@@ -49,7 +48,7 @@ struct LibraryView: View {
                             .onAppear { isInSubpage = true }
                             .onDisappear { isInSubpage = false }
                         } label: {
-                            categoryTile(icon: "heart.fill", tint: accentColor, title: "收藏歌曲", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart.fill", tint: EnjoyTheme.favoriteRed, title: "收藏歌曲", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(.plain)
 
@@ -81,7 +80,7 @@ struct LibraryView: View {
                             .onAppear { isInSubpage = true }
                             .onDisappear { isInSubpage = false }
                         } label: {
-                            categoryTile(icon: "opticaldisc.fill", tint: accentColor, title: "专辑", count: "\(savedAlbums.count) 个")
+                            categoryTile(icon: "opticaldisc.fill", tint: .teal, title: "专辑", count: "\(savedAlbums.count) 个")
                         }
                         .buttonStyle(.plain)
 
@@ -95,7 +94,7 @@ struct LibraryView: View {
                             .onAppear { isInSubpage = true }
                             .onDisappear { isInSubpage = false }
                         } label: {
-                            categoryTile(icon: "person.2.fill", tint: accentColor, title: "歌手", count: "\(savedArtists.count) 个")
+                            categoryTile(icon: "person.2.fill", tint: .indigo, title: "歌手", count: "\(savedArtists.count) 个")
                         }
                         .buttonStyle(.plain)
                     }
@@ -174,12 +173,7 @@ struct LibraryView: View {
                             .padding(.bottom, 6)
                         }
                     }
-                    .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 21, style: .continuous)
-                            .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                    )
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.04), radius: 10, y: 3)
+                    .paperPanel(colorScheme)
                     .padding(.horizontal, 16)
                 }
                 .padding(.top, 12)
@@ -197,29 +191,30 @@ struct LibraryView: View {
     }
 
     private func categoryTile(icon: String, tint: Color, title: String, count: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(tint)
-                Spacer()
-                Text(count)
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundStyle(tint)
+                .frame(width: 42, height: 42)
+                .background(tint.opacity(0.12), in: Circle())
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(title).font(.headline).fixedSize()
+                    Spacer()
+                    Text(count).font(.caption).foregroundStyle(.secondary).fixedSize()
+                }
+                VStack(alignment: .leading) {
+                    Text(title).font(.headline)
+                    Text(count).font(.caption).foregroundStyle(.secondary)
+                }
             }
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.primary)
         }
-        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-        .padding(.horizontal, 13)
-        .padding(.vertical, 12)
-        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-        )
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.16 : 0.04), radius: 8, y: 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(LinearGradient(colors: [tint.opacity(0.09), .clear],
+                                   startPoint: .topTrailing, endPoint: .bottomLeading),
+                    in: RoundedRectangle(cornerRadius: 24))
+        .paperPanel(colorScheme)
     }
 }
 
@@ -271,7 +266,8 @@ private struct TrackCollectionListView: View {
                             .padding(.top, 80)
                     } else {
                         LazyVStack(spacing: 0) {
-                            ForEach(Array(tracks.enumerated()), id: \.element.id) { idx, track in
+                            ForEach(tracks.indices, id: \.self) { idx in
+                                let track = tracks[idx]
                                 TrackRowView(
                                     track: track,
                                     showDuration: showDuration,
@@ -503,7 +499,8 @@ private struct UserPlaylistDetailView: View {
                                 .padding(.top, 80)
                         } else {
                             LazyVStack(spacing: 0) {
-                                ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { idx, track in
+                                ForEach(playlist.tracks.indices, id: \.self) { idx in
+                                    let track = playlist.tracks[idx]
                                     TrackRowView(
                                         track: track,
                                         onTap: { player.play(tracks: playlist.tracks, startIndex: idx, openPlayer: true) },

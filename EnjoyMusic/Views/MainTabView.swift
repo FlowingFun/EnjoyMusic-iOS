@@ -30,6 +30,7 @@ struct MainTabView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
+    @State private var mounted: Set<MainTab> = [.home]
     @State private var selectedTab: MainTab = .home
     @State private var homeRoutes: [CollectionRoute] = []
     @State private var exploreRoutes: [CollectionRoute] = []
@@ -67,7 +68,7 @@ struct MainTabView: View {
 
     var body: some View {
         ZStack {
-            // Keep all 4 root NavigationStacks mounted so switching tabs preserves scroll position & detail stacks.
+            // Keep visited stacks alive to preserve scroll and navigation state.
             // Using our own floating Liquid Glass tab bar completely avoids iOS 26/27 TabView z-order hit-testing bugs.
             ZStack(alignment: .bottom) {
                 tabContentLayer
@@ -132,6 +133,7 @@ struct MainTabView: View {
                 .environment(account)
         }
         .onChange(of: selectedTab) { _, tab in
+            mounted.insert(tab)
             if tab == .library || tab == .settings {
                 Task { await account.refreshStateIfStale() }
             }
@@ -156,54 +158,62 @@ struct MainTabView: View {
             }
             .opacity(selectedTab == .home ? 1 : 0)
             .allowsHitTesting(selectedTab == .home)
+            .accessibilityHidden(selectedTab != .home)
             .zIndex(selectedTab == .home ? 1 : 0)
 
-            NavigationStack(path: $exploreRoutes) {
-                ExploreView(
-                    onAddToPlaylist: { playlistPickerTrack = $0 },
-                    onOpenCollection: { exploreRoutes.append($0) }
-                )
-                .navigationDestination(for: CollectionRoute.self) { route in
-                    CollectionDetailView(
-                        route: route,
+            if selectedTab == .explore || mounted.contains(.explore) {
+                NavigationStack(path: $exploreRoutes) {
+                    ExploreView(
                         onAddToPlaylist: { playlistPickerTrack = $0 },
                         onOpenCollection: { exploreRoutes.append($0) }
                     )
+                    .navigationDestination(for: CollectionRoute.self) { route in
+                        CollectionDetailView(
+                            route: route,
+                            onAddToPlaylist: { playlistPickerTrack = $0 },
+                            onOpenCollection: { exploreRoutes.append($0) }
+                        )
+                    }
                 }
+                .opacity(selectedTab == .explore ? 1 : 0)
+                .allowsHitTesting(selectedTab == .explore)
+                .accessibilityHidden(selectedTab != .explore)
+                .zIndex(selectedTab == .explore ? 1 : 0)
             }
-            .opacity(selectedTab == .explore ? 1 : 0)
-            .allowsHitTesting(selectedTab == .explore)
-            .zIndex(selectedTab == .explore ? 1 : 0)
 
-            NavigationStack(path: $libraryRoutes) {
-                LibraryView(
-                    isInSubpage: $libraryInSubpage,
-                    onAddToPlaylist: { playlistPickerTrack = $0 },
-                    onOpenCollection: { libraryRoutes.append($0) }
-                )
-                .navigationDestination(for: CollectionRoute.self) { route in
-                    CollectionDetailView(
-                        route: route,
+            if selectedTab == .library || mounted.contains(.library) {
+                NavigationStack(path: $libraryRoutes) {
+                    LibraryView(
+                        isInSubpage: $libraryInSubpage,
                         onAddToPlaylist: { playlistPickerTrack = $0 },
                         onOpenCollection: { libraryRoutes.append($0) }
                     )
+                    .navigationDestination(for: CollectionRoute.self) { route in
+                        CollectionDetailView(
+                            route: route,
+                            onAddToPlaylist: { playlistPickerTrack = $0 },
+                            onOpenCollection: { libraryRoutes.append($0) }
+                        )
+                    }
                 }
+                .opacity(selectedTab == .library ? 1 : 0)
+                .allowsHitTesting(selectedTab == .library)
+                .accessibilityHidden(selectedTab != .library)
+                .zIndex(selectedTab == .library ? 1 : 0)
             }
-            .opacity(selectedTab == .library ? 1 : 0)
-            .allowsHitTesting(selectedTab == .library)
-            .zIndex(selectedTab == .library ? 1 : 0)
 
-            NavigationStack {
-                SettingsView()
+            if selectedTab == .settings || mounted.contains(.settings) {
+                NavigationStack {
+                    SettingsView()
+                }
+                .opacity(selectedTab == .settings ? 1 : 0)
+                .allowsHitTesting(selectedTab == .settings)
+                .accessibilityHidden(selectedTab != .settings)
+                .zIndex(selectedTab == .settings ? 1 : 0)
             }
-            .opacity(selectedTab == .settings ? 1 : 0)
-            .allowsHitTesting(selectedTab == .settings)
-            .zIndex(selectedTab == .settings ? 1 : 0)
         }
     }
 
-    /// 1:1 Web App Floating Liquid Glass Tab Bar (`frontend/mobile.css` lines 137-176):
-    /// Width `min(screen - 48, 420)`, 56pt height, 29pt capsule corner radius, sliding droplet active pill.
     private var floatingTabBar: some View {
         HStack(spacing: 3) {
             ForEach(MainTab.allCases, id: \.self) { tab in
@@ -223,36 +233,23 @@ struct MainTabView: View {
                         }
                     }
                 } label: {
-                    VStack(spacing: 2) {
+                    HStack(spacing: 6) {
                         Image(systemName: tab.symbolName)
-                            .font(.system(size: 19, weight: .semibold))
-                            .scaleEffect(isSelected ? 1.06 : 1.0)
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: .semibold))
-                            .lineLimit(1)
+                            .font(.system(size: 19, weight: .medium))
+                        if isSelected {
+                            Text(tab.title)
+                                .font(.subheadline.bold())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
                     }
-                    .foregroundStyle(
-                        isSelected
-                            ? accentColor
-                            : (colorScheme == .dark ? Color(hex: "#d1d1d6") : Color(hex: "#44444b"))
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
+                    .foregroundStyle(isSelected ? accentColor : Color.secondary)
+                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 48)
+                    .layoutPriority(isSelected ? 1 : 0)
                     .background {
                         if isSelected {
                             Capsule()
-                                .fill(
-                                    colorScheme == .dark
-                                        ? Color.white.opacity(0.11)
-                                        : accentColor.opacity(0.12)
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(
-                                            Color.white.opacity(colorScheme == .dark ? 0.18 : 0.45),
-                                            lineWidth: 0.6
-                                        )
-                                )
+                                .fill(accentColor.opacity(0.13))
                                 .matchedGeometryEffect(id: "activeTabPill", in: tabNS)
                         }
                     }
@@ -264,8 +261,8 @@ struct MainTabView: View {
             }
         }
         .padding(4)
-        .frame(maxWidth: 420)
+        .frame(maxWidth: 370)
         .enjoyGlass(cornerRadius: 29, interactive: false)
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
     }
 }

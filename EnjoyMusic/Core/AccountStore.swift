@@ -12,7 +12,10 @@ final class AccountStore {
     var isSyncing = false
 
     // Synced sections
-    var favorites: [Track] = []
+    private var favoriteIndex = FavoriteIndex()
+    private(set) var favorites: [Track] = [] {
+        didSet { favoriteIndex = FavoriteIndex(favorites) }
+    }
     var recent: [Track] = []
     var library = LibrarySectionData()
     var savedQueue: QueueSectionData?
@@ -202,7 +205,7 @@ final class AccountStore {
     // MARK: - Favorites & Recent
 
     func isFavorite(_ track: Track) -> Bool {
-        favorites.contains { $0.id == track.id }
+        favoriteIndex.contains(track)
     }
 
     func toggleFavorite(_ track: Track) async {

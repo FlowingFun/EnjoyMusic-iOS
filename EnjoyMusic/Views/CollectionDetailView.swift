@@ -58,8 +58,9 @@ struct CollectionDetailView: View {
         page?.coverUrl.flatMap(URL.init)
     }
 
-    private var hotArtistTracks: [Track] {
-        guard let page else { return [] }
+    @State private var hotArtistTracks: [Track] = []
+
+    private func rankedTracks(_ page: CatalogPage) -> [Track] {
         if let hotIds = page.hotTrackIds, !hotIds.isEmpty {
             let byId = Dictionary(page.tracks.map { ($0.trackId, $0) }, uniquingKeysWith: { first, _ in first })
             let hot = hotIds.compactMap { byId[$0] }
@@ -148,7 +149,11 @@ struct CollectionDetailView: View {
                 }
                 .coordinateSpace(name: "collectionScroll")
                 .onPreferenceChange(CollectionScrollOffsetKey.self) { val in
-                    scrollOffset = val
+                    // Once the pinned title is opaque, scrolling the song list
+                    // no longer needs to invalidate the poster or navigation.
+                    let limit: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) + 72 : 212
+                    let offset = min(usesFullBleedPoster ? 180 : 0, max(-limit, val))
+                    if scrollOffset != offset { scrollOffset = offset }
                 }
                 .ignoresSafeArea(edges: .top)
 
@@ -160,7 +165,6 @@ struct CollectionDetailView: View {
                     CollectionDescriptionSheet(
                         title: page.name,
                         text: page.description ?? "暂无简介",
-                        coverImage: decodedHeroImage,
                         onClose: {
                             withAnimation(.easeOut(duration: 0.24)) { showDescription = false }
                         }
@@ -171,7 +175,7 @@ struct CollectionDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {
-            await load()
+            if page == nil || (decodedHeroImage == nil && heroImageURL != nil) { await load() }
         }
     }
 
@@ -187,13 +191,6 @@ struct CollectionDetailView: View {
                         Image(uiImage: tex)
                             .resizable()
                             .scaledToFill()
-                            .blur(radius: 32)
-                    } else if let hero = decodedHeroImage {
-                        Image(uiImage: hero)
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 40)
-                            .saturation(1.18)
                     }
                 }
                 .overlay {
@@ -752,12 +749,6 @@ struct CollectionDetailView: View {
                                             Image(uiImage: hero)
                                                 .resizable()
                                                 .scaledToFill()
-                                        } else if let url = heroImageURL {
-                                            AsyncImage(url: url) { phase in
-                                                if case .success(let img) = phase {
-                                                    img.resizable().scaledToFill()
-                                                }
-                                            }
                                         }
                                     }
                                     .frame(width: fullWidth, height: stretchedHeight)
@@ -915,7 +906,8 @@ struct CollectionDetailView: View {
         onDark: Bool
     ) -> some View {
         LazyVStack(spacing: 0) {
-            ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
+            ForEach(tracks.indices, id: \.self) { idx in
+                let track = tracks[idx]
                 TrackRowView(
                     track: track,
                     indexNumber: numbered ? (idx + 1) : nil,
@@ -979,15 +971,13 @@ struct CollectionDetailView: View {
         defer { isLoading = false }
         do {
             let loaded = try await APIClient.shared.fetchCatalog(kind: route.kind, source: route.source, id: route.id)
+            guard !Task.isCancelled else { return }
+            if route.kind == "artist" { hotArtistTracks = rankedTracks(loaded) }
             page = loaded
             decodedTexture = decodeCSSDataURLImage(loaded.coverStyle?.classic?.dark?.background)
             if let imgURL = heroImageURL {
-                Task { @MainActor in
-                    if let (data, _) = try? await URLSession.shared.data(from: imgURL),
-                       let image = UIImage(data: data) {
-                        decodedHeroImage = image
-                    }
-                }
+                let image = await ArtworkStore.shared.image(imgURL)
+                if !Task.isCancelled { decodedHeroImage = image }
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -1005,11 +995,10 @@ private struct CollectionScrollOffsetKey: PreferenceKey {
 private struct CollectionDescriptionSheet: View {
     let title: String
     let text: String
-    let coverImage: UIImage?
     let onClose: () -> Void
 
     var body: some View {
-        PlayerFrostedSheetContainer(coverImage: coverImage, onClose: onClose) {
+        PlayerFrostedSheetContainer(onClose: onClose) {
             VStack(spacing: 0) {
                 HStack {
                     Text("简介")

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TrackRowView: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
 
@@ -19,7 +20,7 @@ struct TrackRowView: View {
     }
 
     private var primaryColor: Color {
-        if isCurrent { return onDarkSurface ? .white : Color.accentColor }
+        if isCurrent { return onDarkSurface ? .white : account.accentPreset.color(for: scheme) }
         return onDarkSurface ? .white : Color.primary
     }
 
@@ -28,50 +29,56 @@ struct TrackRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let num = indexNumber {
-                ZStack {
-                    if isCurrent && player.isPlaying {
-                        AudioWaveView(color: onDarkSurface ? .white : .accentColor, height: 14)
-                    } else {
-                        Text("\(num)")
-                            .font(.subheadline.monospacedDigit().weight(isCurrent ? .bold : .medium))
-                            .foregroundStyle(isCurrent ? primaryColor : secondaryColor)
+        HStack(spacing: 4) {
+            Button(action: onTap) {
+                HStack(spacing: 12) {
+                    if let num = indexNumber {
+                        ZStack {
+                            if isCurrent && player.isPlaying {
+                                AudioWaveView(color: onDarkSurface ? .white : .accentColor, height: 14)
+                            } else {
+                                Text("\(num)")
+                                    .font(.subheadline.monospacedDigit().weight(isCurrent ? .bold : .medium))
+                                    .foregroundStyle(isCurrent ? primaryColor : secondaryColor)
+                            }
+                        }
+                        .frame(width: 26, alignment: .center)
+                    }
+
+                    if showCover {
+                        ZStack {
+                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: 13)
+                                .frame(width: 50, height: 50)
+                            if isCurrent && player.isPlaying && indexNumber == nil {
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .fill(.black.opacity(0.42))
+                                    .frame(width: 50, height: 50)
+                                AudioWaveView(color: .white, height: 15)
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(track.title)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(primaryColor)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(secondaryColor)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if showDuration {
+                        Text(track.formattedDuration)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(secondaryColor)
                     }
                 }
-                .frame(width: 26, alignment: .center)
+                .contentShape(Rectangle())
             }
-
-            if showCover {
-                ZStack {
-                    CoverImage(url: track.thumbnailCoverURL, cornerRadius: 9)
-                        .frame(width: 44, height: 44)
-                    if isCurrent && player.isPlaying && indexNumber == nil {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(.black.opacity(0.42))
-                            .frame(width: 44, height: 44)
-                        AudioWaveView(color: .white, height: 15)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(track.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(primaryColor)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(secondaryColor)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if showDuration {
-                Text(track.formattedDuration)
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(secondaryColor)
-            }
+            .buttonStyle(.plain)
 
             Menu {
                 if !isCurrent {
@@ -133,13 +140,12 @@ struct TrackRowView: View {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(secondaryColor)
-                    .frame(width: 38, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel("更多操作")
         }
         .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
     }
 
     private var subtitle: String {

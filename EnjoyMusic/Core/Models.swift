@@ -119,6 +119,19 @@ struct Track: Codable, Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Rebuild on section replacement, never while rendering individual rows.
+struct FavoriteIndex {
+    private let ids: Set<String>
+
+    init(_ tracks: [Track] = []) {
+        ids = Set(tracks.lazy.map(\.id))
+    }
+
+    func contains(_ track: Track) -> Bool {
+        ids.contains(track.id)
+    }
+}
+
 struct TrackDetailResponse: Codable, Sendable {
     let source: String
     let trackId: String

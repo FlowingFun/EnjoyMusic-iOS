@@ -4,6 +4,7 @@ struct PlaylistPickerSheet: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
 
+    @Environment(\.colorScheme) private var scheme
     let track: Track
     @State private var showCreate = false
     @State private var newPlaylistName = ""
@@ -13,6 +14,16 @@ struct PlaylistPickerSheet: View {
         NavigationStack {
             List {
                 Section {
+                    HStack(spacing: 14) {
+                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14)
+                            .frame(width: 54, height: 54)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(track.title).font(.headline)
+                            Text(track.artist).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                    }
+                    .listRowBackground(Color.clear)
                     Button {
                         newPlaylistName = ""
                         errorText = nil
@@ -57,6 +68,8 @@ struct PlaylistPickerSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(EnjoyPageBackground(accent: account.accentPreset.color(for: scheme)))
             .navigationTitle("加入歌单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

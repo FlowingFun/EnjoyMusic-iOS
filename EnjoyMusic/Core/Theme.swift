@@ -33,13 +33,12 @@ enum EnjoyTheme {
 
     static let favoriteRed = Color(hex: "#e34056")
 
-    // Exact Web App color tokens (`frontend/styles.css` lines 1-47).
     static func pageBase(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#19191c") : Color(hex: "#f6f6f8")
+        scheme == .dark ? Color(hex: "#10181F") : Color(hex: "#F5FAFA")
     }
 
     static func cardSurface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#232326") : Color(hex: "#fbfbfc")
+        scheme == .dark ? Color(hex: "#1C2831") : .white
     }
 
     static func raised(for scheme: ColorScheme) -> Color {
@@ -59,25 +58,48 @@ enum EnjoyTheme {
     }
 }
 
-/// Shared page backdrop matching Web App `body` (`radial-gradient(ellipse at 18% 0%, var(--page-tint), transparent 60%), var(--ground)`).
 struct EnjoyPageBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) private var scheme
     let accent: Color
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            EnjoyTheme.pageBase(for: colorScheme)
-            RadialGradient(
-                colors: [
-                    accent.opacity(colorScheme == .dark ? 0.08 : 0.05),
-                    .clear,
-                ],
-                center: UnitPoint(x: 0.18, y: 0.0),
-                startRadius: 10,
-                endRadius: 360
-            )
+        EnjoyTheme.pageBase(for: scheme)
+            .overlay {
+                RadialGradient(colors: [accent.opacity(0.14), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [.mint.opacity(0.16), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 330)
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+    }
+}
+
+struct PageHeading: View {
+    let title: String
+    let accent: Color
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 3) {
+                ForEach([12, 27, 18, 23], id: \.self) { height in
+                    Capsule().frame(width: 4, height: CGFloat(height))
+                }
+            }
+            .foregroundStyle(LinearGradient(colors: [accent, .mint], startPoint: .top, endPoint: .bottom))
+            .accessibilityHidden(true)
+            Text(title)
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
         }
-        .ignoresSafeArea()
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    }
+}
+
+extension View {
+    func paperPanel(_ scheme: ColorScheme) -> some View {
+        background(EnjoyTheme.cardSurface(for: scheme).opacity(0.88),
+                   in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
@@ -111,22 +133,29 @@ struct EnjoyGlassSurface: ViewModifier {
     var cornerRadius: CGFloat = 24
     var interactive: Bool = false
 
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            if interactive {
-                content
-                    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            } else {
-                content
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            }
+        if opaque {
+            content.background(EnjoyTheme.cardSurface(for: scheme), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                if interactive {
+                    content
+                        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                } else {
+                    content
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                }
+            } else {
+                fallback(content)
+            }
+            #else
             fallback(content)
+            #endif
         }
-        #else
-        fallback(content)
-        #endif
     }
 
     @ViewBuilder
@@ -151,20 +180,27 @@ struct EnjoyGlassSurface: ViewModifier {
 struct EnjoyGlassCircle: ViewModifier {
     var interactive: Bool = true
 
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            if interactive {
-                content.glassEffect(.regular.interactive(), in: Circle())
-            } else {
-                content.glassEffect(.regular, in: Circle())
-            }
+        if opaque {
+            content.background(EnjoyTheme.cardSurface(for: scheme), in: Circle())
         } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                if interactive {
+                    content.glassEffect(.regular.interactive(), in: Circle())
+                } else {
+                    content.glassEffect(.regular, in: Circle())
+                }
+            } else {
+                fallback(content)
+            }
+            #else
             fallback(content)
+            #endif
         }
-        #else
-        fallback(content)
-        #endif
     }
 
     @ViewBuilder

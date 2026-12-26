@@ -4,6 +4,7 @@ struct ListeningReportView: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
 
+    @Environment(\.colorScheme) private var scheme
     @State private var period = "month"
     @State private var group = 0 // 0: tracks, 1: artists, 2: albums
     @State private var report: ListeningReportResponse?
@@ -41,8 +42,11 @@ struct ListeningReportView: View {
                         ContentUnavailableView("统计加载失败", systemImage: "chart.bar", description: Text(errorMessage))
                             .padding(.top, 40)
                     } else if let report {
-                        // Totals summary
+
                         VStack(alignment: .leading, spacing: 8) {
+                            Label("收听时长", systemImage: "waveform")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(account.accentPreset.color(for: scheme))
                             Text(formatHoursAndMinutes(ms: report.totals.ms))
                                 .font(.system(size: 32, weight: .bold, design: .rounded))
                             HStack(spacing: 16) {
@@ -54,8 +58,8 @@ struct ListeningReportView: View {
                             .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(20)
+                        .enjoyGlass(cornerRadius: 24)
                         .padding(.horizontal, 16)
 
                         Picker("榜单维度", selection: $group) {
@@ -94,7 +98,10 @@ struct ListeningReportView: View {
                                         }
                                         Spacer()
                                         VStack(alignment: .trailing, spacing: 2) {
-                                            Text(formatHoursAndMinutes(ms: item.ms))
+                                            Label("收听时长", systemImage: "waveform")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(account.accentPreset.color(for: scheme))
+                            Text(formatHoursAndMinutes(ms: item.ms))
                                                 .font(.caption.monospacedDigit().weight(.semibold))
                                             Text("\(item.plays) 次")
                                                 .font(.caption2)
@@ -108,7 +115,7 @@ struct ListeningReportView: View {
                                 }
                             }
                             .padding(.horizontal, 14)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .paperPanel(scheme)
                             .padding(.horizontal, 16)
                         }
 
@@ -132,7 +139,7 @@ struct ListeningReportView: View {
                 }
                 .padding(.top, 12)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(EnjoyPageBackground(accent: account.accentPreset.color(for: scheme)))
             .navigationTitle("听歌统计")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

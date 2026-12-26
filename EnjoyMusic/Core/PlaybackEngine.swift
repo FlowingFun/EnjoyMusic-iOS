@@ -78,7 +78,7 @@ final class PlaybackEngine {
 
     private var playGeneration: Int = 0
     private var lastProgressSyncAt: Date = .distantPast
-    private var artworkImageCache: (url: URL, image: UIImage)?
+    private var requestedArtworkURL: URL?
 
     // Active play listening telemetry
     private var activePlayId: String?
@@ -126,6 +126,7 @@ final class PlaybackEngine {
         coverStyle = nil
         currentCoverImage = nil
         currentCoverURL = nil
+        requestedArtworkURL = nil
         backdropDarkTexture = nil
         backdropLightTexture = nil
         activeLyricIndex = -1
@@ -300,7 +301,8 @@ final class PlaybackEngine {
             lyrics = []
             activeLyricIndex = -1
             lyricOffsetMs = 0
-            // Retain previous coverStyle & coverImage during load so PlayerView crossfades smoothly without flashing.
+            requestedArtworkURL = nil
+            currentCoverURL = nil
             originalAvailable = false
             quality = .standard
             beginListeningSession(for: track)
@@ -516,6 +518,7 @@ final class PlaybackEngine {
     // MARK: - Metadata & Lyrics
 
     private func loadMetadataAndLyrics(for track: Track) async {
+        guard currentTrack?.id == track.id else { return }
         isLoadingLyrics = true
         defer { isLoadingLyrics = false }
 
@@ -524,7 +527,9 @@ final class PlaybackEngine {
 
         // Start fetching high-res cover image concurrently so artwork + backdrop crossfade swiftly.
         if let coverURL = track.resolvedCoverURL {
+            requestedArtworkURL = coverURL
             Task { @MainActor [weak self] in
+                guard self?.requestedArtworkURL == coverURL else { return }
                 await self?.loadArtworkForNowPlaying(url: coverURL, trackId: track.id)
             }
         } else {
@@ -553,6 +558,7 @@ final class PlaybackEngine {
         }
 
         if let loadedLyrics {
+            guard currentTrack?.id == track.id else { return }
             lyrics = filterDisplayLyrics(loadedLyrics, title: track.title, artist: track.artist)
             updateActiveLyric()
         }
@@ -579,7 +585,7 @@ final class PlaybackEngine {
 
     private func updateActiveLyric() {
         guard !lyrics.isEmpty else {
-            activeLyricIndex = -1
+            if activeLyricIndex != -1 { activeLyricIndex = -1 }
             return
         }
         let positionMs = Int64(currentTime * 1000) + lyricOffsetMs
@@ -713,33 +719,20 @@ final class PlaybackEngine {
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
-        if let cached = artworkImageCache, cached.url == track.resolvedCoverURL {
-            info[MPMediaItemPropertyArtwork] = makeNonisolatedArtwork(image: cached.image)
+        if currentCoverURL != nil, let image = currentCoverImage {
+            info[MPMediaItemPropertyArtwork] = makeNonisolatedArtwork(image: image)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
     private func loadArtworkForNowPlaying(url: URL, trackId: String) async {
-        if let cached = artworkImageCache, cached.url == url {
-            if currentTrack?.id == trackId {
-                currentCoverImage = cached.image
-                currentCoverURL = url
-                updateNowPlayingInfo()
-            }
-            return
-        }
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            if let image = UIImage(data: data) {
-                artworkImageCache = (url, image)
-                guard currentTrack?.id == trackId else { return }
-                currentCoverImage = image
-                currentCoverURL = url
-                updateNowPlayingInfo()
-            }
-        } catch {
-            // Optional artwork for lock screen & player.
-        }
+        guard currentTrack?.id == trackId else { return }
+        requestedArtworkURL = url
+        guard let image = await ArtworkStore.shared.image(url),
+              currentTrack?.id == trackId, requestedArtworkURL == url else { return }
+        currentCoverImage = image
+        currentCoverURL = url
+        updateNowPlayingInfo()
     }
 
     // MARK: - Helpers
