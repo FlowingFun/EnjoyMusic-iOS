@@ -237,6 +237,17 @@ struct PlayerView: View {
                     CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
                                           cornerRadius: 0, immersiveFeather: true)
                         .frame(width: width, height: height + top)
+                        .overlay(alignment: .top) {
+                            // Keep the system status icons readable over both pale and dark sleeves.
+                            let paper = EnjoyTheme.pageBase(for: appColorScheme)
+                            LinearGradient(stops: [
+                                .init(color: paper.opacity(0.54), location: 0),
+                                .init(color: paper.opacity(0.42), location: 0.36),
+                                .init(color: .clear, location: 1)
+                            ], startPoint: .top, endPoint: .bottom)
+                            .frame(height: top + 52)
+                            .allowsHitTesting(false)
+                        }
                         .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
                 }
                 .buttonStyle(.plain)
@@ -257,6 +268,7 @@ struct PlayerView: View {
                 .enjoyIcon(.compact)
                 .foregroundStyle(inkColor)
                 .frame(width: 36, height: 36)
+                .background(EnjoyTheme.pageBase(for: appColorScheme).opacity(0.64), in: Circle())
                 .modifier(PlayerGlassDisc(isLightTone: isLightTone))
                 .frame(width: 46, height: 46)
                 .contentShape(Circle())
@@ -345,24 +357,25 @@ struct PlayerView: View {
         }
     }
 
+    @ViewBuilder
     private var qualityButton: some View {
-        Button {
-            showQualitySheet = true
-        } label: {
-            HStack(spacing: 4) {
-                Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
-                    .font(EnjoyType.metadata)
-                if player.originalAvailable {
-                    Image(systemName: "chevron.down")
-                        .enjoyIcon(.small)
+        if player.isSwitchingQuality {
+            Text("切换中…").font(EnjoyType.metadata)
+        } else if player.originalAvailable {
+            Button { showQualitySheet = true } label: {
+                HStack(spacing: 4) {
+                    Text(player.quality.shortBadge).font(EnjoyType.metadata)
+                    Image(systemName: "chevron.down").enjoyIcon(.small)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .padding(.vertical, -12)
+            .accessibilityHint("切换音乐品质")
+        } else {
+            Text(player.quality.shortBadge).font(EnjoyType.metadata)
         }
-        .buttonStyle(.plain)
-        .disabled(!player.originalAvailable || player.isSwitchingQuality)
-        .padding(.vertical, -10)
     }
 
     private var lyricPreview: some View {

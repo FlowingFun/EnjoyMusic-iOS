@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   preview:
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
         with:
@@ -36,7 +36,7 @@ jobs:
           if-no-files-found: error
 
   gallery:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 38
     steps:
       - uses: actions/checkout@v5
@@ -44,16 +44,15 @@ jobs:
           persist-credentials: false
       - name: Capture simulator gallery
         run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
           if [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
             bash scripts/simulator-gallery.sh login login-jj login-dark
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-lock" ]]; then
-            bash scripts/simulator-gallery.sh immersive immersive-dark classic lyrics home-purple home-large recommend recommend-dark settings library album queue quality-dark more recommend-options picker
+            bash scripts/simulator-gallery.sh immersive immersive-dark classic lyrics long-title player-large instrumental home-purple home-large recommend recommend-dark settings library album queue quality-dark more recommend-options picker
             mkdir -p build/panels
-            mv build/gallery/screens/{settings,library,album,queue,quality-dark,more,recommend-options,picker}.png build/panels/
-          elif [[ "$GITHUB_REF_NAME" == "codex/ios-navigation" ]]; then
-            bash scripts/simulator-gallery.sh home-purple home-large recommend recommend-dark explore
-          elif [[ "$GITHUB_REF_NAME" == "codex/ios-refine" || "$GITHUB_REF_NAME" == "codex/ios-panels" ]]; then
-            bash scripts/simulator-gallery.sh home-purple recommend recommend-dark album home home-large explore library settings classic immersive-dark lyrics queue quality-dark more recommend-options picker password nickname login-server motion
+            mv build/gallery/screens/{settings,library,album,queue,quality-dark,more,recommend-options,picker,home-purple,home-large,recommend,recommend-dark}.png build/panels/
           else
             bash scripts/simulator-gallery.sh
           fi
