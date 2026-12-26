@@ -88,8 +88,8 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     static let home: HomeResponse = {
-        let albums = ["风停以前", "山色"].map {
-            FeaturedAlbum(source: "demo", id: $0, name: $0, artist: "林夏", coverUrl: "https://gallery.invalid/0")
+        let albums = ["风停以前", "山色"].enumerated().map { index, name in
+            FeaturedAlbum(source: "demo", id: String(index), name: name, artist: "林夏", coverUrl: "https://gallery.invalid/0")
         }
         return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: albums, playlists: [])
     }()
