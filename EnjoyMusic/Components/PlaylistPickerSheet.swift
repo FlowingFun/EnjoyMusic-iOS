@@ -48,7 +48,7 @@ struct PlaylistPickerSheet: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     CoverImage(url: list.tracks.first?.thumbnailCoverURL, cornerRadius: 8)
-                                        .frame(width: 44, height: 44)
+                                        .frame(width: 45, height: 45)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(list.name)
                                             .font(EnjoyType.row)

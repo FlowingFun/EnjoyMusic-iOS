@@ -348,7 +348,7 @@ struct PlayerQueueSheet: View {
                                                 Image(systemName: "minus.circle")
                                                     .enjoyIcon(.action)
                                                     .foregroundStyle(.primary.opacity(0.74))
-                                                    .frame(width: 44, height: 44)
+                                                    .enjoyButtonTarget()
                                                     .accessibilityLabel("从队列移除")
                                             }
                                             .buttonStyle(.plain)
@@ -478,7 +478,7 @@ struct PlayerMoreSheet: View {
                                 .foregroundStyle(.primary)
                                 .frame(width: 34, height: 34)
                                 .enjoyGlassCircle()
-                                .frame(width: 44, height: 44)
+                                .enjoyButtonTarget()
                         }
                         .buttonStyle(.plain)
                     }

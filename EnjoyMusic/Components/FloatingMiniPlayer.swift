@@ -45,8 +45,7 @@ struct FloatingMiniPlayer: View {
                     Task { await account.toggleFavorite(track) }
                 } label: {
                     FavoriteHeart(isSaved: favorite, ink: EnjoyTheme.ink(scheme))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                        .enjoyButtonTarget()
                 }
                 .accessibilityLabel(favorite ? "取消收藏" : "收藏")
 
@@ -62,8 +61,7 @@ struct FloatingMiniPlayer: View {
                                 .contentTransition(.symbolEffect(.replace))
                         }
                     }
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                    .enjoyButtonTarget()
                 }
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             }

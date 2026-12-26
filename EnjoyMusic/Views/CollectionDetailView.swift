@@ -709,7 +709,7 @@ struct CollectionDetailView: View {
             Image(systemName: "info")
                 .enjoyIcon(.action)
                 .foregroundStyle(onDark ? .white : .primary)
-                .frame(width: 44, height: 44)
+                .frame(width: 45, height: 45)
                 .modifier(PlayerGlassDisc(isLightTone: !onDark))
                 .frame(width: 52, height: 52)
                 .contentShape(Circle())
@@ -748,7 +748,7 @@ struct CollectionDetailView: View {
             Task { await account.toggleSavedCollection(item) }
         } label: {
             FavoriteHeart(isSaved: isSaved, ink: onDark ? .white : .primary)
-                .frame(width: 44, height: 44)
+                .frame(width: 45, height: 45)
                 .modifier(PlayerGlassDisc(isLightTone: !onDark))
                 .frame(width: 52, height: 52)
                 .contentShape(Circle())

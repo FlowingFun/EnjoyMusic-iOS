@@ -91,8 +91,7 @@ struct TrackRowView: View {
                 Image(systemName: "ellipsis")
                     .enjoyIcon(.action)
                     .foregroundStyle(secondaryColor)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .enjoyButtonTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("更多操作")

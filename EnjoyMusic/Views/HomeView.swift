@@ -31,8 +31,7 @@ struct HomeView: View {
                             PageHeading(title: MainTab.home.title)
                             Button(action: onOpenProfile) {
                                 AccountAvatar(side: 36)
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Circle())
+                                    .enjoyButtonTarget()
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("个人设置")
@@ -142,8 +141,7 @@ struct HomeView: View {
                                 }
                                 .frame(width: 36, height: 36)
                                 .enjoyGlass(cornerRadius: 18, interactive: true)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Circle())
+                                .enjoyButtonTarget()
                             }
                             .disabled(openingAlbum != nil)
                             .accessibilityLabel("播放专辑，\(album.name)")
