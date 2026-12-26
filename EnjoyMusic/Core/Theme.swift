@@ -166,6 +166,22 @@ extension Image {
     }
 }
 
+/// Keep the outlined and filled heart at the same optical size.
+struct FavoriteHeart: View {
+    let isSaved: Bool
+    let ink: Color
+    var inPlayer = false
+
+    var body: some View {
+        Image(systemName: isSaved ? "heart.fill" : "heart")
+            .symbolRenderingMode(.monochrome)
+            .font(.system(size: inPlayer ? 23 : 21, weight: .semibold))
+            .imageScale(.medium)
+            .fixedSize()
+            .foregroundStyle(isSaved ? EnjoyTheme.favoriteRed : ink)
+    }
+}
+
 struct BrandMark: View {
     let side: CGFloat
 

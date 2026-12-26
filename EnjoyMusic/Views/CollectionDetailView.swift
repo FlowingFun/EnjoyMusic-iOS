@@ -747,9 +747,7 @@ struct CollectionDetailView: View {
             )
             Task { await account.toggleSavedCollection(item) }
         } label: {
-            Image(systemName: isSaved ? "heart.fill" : "heart")
-                .enjoyIcon(.action)
-                .foregroundStyle(isSaved ? EnjoyTheme.favoriteRed : (onDark ? .white : .primary))
+            FavoriteHeart(isSaved: isSaved, ink: onDark ? .white : .primary)
                 .frame(width: 44, height: 44)
                 .modifier(PlayerGlassDisc(isLightTone: !onDark))
                 .frame(width: 52, height: 52)

@@ -44,9 +44,7 @@ struct FloatingMiniPlayer: View {
                 Button {
                     Task { await account.toggleFavorite(track) }
                 } label: {
-                    Image(systemName: favorite ? "heart.fill" : "heart")
-                        .enjoyIcon(.action)
-                        .foregroundStyle(favorite ? EnjoyTheme.favoriteRed : EnjoyTheme.ink(scheme))
+                    FavoriteHeart(isSaved: favorite, ink: EnjoyTheme.ink(scheme))
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }

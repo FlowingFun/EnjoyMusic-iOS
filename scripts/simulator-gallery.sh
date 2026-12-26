@@ -18,6 +18,7 @@ def seed(file, old, new):
     source = path.read_text()
     assert source.count(old) == 1, file
     path.write_text(source.replace(old, new))
+seed("Core/AccountStore.swift", "private(set) var favorites:", "var favorites:")
 seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
      "config.protocolClasses = [GalleryProtocol.self]")
 seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initialHome = initialHome

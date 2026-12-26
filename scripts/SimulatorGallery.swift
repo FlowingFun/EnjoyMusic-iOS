@@ -22,9 +22,10 @@ struct SimulatorGallery: App {
         if screen == "explore" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
         account.recent = screen.hasPrefix("recommend") ? [] : Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
+        if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
         player.currentTrack = GalleryProtocol.tracks[0]
         player.isLoading = screen == "recommend-dark"
-        player.isPlaying = screen == "recommend" || screen == "immersive"
+        player.isPlaying = screen == "recommend" || screen == "immersive" || screen == "immersive-saved"
         player.queue = GalleryProtocol.tracks
         player.currentTime = 83
         player.duration = 215
@@ -48,7 +49,7 @@ struct SimulatorGallery: App {
             player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[1])
             player.originalAvailable = true
         }
-        player.isPlayerPresented = ["instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
+        player.isPlayerPresented = ["instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
     }
 
     private var previewHome: HomeResponse {

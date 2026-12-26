@@ -413,11 +413,7 @@ struct PlayerView: View {
             Button {
                 Task { await account.toggleFavorite(track) }
             } label: {
-                let fav = account.isFavorite(track)
-                Image(systemName: fav ? "heart.fill" : "heart")
-                    .enjoyIcon(.action)
-                    .foregroundStyle(fav ? EnjoyTheme.favoriteRed : inkColor)
-                    .frame(width: 36, height: 36)
+                FavoriteHeart(isSaved: account.isFavorite(track), ink: inkColor, inPlayer: true)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
