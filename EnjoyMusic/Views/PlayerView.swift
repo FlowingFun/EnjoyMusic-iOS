@@ -167,6 +167,8 @@ struct PlayerView: View {
         let inset: CGFloat = width < 375 ? EnjoyLayout.margin : 24
         let compact = landscape || safeHeight < 650
         let floorInset: CGFloat = landscape ? 4 : min(62, max(24, (safeHeight - 500) * 0.2))
+        // Reallocate the bottom padding so the timeline and artwork stay anchored.
+        let transportDrop: CGFloat = landscape ? 0 : (compact ? 4 : 8)
         let count = previewCount(height: safeHeight, landscape: landscape)
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
@@ -221,8 +223,8 @@ struct PlayerView: View {
                     .id(track.id)
                     .padding(.top, showFullLyrics || landscape ? 0 : (count > 0 ? 8 : 26))
                 transportSection
-                    .padding(.top, compact ? 5 : 12)
-                    .padding(.bottom, floorInset)
+                    .padding(.top, (compact ? 5 : 12) + transportDrop)
+                    .padding(.bottom, floorInset - transportDrop)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 540)
