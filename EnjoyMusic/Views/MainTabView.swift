@@ -244,8 +244,7 @@ struct MainTabView: View {
                         }
                     }
                     .foregroundStyle(isSelected ? accentColor : Color.secondary)
-                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 48)
-                    .layoutPriority(isSelected ? 1 : 0)
+                    .frame(minWidth: isSelected ? 100 : 44, maxWidth: .infinity, minHeight: 48)
                     .background {
                         if isSelected {
                             Capsule()

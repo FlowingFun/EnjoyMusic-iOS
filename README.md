@@ -18,3 +18,21 @@ ENJOYMUSIC_API_BASE_URL="https://your-server.example/enjoy-music" ./scripts/buil
 ```
 
 Or run the **Build Unsigned iOS IPA** GitHub Actions workflow directly (configure optional repository secret `ENJOYMUSIC_API_BASE_URL` if you want the server URL pre-filled; otherwise enter your server URL on the login screen).
+
+## 界面预览与性能检查
+
+推送到 `codex/ios-*` 分支会运行 **iOS preview**。该工作流不配置服务器地址，不写入 Release，构建产物保留 7 天。下载 `EnjoyMusic-preview-*` 后解压，得到需要自行签名的测试 IPA。正式发布仍使用原有的 **Build Unsigned iOS IPA**。
+
+预览工作流在单独的模拟器工程副本中使用演示数据，生成首页、经典播放、沉浸播放、深色音乐库和设置截图。截图入口不会进入 IPA。在装有 Xcode 26 和 iPhone 模拟器的 Mac 上可以运行 `bash scripts/simulator-gallery.sh`，输出在 `build/gallery/screens/`。
+
+运行收藏查询基准测试需要 Swift 6。
+
+```bash
+mkdir -p build
+swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/FavoriteBenchmark.swift -o build/favorites
+build/favorites
+```
+
+测试在 50、500 和 1,500 首收藏中各查询 1,000 次，对照原先的线性查找，包含一次索引构建，逐项核对结果。此项耗时不代表启动、首播或界面帧率。
+
+真机回归时，在相同机型和系统上对比 Release 包。分别记录冷启动、点击播放到出声、快速切歌及滚动长列表时的卡顿和内存峰值。区分缓存命中和未命中。检查切换歌词、拖动进度、横屏、切歌、收起再展开、滚动位置恢复、后台播放和锁屏封面。关闭缓存后重新启动，确认设置仍显示关闭。

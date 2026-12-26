@@ -544,9 +544,8 @@ struct PlayerView: View {
         }
     }
 
-    // MARK: - Timeline + Quality / Scrubbing Lyric Preview (`mobile.css` lines 1031-1055)
 
-    // MARK: - Two-Row Transport (`mobile.css` lines 1600-1624, max-width 326pt)
+    // MARK: - Transport
 
     private func skipButton(direction: Int) -> some View {
         Button { player.step(direction) } label: {
@@ -584,7 +583,7 @@ struct PlayerView: View {
                 skipButton(direction: 1)
             }
 
-            // Row 2: Play Mode (25pt), Lyrics Icon (21x18pt + 36pt glass disc when active), Queue (25pt)
+            // Secondary controls
             HStack(spacing: 0) {
                 Button {
                     player.cycleMode()

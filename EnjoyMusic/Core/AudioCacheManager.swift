@@ -7,6 +7,8 @@ actor AudioCacheManager {
     private let fileManager = FileManager.default
     private let limitKey = "enjoymusic.audioCacheLimitMB"
     private let cacheDirectory: URL
+    private var generation = 0
+    private var pending: Set<URL> = []
 
     init() {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
@@ -15,8 +17,7 @@ actor AudioCacheManager {
     }
 
     var limitMB: Int {
-        let saved = UserDefaults.standard.integer(forKey: limitKey)
-        return saved > 0 ? saved : 100
+        max(0, UserDefaults.standard.object(forKey: limitKey) as? Int ?? 100)
     }
 
     func setLimitMB(_ mb: Int) {
@@ -29,6 +30,7 @@ actor AudioCacheManager {
     }
 
     func cachedFileURL(userId: Int64, trackKey: String, streamId: String?) -> URL? {
+        guard limitMB > 0 else { return nil }
         let url = fileURL(userId: userId, trackKey: trackKey, streamId: streamId)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
@@ -39,10 +41,14 @@ actor AudioCacheManager {
         let maxBytes = Int64(limitMB) * 1024 * 1024
         guard maxBytes > 0 else { return }
         let target = fileURL(userId: userId, trackKey: trackKey, streamId: streamId)
-        if fileManager.fileExists(atPath: target.path) { return }
+        guard !Task.isCancelled, !fileManager.fileExists(atPath: target.path),
+              pending.insert(target).inserted else { return }
+        defer { pending.remove(target) }
+        let started = generation
         do {
             let (tempURL, response) = try await URLSession.shared.download(from: remoteURL)
-            guard let http = response as? HTTPURLResponse,
+            guard !Task.isCancelled, started == generation, limitMB > 0,
+                  let http = response as? HTTPURLResponse,
                   http.statusCode == 200,
                   let contentType = http.value(forHTTPHeaderField: "Content-Type")?.lowercased(),
                   contentType.contains("audio/mpeg") || contentType.contains("audio/mp3") else {
@@ -79,6 +85,7 @@ actor AudioCacheManager {
     }
 
     func clearAll() {
+        generation += 1
         guard let items = try? fileManager.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) else { return }
         for item in items {
             try? fileManager.removeItem(at: item)

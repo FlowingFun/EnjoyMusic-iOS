@@ -39,7 +39,6 @@ struct ExploreView: View {
                     searchBar
                         .padding(.horizontal, 16)
 
-
                     if trimmedQuery.isEmpty {
                         if !account.searchHistory.isEmpty {
                             historySection

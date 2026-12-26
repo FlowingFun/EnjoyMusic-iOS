@@ -7,12 +7,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: preview-${{ github.ref }}-15
-  cancel-in-progress: false
+  group: preview-${{ github.ref }}-intel
+  cancel-in-progress: true
 
 jobs:
   preview:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
         with:

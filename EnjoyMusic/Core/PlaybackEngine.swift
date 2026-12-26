@@ -76,6 +76,7 @@ final class PlaybackEngine {
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
 
+    private var cacheTask: Task<Void, Never>?
     private var playGeneration: Int = 0
     private var lastProgressSyncAt: Date = .distantPast
     private var requestedArtworkURL: URL?
@@ -115,6 +116,7 @@ final class PlaybackEngine {
     }
 
     func resetOnLogout() {
+        playGeneration += 1
         flushListeningSample(completed: false, skipped: false)
         stopPlayer()
         queue = []
@@ -326,7 +328,7 @@ final class PlaybackEngine {
     }
 
     private func resolveAndPlay(track: Track, gen: Int, seekSeconds: Double, autoPlay: Bool) async {
-        let wantOriginal = (quality == .original)
+        var wantOriginal = (quality == .original)
         do {
             var response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: wantOriginal)
             guard gen == playGeneration else { return }
@@ -334,6 +336,7 @@ final class PlaybackEngine {
             if response.status == "unavailable" {
                 if wantOriginal {
                     quality = .standard
+                    wantOriginal = false
                     isSwitchingQuality = false
                     accountStore?.showToast("无损音质暂不可用，已切回标准音质")
                     response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: false)
@@ -379,13 +382,18 @@ final class PlaybackEngine {
                 playbackURL = cached
             } else {
                 playbackURL = remoteURL
+                guard gen == playGeneration else { return }
                 if !wantOriginal, let userId = accountStore?.user?.id {
-                    Task.detached(priority: .utility) {
+                    let streamId = response.streamId
+                    cacheTask = Task(priority: .utility) { [weak self] in
+                        // Never race the initial playback buffer or cache a quick skip.
+                        do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                        guard self?.playGeneration == gen, self?.player?.timeControlStatus == .playing else { return }
                         await AudioCacheManager.shared.cacheInBackground(
                             from: remoteURL,
                             userId: userId,
                             trackKey: targetTrack.id,
-                            streamId: response.streamId
+                            streamId: streamId
                         )
                     }
                 }
@@ -497,6 +505,8 @@ final class PlaybackEngine {
     }
 
     private func stopPlayer() {
+        cacheTask?.cancel()
+        cacheTask = nil
         if let observer = timeObserver, let player {
             player.removeTimeObserver(observer)
         }
