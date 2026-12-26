@@ -17,6 +17,8 @@ struct PlayerView: View {
     #else
     @State private var showFullLyrics = false
     #endif
+    @AppStorage(PlayerPreview.key) private var previewLines = PlayerPreview.defaultCount
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showQueueSheet = false
     @State private var showQualitySheet = false
     @State private var showMoreSheet = false
@@ -62,6 +64,21 @@ struct PlayerView: View {
                     mainPlayerStage(track: track, screen: screen)
                         .allowsHitTesting(!anySheetOpen)
                         .accessibilityHidden(anySheetOpen)
+                }
+
+                if let message = player.statusMessage, !message.isEmpty, !anySheetOpen {
+                    Text(message)
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(inkColor)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .enjoyGlass(cornerRadius: 18)
+                        .padding(.horizontal, 66)
+                        .padding(.top, showFullLyrics ? 72 : 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
 
                 if anySheetOpen {
@@ -148,8 +165,9 @@ struct PlayerView: View {
 
         let landscape = safeHeight < 450 && width > safeHeight
         let inset: CGFloat = width < 375 ? EnjoyLayout.margin : 24
-        let controlsHeight = min(348, max(260, safeHeight * 0.40))
-        let coverHeight = max(126, safeHeight - controlsHeight)
+        let compact = landscape || safeHeight < 650
+        let floorInset: CGFloat = landscape ? 4 : min(62, max(24, (safeHeight - 500) * 0.2))
+        let count = previewCount(height: safeHeight, landscape: landscape)
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
             if showFullLyrics {
@@ -174,32 +192,55 @@ struct PlayerView: View {
                     .padding(.bottom, 12)
                 }
                 .frame(maxWidth: width * 0.42)
-            } else if isImmersive {
-                immersiveArtwork(track, width: width, top: safeTop, height: min(coverHeight, width * 1.22 - safeTop, 710))
             } else {
-                classicArtwork(track, side: min(width - inset * 2, max(100, coverHeight - 52), 460))
-                    .frame(height: coverHeight)
+                // Artwork takes the remaining height. The controls keep their rhythm
+                // when switching between an instrumental, short lyrics and five lines.
+                GeometryReader { space in
+                    if isImmersive {
+                        immersiveArtwork(track, width: width, top: safeTop, height: space.size.height)
+                    } else {
+                        classicArtwork(track, side: min(width - inset * 2, max(1, space.size.height - 52), 460))
+                            .frame(height: space.size.height)
+                    }
+                }
             }
 
             VStack(spacing: 0) {
                 if !showFullLyrics {
-                    Spacer(minLength: 8)
                     trackInfo(track)
-                    Spacer(minLength: 4)
-                    if player.isLoadingLyrics || !player.lyrics.isEmpty { lyricPreview }
-                    Spacer(minLength: 2)
+                        .padding(.top, landscape ? 0 : (compact ? 10 : 14))
+                    if count > 0 {
+                        lyricPreview(count: count, compact: compact)
+                            .padding(.top, compact ? 8 : 18)
+                    }
                 }
                 PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
-                                 isLightTone: isLightTone, isScrubbing: $isScrubbing)
+                                 isLightTone: isLightTone, hint: modeHintText,
+                                 showQuality: { showQualitySheet = true },
+                                 isScrubbing: $isScrubbing)
                     .id(track.id)
+                    .padding(.top, showFullLyrics || landscape ? 0 : (count > 0 ? 8 : 26))
                 transportSection
-                    .padding(.top, landscape ? 6 : 16)
-                    .padding(.bottom, landscape ? 4 : (safeHeight > 720 ? 24 : 12))
+                    .padding(.top, compact ? 5 : 12)
+                    .padding(.bottom, floorInset)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 540)
-            .padding(.horizontal, inset)
+            .padding(.horizontal, landscape ? 12 : inset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func previewCount(height: CGFloat, landscape: Bool) -> Int {
+        let requested = min(PlayerPreview.choices.upperBound, max(0, previewLines))
+        guard requested > 0, player.isLoadingLyrics || !player.lyrics.isEmpty else { return 0 }
+        if landscape {
+            if height < 310 || (typeSize.isAccessibilitySize && height < 370) { return 0 }
+            return min(requested, height < 375 || typeSize > .large ? 1 : 3)
+        }
+        if height < 560 { return min(requested, typeSize > .large ? 1 : 3) }
+        if typeSize.isAccessibilitySize && height < 700 { return min(requested, 3) }
+        return requested
     }
 
     private var closeHandle: some View {
@@ -305,8 +346,8 @@ struct PlayerView: View {
                         )
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
-                        Text(track.artist)
-                            .font(EnjoyType.row)
+                        Text([track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(EnjoyType.metadata)
                             .foregroundStyle(mutedInkColor)
                             .lineLimit(1)
                     }
@@ -329,85 +370,76 @@ struct PlayerView: View {
             VStack(alignment: .leading, spacing: 4) {
                 MarqueeTitleText(text: track.title, font: EnjoyType.page, color: inkColor, tracking: 0)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                HStack(spacing: 7) {
-                    if !track.artist.isEmpty {
-                        artistSubtitle(track)
-                        Text("·").accessibilityHidden(true)
+                let artist = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+                let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !artist.isEmpty || !album.isEmpty {
+                    HStack(spacing: 6) {
+                        if !artist.isEmpty {
+                            if let ref = track.resolvedArtists.first(where: { !($0.id ?? "").isEmpty }),
+                               let id = ref.id {
+                                Button(artist) {
+                                    onNavigateCollection(.artist(source: track.catalogSource, id: id, title: ref.name))
+                                }
+                                .accessibilityHint("查看歌手")
+                            } else { Text(artist) }
+                        }
+                        if !artist.isEmpty && !album.isEmpty {
+                            Text("·").fixedSize().accessibilityHidden(true)
+                        }
+                        if !album.isEmpty {
+                            if let id = track.resolvedAlbumId {
+                                Button(album) {
+                                    onNavigateCollection(.album(source: track.catalogSource, id: id, title: album))
+                                }
+                                .accessibilityHint("查看专辑")
+                            } else { Text(album) }
+                        }
                     }
-                    qualityButton.layoutPriority(1)
+                    .buttonStyle(EnjoyPressStyle())
+                    .font(EnjoyType.row)
+                    .foregroundStyle(mutedInkColor)
+                    .lineLimit(1)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
-                .foregroundStyle(mutedInkColor)
-                .lineLimit(1)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             actionButtons(track)
         }
     }
 
-    @ViewBuilder
-    private func artistSubtitle(_ track: Track) -> some View {
-        if let artist = track.resolvedArtists.first(where: { !($0.id ?? "").isEmpty }), let id = artist.id {
-            Button {
-                onNavigateCollection(.artist(source: track.catalogSource, id: id, title: artist.name))
-            } label: {
-                Text(track.artist).font(EnjoyType.row)
-            }
-            .buttonStyle(EnjoyPressStyle())
-        } else {
-            Text(track.artist).font(EnjoyType.row)
-        }
-    }
-
-    @ViewBuilder
-    private var qualityButton: some View {
-        if player.isSwitchingQuality {
-            Text("切换中…").font(EnjoyType.metadata)
-        } else if player.originalAvailable {
-            Button { showQualitySheet = true } label: {
-                HStack(spacing: 4) {
-                    Text(player.quality.shortBadge).font(EnjoyType.metadata)
-                    Image(systemName: "chevron.down").enjoyIcon(.small)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(EnjoyPressStyle())
-            .padding(.vertical, -12)
-            .accessibilityHint("切换音乐品质")
-        } else {
-            Text(player.quality.shortBadge).font(EnjoyType.metadata)
-        }
-    }
-
-    private var lyricPreview: some View {
-        let index = max(0, player.activeLyricIndex)
-        let line = player.lyrics.indices.contains(index) ? player.lyrics[index].text : nil
-        return Button {
-            openFullLyricsIfAvailable()
-        } label: {
-            HStack(spacing: 8) {
-                if player.isLoadingLyrics && line == nil {
+    private func lyricPreview(count: Int, compact: Bool) -> some View {
+        let current = max(0, player.activeLyricIndex)
+        let lines = player.lyrics
+        let indices = PlayerPreview.window(count: lines.count, current: current, limit: count)
+        return Button(action: openFullLyricsIfAvailable) {
+            VStack(alignment: .leading, spacing: compact ? 4 : 7) {
+                if indices.isEmpty {
                     AudioWaveView(color: mutedInkColor, height: 14)
-                } else if let line {
-                    Image(systemName: "quote.bubble")
-                        .enjoyIcon(.compact)
-                    Text(line)
-                        .font(EnjoyType.row)
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: line)
+                } else {
+                    ForEach(indices, id: \.self) { index in
+                        let active = index == current
+                        Text(lines[index].text)
+                            .font(.callout.weight(active ? .medium : .regular))
+                            .foregroundStyle(active ? inkColor : mutedInkColor)
+                            .opacity(active ? 1 : (abs(index - current) == 1 ? 0.80 : 0.62))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .transition(.opacity)
+                    }
                 }
             }
-            .foregroundStyle(mutedInkColor)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: current)
+            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
+            .clipped()
             .contentShape(Rectangle())
         }
         .buttonStyle(EnjoyPressStyle())
-        .disabled(line == nil)
+        .disabled(indices.isEmpty)
         .accessibilityLabel("歌词")
-        .accessibilityValue(line ?? "暂无歌词")
-        .accessibilityHidden(line == nil)
+        .accessibilityValue(lines.indices.contains(current) ? lines[current].text : "")
+        .accessibilityHint("展开完整歌词")
+        .accessibilityHidden(indices.isEmpty)
     }
 
     private func actionButtons(_ track: Track) -> some View {
@@ -541,73 +573,59 @@ struct PlayerView: View {
 
     // MARK: - Transport
 
-    private func skipButton(direction: Int) -> some View {
-        Button { player.step(direction) } label: {
-            Image(systemName: direction < 0 ? "backward.end.fill" : "forward.end.fill")
-                .enjoyIcon(.skip)
-                .foregroundStyle(inkColor)
-                .frame(minWidth: EnjoyLayout.buttonSide, maxWidth: .infinity, minHeight: 58)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(EnjoyPressStyle(compact: true))
-        .accessibilityLabel(direction < 0 ? "上一首" : "下一首")
-    }
-
     private var transportSection: some View {
         HStack(spacing: 0) {
-            Button {
+            transportKey(player.playMode.symbolName, diameter: 45, size: 18,
+                         label: "播放模式，\(player.playMode.label)") {
                 player.cycleMode()
                 flashModeHint(player.playMode.label)
-            } label: {
-                Image(systemName: player.playMode.symbolName)
-                    .enjoyIcon(.action)
-                    .foregroundStyle(mutedInkColor)
-                    .frame(width: EnjoyLayout.buttonSide, height: 48)
-                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("播放模式，\(player.playMode.label)")
+            Spacer(minLength: 0)
+            transportKey("backward.end.fill", diameter: 52, size: 21, label: "上一首") {
+                player.step(-1)
+            }
+            Spacer(minLength: 0)
+            transportKey(player.isPlaying ? "pause.fill" : "play.fill", diameter: 68, size: 27,
+                         label: player.isPlaying ? "暂停" : "播放", primary: true) {
+                player.togglePlayPause()
+            }
+            Spacer(minLength: 0)
+            transportKey("forward.end.fill", diameter: 52, size: 21, label: "下一首") {
+                player.step(1)
+            }
+            Spacer(minLength: 0)
+            transportKey("list.bullet", diameter: 45, size: 18, label: "播放队列") {
+                showQueueSheet = true
+            }
+        }
+        .enjoyGlassGroup()
+    }
 
-            skipButton(direction: -1)
-            Button { player.togglePlayPause() } label: {
-                Group {
-                    if player.isLoading {
-                        AudioWaveView(color: inkColor, height: 21)
-                    } else {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .enjoyIcon(.play)
-                            .foregroundStyle(inkColor)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
+    private func transportKey(_ symbol: String, diameter: CGFloat, size: CGFloat,
+                              label: String, primary: Bool = false,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                if primary && player.isLoading {
+                    AudioWaveView(color: inkColor, height: 21)
+                } else {
+                    Image(systemName: symbol)
+                        .symbolRenderingMode(.monochrome)
+                        .font(.system(size: size, weight: .semibold, design: .rounded))
+                        .imageScale(.medium)
+                        .foregroundStyle(inkColor)
+                        .offset(x: symbol == "play.fill" ? 1.5 : 0)
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                .frame(width: 64, height: 64)
-                .enjoyGlassCircle()
-                .contentShape(Circle())
             }
-            .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
-            skipButton(direction: 1)
-
-            Button { showQueueSheet = true } label: {
-                Image(systemName: "list.bullet")
-                    .enjoyIcon(.action)
-                    .foregroundStyle(mutedInkColor)
-                    .frame(width: EnjoyLayout.buttonSide, height: 48)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("播放队列")
+            .frame(width: diameter, height: diameter)
+            .background(EnjoyTheme.pageBase(for: appColorScheme).opacity(primary ? 0.38 : 0.08), in: Circle())
+            .enjoyGlassCircle()
+            .fixedSize()
+            .contentShape(Circle())
         }
-        .buttonStyle(EnjoyPressStyle(compact: true))
-        .overlay(alignment: .top) {
-            if let hint = modeHintText ?? player.statusMessage, !hint.isEmpty {
-                Text(hint)
-                    .font(EnjoyType.metadata)
-                    .foregroundStyle(mutedInkColor)
-                    .lineLimit(1)
-                    .padding(.horizontal, 60)
-                    .offset(y: -32)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     // MARK: - Gestures & Helpers
@@ -647,7 +665,7 @@ struct PlayerView: View {
                 if dragIntent == nil {
                     let horizontal = abs(delta.width) > abs(delta.height) * 1.15
                     let fromEdge = value.startLocation.x - bounds.minX < 36
-                    let overControls = value.startLocation.y > bounds.maxY - 156
+                    let overControls = value.startLocation.y > bounds.maxY - (bounds.height < 450 ? 164 : 230)
                     if anySheetOpen || isScrubbing {
                         dragIntent = .ignore
                     } else if horizontal && fromEdge && delta.width > 0 {
@@ -706,6 +724,8 @@ private struct PlaybackTimeline: View {
     let inkColor: Color
     let mutedInkColor: Color
     let isLightTone: Bool
+    let hint: String?
+    let showQuality: () -> Void
     @Binding var isScrubbing: Bool
     @State private var scrubTime: Double = 0
     @GestureState private var touchingRail = false
@@ -718,12 +738,11 @@ private struct PlaybackTimeline: View {
         let seekable = player.duration.isFinite && player.duration > 0
         let total = seekable ? player.duration : 1
         let progress = seekable ? max(0, min(1, displayedTime / total)) : 0
-        let scrubLyric = isScrubbing ? player.lyricLine(at: scrubTime)?.text : nil
 
         return VStack(spacing: 0) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 6 : 3.5
-                let thumb: CGFloat = isScrubbing ? 15 : 10
+                let barHeight: CGFloat = isScrubbing ? 9 : 5.5
+                let thumb: CGFloat = isScrubbing ? 17 : 11
                 let width = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -772,22 +791,64 @@ private struct PlaybackTimeline: View {
                 player.seek(to: displayedTime + (direction == .increment ? 10 : -10))
             }
 
-            // Reserve the actual timestamp widths, including large text and long tracks.
-            HStack(spacing: 10) {
-                Text(Track.formatSeconds(displayedTime))
-                    .fixedSize()
-                Text(scrubLyric ?? "")
-                    .font(EnjoyType.caption)
-                    .foregroundStyle(inkColor)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity)
-                Text(seekable ? "-\(Track.formatSeconds(max(0, total - displayedTime)))" : "—")
-                    .fixedSize()
+            // Equal outer columns keep quality centered even across minute boundaries.
+            HStack(spacing: 6) {
+                timestamp(Track.formatSeconds(displayedTime), alignment: .leading)
+                timelineCenter
+                timestamp(seekable ? "-\(Track.formatSeconds(max(0, total - displayedTime)))" : "—",
+                          alignment: .trailing)
             }
             .font(EnjoyType.counter)
             .foregroundStyle(mutedInkColor)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .frame(minHeight: 18)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(height: EnjoyLayout.buttonSide)
+        }
+    }
+
+    private func timestamp(_ text: String, alignment: Alignment) -> some View {
+        Text(text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.70)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: alignment)
+    }
+
+    @ViewBuilder
+    private var timelineCenter: some View {
+        if isScrubbing, let lyric = player.lyricLine(at: scrubTime)?.text, !lyric.isEmpty {
+            Text(lyric)
+                .font(EnjoyType.caption)
+                .foregroundStyle(inkColor)
+                .lineLimit(1)
+                .frame(maxWidth: 150)
+                .layoutPriority(0.5)
+        } else if let message = hint, !message.isEmpty {
+            Text(message)
+                .font(EnjoyType.metadata)
+                .lineLimit(1)
+                .frame(maxWidth: 156)
+        } else {
+            let available = player.originalAvailable && !player.isSwitchingQuality
+            Button(action: showQuality) {
+                HStack(spacing: 4) {
+                    Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
+                        .font(EnjoyType.caption.weight(.medium))
+                        .lineLimit(1)
+                    if available {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(inkColor)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(inkColor.opacity(0.075), in: Capsule())
+                .frame(minHeight: EnjoyLayout.buttonSide)
+                .contentShape(Rectangle())
+            }
+            .fixedSize()
+            .buttonStyle(EnjoyPressStyle())
+            .disabled(!available)
+            .accessibilityHint(available ? "切换音乐品质" : "")
         }
     }
 }

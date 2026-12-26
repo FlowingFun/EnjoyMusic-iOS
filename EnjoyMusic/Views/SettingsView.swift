@@ -28,6 +28,7 @@ struct SettingsView: View {
     @State private var updateStatus = ""
     @State private var isCheckingUpdate = false
 
+    @AppStorage(PlayerPreview.key) private var previewLines = PlayerPreview.defaultCount
     @State private var showLogoutConfirm = false
 
     private let cacheOptions = [0, 50, 100, 150]
@@ -256,6 +257,22 @@ struct SettingsView: View {
                         )) {
                             ForEach(PlayerAppearance.allCases, id: \.rawValue) { style in
                                 Text(style.label).tag(style)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(accentColor)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: EnjoyLayout.actionHeight)
+
+                    HStack {
+                        Text("播放页歌词")
+                            .font(EnjoyType.row)
+                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                        Spacer()
+                        Picker("播放页歌词", selection: $previewLines) {
+                            ForEach(PlayerPreview.choices, id: \.self) { count in
+                                Text(count == 0 ? "不显示" : "\(count) 行").tag(count)
                             }
                         }
                         .pickerStyle(.menu)

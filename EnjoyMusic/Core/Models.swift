@@ -262,6 +262,20 @@ struct LyricLine: Codable, Identifiable, Equatable, Sendable {
     var id: String { "\(timeMs)-\(text)" }
 }
 
+enum PlayerPreview {
+    static let key = "playerLyricPreviewLines"
+    static let defaultCount = 3
+    static let choices = 0...5
+
+    /// Keep the current lyric near the middle; fill spare slots at both ends.
+    static func window(count: Int, current: Int, limit: Int) -> Range<Int> {
+        let size = min(count, max(0, min(choices.upperBound, limit)))
+        guard size > 0 else { return 0..<0 }
+        let start = min(count - size, max(0, current - (size - 1) / 2))
+        return start..<(start + size)
+    }
+}
+
 /// Playback highlighting, slider previews and line taps must share the same clock.
 enum LyricTimeline {
     static func index(in lines: [LyricLine], at seconds: Double, offsetMs: Int64) -> Int {
