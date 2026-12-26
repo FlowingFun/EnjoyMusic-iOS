@@ -29,7 +29,7 @@ struct HomeView: View {
                         HStack {
                             HStack(spacing: 9) {
                                 BrandMark(side: 40)
-                                Text("青柠音乐").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                                Text("轻柠音乐").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                             }
                             Spacer()
                             Button(action: onOpenProfile) {

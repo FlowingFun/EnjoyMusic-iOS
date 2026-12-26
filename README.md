@@ -1,4 +1,4 @@
-# 青柠音乐 · EnjoyMusic iOS
+# 轻柠音乐 · EnjoyMusic iOS
 
 Native SwiftUI iOS client for EnjoyMusic (iOS 17+, with native Liquid Glass on iOS 26+).
 

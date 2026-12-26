@@ -19,7 +19,7 @@ struct UserProfile: Codable, Equatable, Sendable {
     }
 
     var initial: String {
-        displayName.first.map { String($0).uppercased() } ?? "青"
+        displayName.first.map { String($0).uppercased() } ?? "轻"
     }
 }
 

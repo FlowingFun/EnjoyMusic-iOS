@@ -68,7 +68,7 @@ struct LoginView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
-                PageHeading(title: "青柠音乐")
+                PageHeading(title: "轻柠音乐")
                 VStack(spacing: 14) {
                     CoverImage(url: currentPoster.coverURL, cornerRadius: 18)
                         .frame(width: 212, height: 212)
@@ -211,7 +211,7 @@ struct LoginView: View {
                     Image(systemName: "music.note")
                         .font(.system(size: 16, weight: .bold))
                 }
-                Text(isRegistering ? "注册并进入青柠音乐" : "登录青柠音乐")
+                Text(isRegistering ? "注册并进入轻柠音乐" : "登录轻柠音乐")
                     .font(.system(size: 16, weight: .bold))
                     .tracking(0.6)
             }
