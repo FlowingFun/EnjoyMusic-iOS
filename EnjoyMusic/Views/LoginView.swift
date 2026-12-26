@@ -49,11 +49,11 @@ struct LoginView: View {
         GeometryReader { geo in
             let top = geo.safeAreaInsets.top
             let available = geo.size.height + top
-            let formHeight: CGFloat = isRegistering ? 430 : 362
-            let hero = max(top + 64, min(available * 0.51, available - formHeight, geo.size.width * 1.1))
+            let formHeight: CGFloat = isRegistering ? 372 : 304
+            let hero = max(top + 64, min(available * 0.55, available - formHeight, geo.size.width * 1.16))
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    LoginArtwork(topInset: top, initialAlbum: initialAlbum)
+                    LoginArtwork(formDepth: available - hero, initialAlbum: initialAlbum)
                         .frame(height: hero)
                         .overlay(alignment: .topTrailing) {
                             serverButton
@@ -62,16 +62,6 @@ struct LoginView: View {
                         }
 
                     VStack(spacing: 0) {
-                        HStack(spacing: 12) {
-                            BrandMark(side: 48)
-                            Text("轻柠音乐")
-                                .font(.system(.title, design: .rounded, weight: .bold))
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 4)
-                        .padding(.bottom, 24)
-
                         credentials
                         if let errorMessage {
                             Text(errorMessage)
@@ -80,8 +70,8 @@ struct LoginView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.top, 12)
                         }
-                        submitButton.padding(.top, 24)
-                        switchMode.padding(.top, 16)
+                        submitButton.padding(.top, 26)
+                        switchMode.padding(.top, 18)
                     }
                     .frame(maxWidth: 408)
                     .padding(.horizontal, 24)
@@ -121,7 +111,7 @@ struct LoginView: View {
     private var credentials: some View {
         VStack(spacing: 12) {
             row("person") {
-                TextField("用户名", text: $username, prompt: Text("用户名").foregroundColor(.secondary))
+                TextField("用户名", text: $username, prompt: Text("用户名").foregroundColor(.primary.opacity(0.68)))
                     .textContentType(.username)
                     .focused($focus, equals: .username)
                     .submitLabel(.next)
@@ -130,9 +120,9 @@ struct LoginView: View {
             row("lock") {
                 Group {
                     if revealPassword {
-                        TextField("密码", text: $password, prompt: Text("密码").foregroundColor(.secondary))
+                        TextField("密码", text: $password, prompt: Text("密码").foregroundColor(.primary.opacity(0.68)))
                     } else {
-                        SecureField("密码", text: $password, prompt: Text("密码").foregroundColor(.secondary))
+                        SecureField("密码", text: $password, prompt: Text("密码").foregroundColor(.primary.opacity(0.68)))
                     }
                 }
                 .focused($focus, equals: .password)
@@ -159,7 +149,7 @@ struct LoginView: View {
             }
             if isRegistering {
                 row("ticket") {
-                    TextField("24 位邀请码", text: $inviteCode, prompt: Text("24 位邀请码").foregroundColor(.secondary))
+                    TextField("24 位邀请码", text: $inviteCode, prompt: Text("24 位邀请码").foregroundColor(.primary.opacity(0.68)))
                         .focused($focus, equals: .invite)
                         .submitLabel(.go)
                         .onSubmit { submit() }
@@ -181,21 +171,25 @@ struct LoginView: View {
         .padding(.leading, 18)
         .padding(.trailing, 10)
         .frame(minHeight: 56)
-        .enjoyGlass(cornerRadius: 28)
+        .modifier(LoginGlass())
     }
 
     private var submitButton: some View {
         Button(action: submit) {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 if isSubmitting {
-                    ProgressView().tint(paper)
+                    ProgressView().frame(width: 34, height: 34)
+                } else {
+                    BrandMark(side: 34)
                 }
-                Text(isRegistering ? "注册并登录" : "登录")
-                    .font(.headline)
+                Text(isRegistering ? "注册并登录轻柠音乐" : "登录轻柠音乐")
+                    .font(.system(.headline, design: .rounded, weight: .bold))
             }
-            .foregroundStyle(paper)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .modifier(LoginButtonGlass())
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .contentShape(Capsule())
+            .modifier(LoginGlass(prominent: true))
         }
         .buttonStyle(.plain)
     }
@@ -213,10 +207,10 @@ struct LoginView: View {
         } label: {
             Text(isRegistering ? "已有账号？返回登录" : "使用邀请码注册")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(accent)
+                .foregroundStyle(.primary.opacity(0.82))
                 .padding(.horizontal, 20)
                 .frame(minHeight: 44)
-                .enjoyGlass(cornerRadius: 22, interactive: true)
+                .modifier(LoginGlass())
         }
         .buttonStyle(.plain)
     }
@@ -268,8 +262,7 @@ private struct LoginArtwork: View {
     @State private var selection: LoginAlbum?
     @State private var artwork: UIImage?
     @State private var caption = "海边"
-    let topInset: CGFloat
-
+    let formDepth: CGFloat
     let initialAlbum: LoginAlbum?
     private var album: LoginAlbum {
         selection ?? initialAlbum ?? (scheme == .dark ? .thirty : .lover)
@@ -284,28 +277,35 @@ private struct LoginArtwork: View {
         let paper = EnjoyTheme.pageBase(for: scheme)
         GeometryReader { geo in
             let size = geo.size
-            // Extend the cover's colors behind the status bar and under the glass fields.
+            // Keep the actual cover flush with the top. Only its lower edge
+            // dissolves into an enlarged, defocused copy beneath the controls.
+            let blend = min(132, size.height * 0.34)
+            let depth = max(390, formDepth + 64)
             cover.resizable().scaledToFill()
-                .frame(width: size.width, height: size.height + 240)
+                .frame(width: size.width, height: depth + blend)
                 .clipped()
-                .blur(radius: 44)
-                .opacity(scheme == .dark ? 0.32 : 0.25)
-                .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                .blur(radius: 30, opaque: true)
+                .saturation(1.28)
+                .overlay {
+                    LinearGradient(stops: [
+                        .init(color: paper.opacity(0.16), location: 0),
+                        .init(color: paper.opacity(0.48), location: 0.28),
+                        .init(color: paper.opacity(0.54), location: 0.63),
+                        .init(color: paper, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .offset(y: size.height - blend)
                 .allowsHitTesting(false)
 
             cover.resizable().scaledToFill()
-                .frame(width: size.width, height: max(1, size.height - topInset * 0.58))
+                .frame(width: size.width, height: size.height)
                 .clipped()
-                .mask(LinearGradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black, location: 0.11),
-                    .init(color: .black, location: 0.72),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .top, endPoint: .bottom))
-                .padding(.top, topInset * 0.58)
-                .overlay(alignment: .top) {
-                    LinearGradient(colors: [paper.opacity(0.64), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: topInset + 18)
+                .mask(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: blend)
+                    }
                 }
         }
         .contentShape(Rectangle())
@@ -336,26 +336,53 @@ private struct LoginArtwork: View {
     }
 }
 
-private struct LoginButtonGlass: ViewModifier {
+/// Clear glass keeps the changing artwork visible. The rim is drawn inside
+/// the control so the native lens can still refract the album at its edges.
+private struct LoginGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorScheme) private var scheme
+    var prominent = false
 
     func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), !opaque {
-            content.glassEffect(.regular.tint(Color.primary.opacity(0.88)).interactive(), in: Capsule())
+        if opaque {
+            content.background(EnjoyTheme.cardSurface(for: scheme), in: Capsule())
         } else {
-            fallback(content)
+            lens(content)
+                .overlay {
+                    Capsule().strokeBorder(
+                        LinearGradient(colors: [
+                            .white.opacity(0.94), .white.opacity(0.18),
+                            .white.opacity(0.06), .white.opacity(0.76)
+                        ], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: prominent ? 1.4 : 0.9
+                    )
+                    .allowsHitTesting(false)
+                }
+                .shadow(color: .black.opacity(prominent ? 0.13 : 0.06),
+                        radius: prominent ? 14 : 8, y: prominent ? 7 : 4)
         }
-        #else
-        fallback(content)
-        #endif
     }
 
-    private func fallback(_ content: Content) -> some View {
-        content
-            .background(Color.primary.opacity(opaque ? 1 : 0.88), in: Capsule())
-            .background(.thinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.75))
+    @ViewBuilder
+    private func lens(_ content: Content) -> some View {
+        let tint = EnjoyTheme.pageBase(for: scheme)
+        let label = content.background(
+            LinearGradient(colors: [
+                tint.opacity(prominent ? 0.56 : 0.32),
+                tint.opacity(prominent ? 0.20 : 0.10),
+                tint.opacity(prominent ? 0.40 : 0.22)
+            ], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: Capsule()
+        )
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            label.glassEffect(.clear.interactive(), in: Capsule())
+        } else {
+            label.background(.ultraThinMaterial, in: Capsule())
+        }
+        #else
+        label.background(.ultraThinMaterial, in: Capsule())
+        #endif
     }
 }
 
