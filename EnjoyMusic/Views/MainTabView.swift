@@ -8,7 +8,7 @@ enum MainTab: String, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .home: return "乐己"
+        case .home: return "青柠音乐"
         case .explore: return "发现"
         case .library: return "音乐库"
         case .settings: return "设置"

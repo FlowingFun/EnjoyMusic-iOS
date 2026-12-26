@@ -89,7 +89,7 @@ struct AccountAvatar: View {
             if let image = account.avatarImage {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Text(account.user?.initial ?? "乐")
+                Text(account.user?.initial ?? "青")
                     .font(.system(size: side / 3 + 2, weight: .bold))
                     .foregroundStyle(accent)
                     .frame(width: side, height: side)
@@ -99,6 +99,19 @@ struct AccountAvatar: View {
         .frame(width: side, height: side)
         .clipShape(Circle())
     }
+}
+
+/// Use the system launch layout while restoring the session, with no extra delay.
+struct LaunchBrandView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        let screen = UIStoryboard(name: "LaunchScreen", bundle: .main)
+        let controller = screen.instantiateInitialViewController() ?? UIViewController()
+        controller.view.isAccessibilityElement = true
+        controller.view.accessibilityLabel = "青柠音乐，听见自己"
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
 struct BrandMark: View {
@@ -118,7 +131,7 @@ struct PageHeading: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if title == "乐己" { BrandMark(side: 50) }
+            if title == "青柠音乐" { BrandMark(side: 50) }
             Text(title)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)

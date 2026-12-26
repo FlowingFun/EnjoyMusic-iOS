@@ -21,7 +21,7 @@ xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuratio
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
 container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
-for screen in home classic lyrics immersive library settings; do
+for screen in launch launch-dark home classic lyrics immersive library settings; do
     ready="$container/Documents/ready-$screen"
     rm -f "$ready"
     SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios

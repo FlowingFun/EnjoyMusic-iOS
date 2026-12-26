@@ -30,7 +30,7 @@ private struct RootContainerView: View {
     var body: some View {
         ZStack {
             if account.isBootstrapping {
-                LaunchBrandView()
+                LaunchBrandView().ignoresSafeArea()
             } else if account.isSignedIn {
                 MainTabView()
                     .tint(account.accentPreset.color(for: colorScheme))
@@ -60,16 +60,5 @@ private struct RootContainerView: View {
                 player.resetOnLogout()
             }
         }
-    }
-}
-
-private struct LaunchBrandView: View {
-    var body: some View {
-        ZStack {
-            Color("LaunchBackground")
-                .ignoresSafeArea()
-            BrandMark(side: 96)
-        }
-        .ignoresSafeArea()
     }
 }

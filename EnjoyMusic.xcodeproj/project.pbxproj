@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AD8A104D806DA926413631AF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = F42AAF17DB6C26E8AD053C8C /* LaunchScreen.storyboard */; };
 		79F3E8F3A89E68117A6E7621 /* AudioWaveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFAFE2759EF2999088ACB0DB /* AudioWaveView.swift */; };
 		D022D2C5584E305D5B1B4D03 /* CoverImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE1C214475B15EB9DD50DB82 /* CoverImage.swift */; };
 		81BA47B1210473FA6C3C4F1D /* FloatingMiniPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A40C790BD0181AD069C697 /* FloatingMiniPlayer.swift */; };
@@ -35,6 +36,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		F42AAF17DB6C26E8AD053C8C /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		DFAFE2759EF2999088ACB0DB /* AudioWaveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioWaveView.swift"; sourceTree = "<group>"; };
 		DE1C214475B15EB9DD50DB82 /* CoverImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CoverImage.swift"; sourceTree = "<group>"; };
 		98A40C790BD0181AD069C697 /* FloatingMiniPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingMiniPlayer.swift"; sourceTree = "<group>"; };
@@ -91,6 +93,7 @@
 				A0CD9DA7E3299E7F5D446D33 /* Components */,
 				62C3611D10A3A15BA64889D7 /* Views */,
 				B0CAE9DBF08723A33CE40815 /* Assets.xcassets */,
+				F42AAF17DB6C26E8AD053C8C /* LaunchScreen.storyboard */,
 				CA029650853C7DDA3EFE477F /* Info.plist */,
 			);
 			path = EnjoyMusic;
@@ -208,6 +211,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7BFC566765CCA0C86C6DB5F1 /* Assets.xcassets in Resources */,
+				AD8A104D806DA926413631AF /* LaunchScreen.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -297,7 +301,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;
@@ -319,7 +323,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;

@@ -32,11 +32,17 @@ struct SimulatorGallery: App {
 
     var body: some Scene {
         WindowGroup {
-            MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
-                        initialHome: GalleryProtocol.home)
-                .environment(account)
-                .environment(player)
-                .preferredColorScheme(screen == "library" ? .dark : .light)
+            Group {
+                if screen.hasPrefix("launch") {
+                    LaunchBrandView().ignoresSafeArea()
+                } else {
+                    MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
+                                initialHome: GalleryProtocol.home)
+                        .environment(account)
+                        .environment(player)
+                }
+            }
+                .preferredColorScheme(["library", "launch-dark"].contains(screen) ? .dark : .light)
                 .onAppear {
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
                     try? Data().write(to: ready, options: .atomic)

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23094" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="D3H-h3-0ke">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23084"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="tne-QT-ifu">
+            <objects>
+                <viewController id="D3H-h3-0ke" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="LaunchMist" translatesAutoresizingMaskIntoConstraints="NO" id="n5X-dZ-2ox">
+                                <rect key="frame" x="0" y="0" width="393" height="852"/>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchSignature" translatesAutoresizingMaskIntoConstraints="NO" id="y3E-f7-slg">
+                                <rect key="frame" x="0" y="316.5" width="393" height="177"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" secondItem="y3E-f7-slg" secondAttribute="height" multiplier="20:9" id="H1z-DF-4wO"/>
+                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="560" id="r8b-Oq-eZ1"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchBadge" translatesAutoresizingMaskIntoConstraints="NO" id="NRm-zH-u1A">
+                                <rect key="frame" x="121.5" y="740" width="38" height="38"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="38" id="Xuj-Bg-tUo"/>
+                                    <constraint firstAttribute="height" constant="38" id="NB5-r2-5jW"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchName" translatesAutoresizingMaskIntoConstraints="NO" id="brd-mN-8Bv">
+                                <rect key="frame" x="167.5" y="745" width="104" height="28"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="104" id="ohp-R7-x3a"/>
+                                    <constraint firstAttribute="height" constant="28" id="rhx-CJ-Us3"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
+                        <color key="backgroundColor" name="LaunchBackground"/>
+                        <constraints>
+                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="xOz-9U-pSs"/>
+                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="jgJ-RH-n75"/>
+                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="AYh-NB-2lG"/>
+                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="n4p-JV-J4t"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="4zA-OI-x2t"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" multiplier="0.95" id="RHq-QN-jQr"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" priority="850" id="p1e-M4-A3Z"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="width" relation="lessThanOrEqual" secondItem="Ze5-6b-2t3" secondAttribute="height" multiplier="1.05" id="5jn-SQ-RJP"/>
+                            <constraint firstItem="NRm-zH-u1A" firstAttribute="top" relation="greaterThanOrEqual" secondItem="y3E-f7-slg" secondAttribute="bottom" constant="10" id="OVW-7L-oX8"/>
+                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" constant="-56" id="VgX-Id-kvj"/>
+                            <constraint firstItem="6Tk-OE-BBY" firstAttribute="bottom" secondItem="NRm-zH-u1A" secondAttribute="bottom" priority="950" constant="40" id="ut5-nx-W2E"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="centerY" secondItem="NRm-zH-u1A" secondAttribute="centerY" id="hZG-3y-Gzw"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="leading" secondItem="NRm-zH-u1A" secondAttribute="trailing" constant="8" id="RNe-dZ-Xbb"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="OQW-O6-v6p" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="LaunchBadge" width="40" height="40"/>
+        <image name="LaunchMist" width="390" height="844"/>
+        <image name="LaunchSignature" width="400" height="180"/>
+        <namedColor name="LaunchBackground">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </namedColor>
+        <image name="LaunchName" width="104" height="28"/>
+    </resources>
+</document>

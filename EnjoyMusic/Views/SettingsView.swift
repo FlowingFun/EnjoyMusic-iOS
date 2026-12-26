@@ -398,7 +398,7 @@ struct SettingsView: View {
                     }
                 }
 
-                settingsRow(title: "打开乐己 iOS 分发页") {
+                settingsRow(title: "打开青柠音乐 iOS 分发页") {
                     if let url = URL(string: "\(APIClient.shared.baseURL)/ios/") {
                         openURL(url)
                     }
