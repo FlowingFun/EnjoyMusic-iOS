@@ -156,8 +156,7 @@ struct PlayerView: View {
                 }
                 .transition(.opacity)
             } else if landscape {
-                VStack(spacing: 6) {
-                    closeHandle
+                VStack(spacing: 0) {
                     Button { openFullLyricsIfAvailable() } label: {
                         CrossfadeCoverArtwork(image: player.currentCoverImage,
                                               fallbackURL: track.resolvedCoverURL,
@@ -205,6 +204,13 @@ struct PlayerView: View {
             .padding(.horizontal, landscape ? 12 : inset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            if !showFullLyrics {
+                GlassDismissButton(symbol: "chevron.down", label: "收起播放页", action: onDismiss)
+                    .padding(.leading, 16)
+                    .padding(.top, 4)
+            }
+        }
     }
 
     private func previewCount(height: CGFloat, landscape: Bool) -> Int {
@@ -219,21 +225,11 @@ struct PlayerView: View {
         return requested
     }
 
-    private var closeHandle: some View {
-        Button(action: onDismiss) {
-            Capsule().fill(mutedInkColor.opacity(0.6))
-                .frame(width: 42, height: 5)
-                .frame(width: 96, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel("收起播放页")
-    }
-
     // MARK: - Cover layouts
 
     private func classicArtwork(_ track: Track, side: CGFloat) -> some View {
         VStack(spacing: 0) {
-            closeHandle
+            Color.clear.frame(height: 52)
             Spacer(minLength: 0)
             Button { openFullLyricsIfAvailable() } label: {
                 CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
@@ -272,24 +268,6 @@ struct PlayerView: View {
                 .buttonStyle(EnjoyPressStyle())
                 .accessibilityLabel("展开完整歌词")
             }
-            .overlay(alignment: .topLeading) {
-                closeButton.padding(.leading, 15).padding(.top, 4)
-            }
-    }
-
-    // MARK: - Headers & Chrome Buttons
-
-    private var closeButton: some View {
-        Button {
-            onDismiss()
-        } label: {
-            Image(systemName: "chevron.down")
-                .enjoyIcon(.compact)
-                .foregroundStyle(inkColor)
-                .mediaDisc(EnjoyLayout.buttonSide, scheme: appColorScheme, primary: true)
-        }
-        .buttonStyle(EnjoyPressStyle(compact: true))
-        .accessibilityLabel("收起播放页")
     }
 
     private func lyricsHeader(_ track: Track) -> some View {
@@ -559,7 +537,7 @@ struct PlayerView: View {
             .disabled(!player.canGoBack)
             .opacity(player.canGoBack ? 1 : 0.4)
             Spacer(minLength: 0)
-            transportKey(player.isPlaying ? "pause.fill" : "play.fill", diameter: 68, size: 27,
+            transportKey(player.isPlaying ? "pause.fill" : "play.fill", diameter: EnjoyLayout.playSide, size: 27,
                          label: player.isPlaying ? "暂停" : "播放", primary: true) {
                 player.togglePlayPause()
             }
@@ -595,14 +573,14 @@ struct PlayerView: View {
                         glyph
                     }
                 }
-                .mediaDisc(diameter, scheme: appColorScheme, primary: true)
+                .mediaDisc(diameter)
             } else {
                 glyph
                     .frame(width: diameter, height: diameter)
                     .contentShape(Circle())
             }
         }
-        .buttonStyle(EnjoyPressStyle(compact: true))
+        .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: primary))
         .accessibilityLabel(label)
     }
 

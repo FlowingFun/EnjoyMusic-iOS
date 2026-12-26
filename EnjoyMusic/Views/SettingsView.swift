@@ -153,6 +153,7 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
                     .accessibilityLabel("更换头像")
 
                     VStack(alignment: .leading, spacing: 3) {
@@ -452,7 +453,7 @@ struct SettingsView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(EnjoyPressStyle())
+        .buttonStyle(EnjoyPressStyle(hasGlass: selected))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -599,7 +600,7 @@ struct InviteManagementView: View {
                     .enjoyGlass(cornerRadius: 24, interactive: true)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(EnjoyPressStyle())
+                .buttonStyle(EnjoyPressStyle(hasGlass: true))
                 .disabled(busy)
 
                 if let errorMessage {

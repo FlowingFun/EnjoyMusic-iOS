@@ -38,6 +38,8 @@ struct CollectionDetailView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var showDescription = false
+    @State private var showManagement = false
+    @State private var pendingManagement: (() -> Void)?
     @State private var stickyProgress: Double = 0
 
     private var isImmersive: Bool {
@@ -161,6 +163,24 @@ struct CollectionDetailView: View {
                             .font(EnjoyType.section)
                             .lineLimit(1)
                             .opacity(stickyProgress)
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showManagement, onDismiss: {
+            let action = pendingManagement
+            pendingManagement = nil
+            action?()
+        }) {
+            if let owned {
+                FrostedPanel(title: "管理歌单", cover: decodedHeroImage, coverURL: heroImageURL) {
+                    PanelChoice(title: "重命名歌单", icon: "pencil", selected: false) {
+                        pendingManagement = owned.rename
+                        showManagement = false
+                    }
+                    PanelChoice(title: "删除歌单", icon: "trash", selected: false) {
+                        pendingManagement = owned.delete
+                        showManagement = false
                     }
                 }
             }
@@ -624,17 +644,16 @@ struct CollectionDetailView: View {
             HStack(spacing: 20) {
                 aboutCircleButton(onDark: isImmersive)
                 playCircleButton(onDark: isImmersive)
-                if let owned {
-                    Menu {
-                        Button("重命名歌单", systemImage: "pencil", action: owned.rename)
-                        Button("删除歌单", systemImage: "trash", role: .destructive, action: owned.delete)
+                if owned != nil {
+                    Button {
+                        showManagement = true
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 21, weight: .semibold, design: .rounded))
                             .foregroundStyle(.primary)
-                            .mediaDisc(52, scheme: colorScheme)
+                            .mediaDisc(52)
                     }
-                    .buttonStyle(EnjoyPressStyle(compact: true))
+                    .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
                     .accessibilityLabel("管理歌单")
                 } else {
                     favoriteCircleButton(page: page, onDark: isImmersive)
@@ -667,9 +686,9 @@ struct CollectionDetailView: View {
             Image(systemName: "info")
                 .font(.system(size: 21, weight: .semibold, design: .rounded))
                 .foregroundStyle(onDark ? .white : .primary)
-                .mediaDisc(52, scheme: colorScheme)
+                .mediaDisc(52)
         }
-        .buttonStyle(EnjoyPressStyle(compact: true))
+        .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
         .accessibilityLabel("查看简介")
     }
 
@@ -682,9 +701,9 @@ struct CollectionDetailView: View {
                 .font(.system(size: 27, weight: .semibold, design: .rounded))
                 .foregroundStyle(onDark ? .white : .primary)
                 .offset(x: 1.5)
-                .mediaDisc(68, scheme: colorScheme, primary: true)
+                .mediaDisc(EnjoyLayout.playSide)
         }
-        .buttonStyle(EnjoyPressStyle(compact: true))
+        .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
         .disabled(primaryPlayTracks.isEmpty)
         .accessibilityLabel("播放")
     }
@@ -702,9 +721,9 @@ struct CollectionDetailView: View {
             Task { await account.toggleSavedCollection(item) }
         } label: {
             FavoriteHeart(isSaved: isSaved, ink: onDark ? .white : .primary)
-                .mediaDisc(52, scheme: colorScheme)
+                .mediaDisc(52)
         }
-        .buttonStyle(EnjoyPressStyle(compact: true))
+        .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
         .accessibilityLabel(isSaved ? "取消收藏" : "收藏")
     }
 

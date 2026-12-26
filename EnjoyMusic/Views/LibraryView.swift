@@ -301,10 +301,9 @@ private struct PlaylistsDirectoryView: View {
                                 Image(systemName: "plus")
                                     .enjoyIcon(.action)
                                     .foregroundStyle(accentColor)
-                                    .frame(width: 46, height: 46)
-                                    .enjoyGlassCircle()
+                                    .mediaDisc()
                             }
-                            .buttonStyle(EnjoyPressStyle(compact: true))
+                            .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
                             .accessibilityLabel("新建歌单")
                         }
                     }

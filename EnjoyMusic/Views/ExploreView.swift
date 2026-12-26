@@ -133,6 +133,7 @@ struct ExploreView: View {
                         account.clearSearchHistory()
                         isEditingHistory = false
                     }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
                     .font(EnjoyType.caption)
                     .foregroundStyle(accentColor)
                     .padding(.trailing, 8)
@@ -221,7 +222,7 @@ struct ExploreView: View {
                     Text(chartsError)
                 } actions: {
                     Button("重试") { Task { await loadCharts() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(EnjoyPressStyle(pill: true))
                 }
                 .padding(.top, 24)
             } else {
