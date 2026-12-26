@@ -693,6 +693,7 @@ struct PlayerView: View {
 
 /// Keep AVPlayer time changes scoped to the controls that actually display time.
 private struct PlaybackTimeline: View {
+    @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     let inkColor: Color
     let mutedInkColor: Color
@@ -716,7 +717,7 @@ private struct PlaybackTimeline: View {
                         .fill(inkColor.opacity(isLightTone ? 0.14 : 0.24))
                         .frame(height: barHeight)
                     Capsule()
-                        .fill(EnjoyTheme.lime)
+                        .fill(account.accentPreset.color(for: isLightTone ? .light : .dark))
                         .frame(width: max(barHeight, width * progress), height: barHeight)
                     Circle()
                         .fill(inkColor)

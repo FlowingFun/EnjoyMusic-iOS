@@ -17,9 +17,8 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
 }
 
 enum EnjoyTheme {
-    // Keep the shared default key when syncing the iOS lime accent.
     static let accentPresets: [AccentPreset] = [
-        AccentPreset(id: "blue", label: "青柠", swatchHex: "#b1df21", lightHex: "#526800", darkHex: "#c1ed40"),
+        AccentPreset(id: "blue", label: "海盐蓝", swatchHex: "#238eed", lightHex: "#1165ca", darkHex: "#75caff"),
         AccentPreset(id: "iris", label: "鸢尾花紫", swatchHex: "#a25bff", lightHex: "#6e00ff", darkHex: "#d1adff"),
         AccentPreset(id: "matcha", label: "抹茶绿", swatchHex: "#b6d80b", lightHex: "#526105", darkHex: "#cfe55e"),
         AccentPreset(id: "avocado", label: "牛油果绿", swatchHex: "#92b21e", lightHex: "#506211", darkHex: "#b7cc6b"),
@@ -31,7 +30,6 @@ enum EnjoyTheme {
         AccentPreset(id: "imac_green", label: "森林绿", swatchHex: "#3e935c", lightHex: "#2b6640", darkHex: "#87cca0"),
     ]
 
-    static let lime = Color(hex: "#a6d414")
     static let favoriteRed = Color(hex: "#e34056")
 
     static func pageBase(for scheme: ColorScheme) -> Color {
