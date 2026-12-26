@@ -216,7 +216,7 @@ struct MarqueeTitleText: View {
 private struct PanelHeight: CustomPresentationDetent {
     static func height(in context: Context) -> CGFloat? {
         guard context.maxDetentValue >= 500 else { return nil }
-        return context.maxDetentValue * 0.56
+        return context.maxDetentValue * 0.59
     }
 }
 
@@ -239,25 +239,22 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
             content()
         }
         .frame(maxWidth: 580, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity)
         .foregroundStyle(EnjoyTheme.ink(scheme))
-        .background {
+        // Use the system sheet as the only glass boundary. Its background
+        // extends behind the bottom safe area without adding a second card.
+        .presentationBackground {
             PosterBackground(
                 cover: cover ?? (coverURL == nil ? player?.currentCoverImage : nil),
                 url: coverURL ?? (cover == nil ? player?.currentTrack?.thumbnailCoverURL : nil)
             )
-                .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
-                .opacity(0.94)
-                .padding(1)
+            .opacity(0.91)
         }
-        .enjoyGlass(cornerRadius: 30)
-        .padding(.horizontal, 10)
-        .padding(.bottom, verticalSize == .compact ? 4 : 10)
         .presentationDetents([.custom(PanelHeight.self), .large])
         .presentationContentInteraction(.scrolls)
         .presentationCompactAdaptation(.sheet)
         .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(0)
-        .presentationBackground(.clear)
+        .presentationCornerRadius(30)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onClose)
     }
