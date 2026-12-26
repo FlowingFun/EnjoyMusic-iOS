@@ -88,6 +88,7 @@ struct LibraryView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    .enjoyGlassGroup()
                     .padding(.horizontal, EnjoyLayout.margin)
 
                     Button {
@@ -104,7 +105,7 @@ struct LibraryView: View {
                         .paperPanel(colorScheme)
                         .padding(.horizontal, EnjoyLayout.margin)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle())
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
@@ -131,7 +132,7 @@ struct LibraryView: View {
                                     .foregroundStyle(.secondary)
                                     .frame(minHeight: 36)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(EnjoyPressStyle(compact: true))
                             }
                         }
 
@@ -186,7 +187,7 @@ struct LibraryView: View {
                 .enjoyIcon(.category)
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 .frame(width: 54, height: 54)
-                .background(Color.primary.opacity(0.045), in: Circle())
+                .enjoyGlassCircle()
                 .padding(.bottom, 4)
             Text(title).font(EnjoyType.row.weight(.medium))
             Text(count).font(EnjoyType.counter).foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
@@ -232,7 +233,7 @@ private struct TrackCollectionListView: View {
                                     .padding(.vertical, 8)
                                     .background(accentColor.opacity(0.12), in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(EnjoyPressStyle())
                         }
                         .padding(.horizontal, EnjoyLayout.margin)
                         .padding(.bottom, 4)
@@ -276,6 +277,7 @@ private struct PlaylistsDirectoryView: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = 0
     @State private var showCreate = false
     @State private var newName = ""
@@ -332,7 +334,7 @@ private struct PlaylistsDirectoryView: View {
                                     } label: {
                                         playlistCard(coverURL: list.tracks.first?.thumbnailCoverURL, title: list.name)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(EnjoyPressStyle())
                                 }
                             }
                             .padding(.horizontal, EnjoyLayout.margin)
@@ -349,7 +351,7 @@ private struct PlaylistsDirectoryView: View {
                                     } label: {
                                         playlistCard(coverURL: item.coverUrl.flatMap(URL.init), title: item.name)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(EnjoyPressStyle())
                                 }
                             }
                             .padding(.horizontal, EnjoyLayout.margin)
@@ -372,7 +374,7 @@ private struct PlaylistsDirectoryView: View {
 
     private func segmentButton(title: String, index: Int) -> some View {
         Button {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                 tab = index
             }
         } label: {
@@ -380,13 +382,12 @@ private struct PlaylistsDirectoryView: View {
                 .font(EnjoyType.row.weight(tab == index ? .semibold : .regular))
                 .foregroundStyle(tab == index ? accentColor : .secondary)
                 .frame(maxWidth: .infinity)
-                .frame(minHeight: 38)
-                .background(
-                    tab == index ? accentColor.opacity(0.12) : .clear,
-                    in: Capsule()
-                )
+                .frame(minHeight: EnjoyLayout.buttonSide)
+                .background(tab == index ? accentColor.opacity(0.12) : .clear, in: Capsule())
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
+        .accessibilityAddTraits(tab == index ? .isSelected : [])
     }
 
     private func playlistCard(coverURL: URL?, title: String) -> some View {
@@ -448,7 +449,7 @@ private struct UserPlaylistDetailView: View {
                                         .padding(.vertical, 8)
                                         .background(accentColor.opacity(0.12), in: Capsule())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(EnjoyPressStyle())
                             }
                             .padding(.horizontal, EnjoyLayout.margin)
                             .padding(.bottom, 4)
@@ -564,7 +565,7 @@ private struct SavedCollectionsListView: View {
                                 .padding(.horizontal, 4)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(EnjoyPressStyle())
                         }
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
@@ -590,7 +591,7 @@ private struct SavedCollectionsListView: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(EnjoyPressStyle())
                         }
                     }
                     .padding(.horizontal, EnjoyLayout.margin)

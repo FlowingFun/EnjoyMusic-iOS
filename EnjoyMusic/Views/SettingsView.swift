@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var nicknameInput = ""
     @State private var showNicknameSheet = false
@@ -137,7 +138,7 @@ struct SettingsView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .background(accentColor.opacity(0.12), in: Capsule())
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
                     }
                 }
                 .padding(.horizontal, 16)
@@ -183,7 +184,7 @@ struct SettingsView: View {
                     .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle())
                 .disabled(isGeneratingInvite)
 
                 if let code = generatedInvite {
@@ -216,6 +217,7 @@ struct SettingsView: View {
                 }
                 .padding(5)
                 .paperPanel(colorScheme)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: account.themePreference.rawValue)
 
                 VStack(spacing: 0) {
                     NavigationLink {
@@ -241,7 +243,7 @@ struct SettingsView: View {
                         .frame(minHeight: EnjoyLayout.actionHeight)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle())
 
                     HStack {
                         Text("播放页样式")
@@ -321,7 +323,7 @@ struct SettingsView: View {
                     .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle())
                 .disabled(cacheUsedBytes == 0)
             }
             .paperPanel(colorScheme)
@@ -366,7 +368,7 @@ struct SettingsView: View {
                     .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle())
                 .disabled(isCheckingUpdate)
 
                 if let update = availableUpdate {
@@ -396,7 +398,7 @@ struct SettingsView: View {
                 .frame(minHeight: EnjoyLayout.actionHeight)
                 .paperPanel(colorScheme)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
@@ -439,7 +441,7 @@ struct SettingsView: View {
             .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
     }
 
     private func themePreviewCard(_ pref: AppThemePreference) -> some View {
@@ -454,8 +456,13 @@ struct SettingsView: View {
             }
             .foregroundStyle(selected ? accentColor : Color.secondary)
             .frame(maxWidth: .infinity, minHeight: 78)
-            .background(selected ? accentColor.opacity(0.11) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 18))
+            .background {
+                if selected {
+                    Color.clear
+                        .enjoyGlass(cornerRadius: 18, interactive: true)
+                        .transition(.opacity)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -547,7 +554,7 @@ private struct AccentColorPickerView: View {
                             .frame(minHeight: EnjoyLayout.actionHeight)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
                     }
                 }
                 .paperPanel(colorScheme)

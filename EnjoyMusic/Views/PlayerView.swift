@@ -312,7 +312,7 @@ struct PlayerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle())
             .accessibilityLabel("返回大封面")
 
             actionButtons(track)
@@ -351,7 +351,7 @@ struct PlayerView: View {
             } label: {
                 Text(track.artist).font(EnjoyType.row)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle())
         } else {
             Text(track.artist).font(EnjoyType.row)
         }
@@ -370,7 +370,7 @@ struct PlayerView: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle())
             .padding(.vertical, -12)
             .accessibilityHint("切换音乐品质")
         } else {
@@ -401,7 +401,7 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
         .disabled(line == nil)
         .accessibilityLabel("歌词")
         .accessibilityValue(line ?? "暂无歌词")
@@ -416,7 +416,7 @@ struct PlayerView: View {
                 FavoriteHeart(isSaved: account.isFavorite(track), ink: inkColor, inPlayer: true)
                     .enjoyButtonTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle(compact: true))
             .accessibilityLabel(account.isFavorite(track) ? "取消收藏" : "收藏歌曲")
 
             Button {
@@ -427,7 +427,7 @@ struct PlayerView: View {
                     .foregroundStyle(inkColor)
                     .enjoyButtonTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle(compact: true))
             .accessibilityLabel("播放页更多操作")
         }
     }
@@ -468,7 +468,7 @@ struct PlayerView: View {
                                         value: player.activeLyricIndex
                                     )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(EnjoyPressStyle())
                             .id(idx)
                         }
                         Color.clear.frame(height: 260)
@@ -530,7 +530,7 @@ struct PlayerView: View {
                 .frame(minWidth: EnjoyLayout.buttonSide, maxWidth: .infinity, minHeight: 58)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel(direction < 0 ? "上一首" : "下一首")
     }
 
@@ -576,7 +576,7 @@ struct PlayerView: View {
             }
             .accessibilityLabel("播放队列")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .overlay(alignment: .top) {
             if let hint = modeHintText ?? player.statusMessage, !hint.isEmpty {
                 Text(hint)

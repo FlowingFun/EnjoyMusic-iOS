@@ -83,6 +83,7 @@ struct LoginView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .disabled(isSubmitting)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: errorMessage)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
@@ -214,7 +215,7 @@ struct LoginView: View {
                 .font(EnjoyType.row)
                 .foregroundStyle(.primary.opacity(0.82))
                 .padding(.horizontal, 20)
-                .frame(minHeight: 44)
+                .frame(minHeight: EnjoyLayout.buttonSide)
                 .modifier(LoginGlass())
         }
         .buttonStyle(.plain)
@@ -375,42 +376,27 @@ private struct LoginGlass: ViewModifier {
         if opaque {
             content.background(EnjoyTheme.cardSurface(for: scheme), in: Capsule())
         } else {
-            lens(content)
-                .overlay {
-                    Capsule().strokeBorder(
-                        LinearGradient(colors: [
-                            .white.opacity(0.94), .white.opacity(0.18),
-                            .white.opacity(0.06), .white.opacity(0.76)
-                        ], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: prominent ? 1.4 : 0.9
-                    )
-                    .allowsHitTesting(false)
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                if prominent {
+                    content.glassEffect(.regular.interactive(), in: Capsule())
+                } else {
+                    content.glassEffect(.clear.tint(EnjoyTheme.pageBase(for: scheme).opacity(0.28)).interactive(), in: Capsule())
                 }
-                .shadow(color: .black.opacity(prominent ? 0.13 : 0.06),
-                        radius: prominent ? 14 : 8, y: prominent ? 7 : 4)
+            } else {
+                material(content)
+            }
+            #else
+            material(content)
+            #endif
         }
     }
 
-    @ViewBuilder
-    private func lens(_ content: Content) -> some View {
-        let tint = EnjoyTheme.pageBase(for: scheme)
-        let label = content.background(
-            LinearGradient(colors: [
-                tint.opacity(prominent ? 0.56 : 0.32),
-                tint.opacity(prominent ? 0.20 : 0.10),
-                tint.opacity(prominent ? 0.40 : 0.22)
-            ], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: Capsule()
-        )
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            label.glassEffect(.clear.interactive(), in: Capsule())
-        } else {
-            label.background(.ultraThinMaterial, in: Capsule())
-        }
-        #else
-        label.background(.ultraThinMaterial, in: Capsule())
-        #endif
+    private func material(_ content: Content) -> some View {
+        content
+            .background(prominent ? Material.regularMaterial : Material.thinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.75).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
     }
 }
 

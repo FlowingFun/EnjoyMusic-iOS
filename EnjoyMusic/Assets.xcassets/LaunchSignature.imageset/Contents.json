@@ -1,8 +1,0 @@
-{
-  "images": [
-    {"idiom": "universal", "filename": "LaunchSignature.svg"},
-    {"idiom": "universal", "filename": "LaunchSignature-dark.svg", "appearances": [{"appearance": "luminosity", "value": "dark"}]}
-  ],
-  "info": {"author": "xcode", "version": 1},
-  "properties": {"preserves-vector-representation": true}
-}

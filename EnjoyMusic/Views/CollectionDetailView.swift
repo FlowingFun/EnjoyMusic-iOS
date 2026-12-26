@@ -245,7 +245,7 @@ struct CollectionDetailView: View {
                 .frame(height: 40)
                 .background(isImmersive ? Color.white.opacity(0.18) : account.accentPreset.color(for: colorScheme).opacity(0.16), in: Capsule())
                 .foregroundStyle(isImmersive ? .white : account.accentPreset.color(for: colorScheme))
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle())
         }
         .frame(width: fullWidth)
         .padding(.top, safeTop + 140)
@@ -397,7 +397,7 @@ struct CollectionDetailView: View {
                         .font(EnjoyType.caption)
                         .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle())
                 }
             }
             .padding(.horizontal, EnjoyLayout.margin)
@@ -451,7 +451,7 @@ struct CollectionDetailView: View {
                         .font(EnjoyType.caption)
                         .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle())
                 }
             }
             .padding(.horizontal, EnjoyLayout.margin)
@@ -653,7 +653,7 @@ struct CollectionDetailView: View {
                                         }
                                         .font(EnjoyType.row)
                                         .foregroundStyle(Color.secondary)
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(EnjoyPressStyle())
                                     } else {
                                         Text(artist.name)
                                             .font(EnjoyType.row)
@@ -693,6 +693,7 @@ struct CollectionDetailView: View {
 
                 favoriteCircleButton(page: page, onDark: isImmersive)
             }
+            .enjoyGlassGroup()
         }
     }
 
@@ -805,7 +806,7 @@ struct CollectionDetailView: View {
             }
             .frame(width: cardWidth, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
     }
 
     // MARK: - Data Loading

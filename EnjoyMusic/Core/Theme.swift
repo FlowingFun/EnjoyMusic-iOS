@@ -18,14 +18,14 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
 
 // Use semantic styles so text roles scale together with the user's preferred size.
 enum EnjoyType {
-    static let page = Font.title2.weight(.semibold)
-    static let detail = Font.title3.weight(.semibold)
-    static let section = Font.headline
+    static let page = Font.title2.weight(.medium)
+    static let detail = Font.title3.weight(.medium)
+    static let section = Font.headline.weight(.medium)
     static let title = Font.callout.weight(.medium)
     static let row = Font.subheadline
-    static let caption = Font.footnote.weight(.medium)
+    static let caption = Font.footnote
     static let metadata = Font.footnote
-    static let counter = Font.caption.monospacedDigit()
+    static let counter = Font.system(.caption, design: .rounded).monospacedDigit()
 }
 
 enum EnjoyTheme {
@@ -122,7 +122,7 @@ struct AccountAvatar: View {
     }
 }
 
-/// Use the system launch layout while restoring the session, with no extra delay.
+/// Reuse the system launch layout while the session is restored.
 struct LaunchBrandView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let screen = UIStoryboard(name: "LaunchScreen", bundle: .main)
@@ -176,6 +176,7 @@ extension View {
 
 /// Keep the outlined and filled heart at the same optical size.
 struct FavoriteHeart: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isSaved: Bool
     let ink: Color
     var inPlayer = false
@@ -187,6 +188,8 @@ struct FavoriteHeart: View {
             .imageScale(.medium)
             .fixedSize()
             .foregroundStyle(isSaved ? EnjoyTheme.favoriteRed : ink)
+            .contentTransition(.opacity)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: isSaved)
     }
 }
 
@@ -231,7 +234,7 @@ struct PageHeading: View {
                     AccountAvatar(side: EnjoyLayout.avatarSide)
                         .enjoyButtonTarget()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle(compact: true))
                 .accessibilityLabel("个人设置")
             }
         }
@@ -243,6 +246,20 @@ struct PageHeading: View {
 }
 
 extension View {
+    @ViewBuilder
+    func enjoyGlassGroup() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            // Share the sampling pass but keep neighbouring controls separate.
+            GlassEffectContainer(spacing: 4) { self }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     func paperPanel(_ scheme: ColorScheme) -> some View {
         background(EnjoyTheme.cardSurface(for: scheme).opacity(0.88),
                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -270,6 +287,21 @@ extension Color {
             blue: Double(b) / 255,
             opacity: Double(a) / 255
         )
+    }
+}
+
+/// Use on plain controls. Native interactive glass supplies its own feedback.
+struct EnjoyPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var compact = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let scale: CGFloat = compact ? 0.92 : 0.987
+        return configuration.label
+            .opacity(pressed ? 0.72 : 1)
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            .animation(reduceMotion ? nil : (pressed ? .easeOut(duration: 0.09) : .snappy(duration: 0.23)), value: pressed)
     }
 }
 
@@ -319,7 +351,7 @@ struct EnjoyGlassSurface: ViewModifier {
                         lineWidth: 0.75
                     )
             )
-            .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.16 : 0.07), radius: 10, y: 4)
     }
 }
 
@@ -357,7 +389,7 @@ struct EnjoyGlassCircle: ViewModifier {
                 Circle()
                     .strokeBorder(.white.opacity(0.28), lineWidth: 0.75)
             )
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.16 : 0.08), radius: 7, y: 3)
     }
 }
 

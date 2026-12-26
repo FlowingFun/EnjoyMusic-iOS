@@ -8,6 +8,7 @@ struct ExploreView: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var searchResult: CatalogSearchResponse?
     @State private var isSearching = false
@@ -109,13 +110,14 @@ struct ExploreView: View {
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         .enjoyButtonTarget()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle(compact: true))
                 .accessibilityLabel("清空搜索")
             }
         }
         .frame(minHeight: 52)
         .enjoyGlass(cornerRadius: 26)
-        .overlay(Capsule().strokeBorder(accentColor.opacity(searchFocused ? 0.55 : 0), lineWidth: 1.5))
+        .overlay(Capsule().strokeBorder(accentColor.opacity(searchFocused ? 0.45 : 0), lineWidth: 1.5).allowsHitTesting(false))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: searchFocused)
     }
 
     // MARK: - Search History Chips (`.discover-history`)
@@ -136,7 +138,7 @@ struct ExploreView: View {
                     .padding(.trailing, 8)
                 }
                 Button {
-                    isEditingHistory.toggle()
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { isEditingHistory.toggle() }
                 } label: {
                     if isEditingHistory {
                         Text("完成")
@@ -149,40 +151,49 @@ struct ExploreView: View {
                             .enjoyButtonTarget()
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle(compact: true))
             }
+            .frame(minHeight: EnjoyLayout.buttonSide)
             .padding(.leading, EnjoyLayout.margin)
             .padding(.trailing, 10)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(account.searchHistory, id: \.self) { term in
-                        HStack(spacing: 6) {
-                            Image(systemName: "magnifyingglass")
-                                .enjoyIcon(.small)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                            Text(term)
-                                .font(EnjoyType.metadata)
-                                .lineLimit(1)
+                        Button {
                             if isEditingHistory {
-                                Image(systemName: "xmark.circle")
-                                    .enjoyIcon(.small)
-                                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                            }
-                        }
-                        .padding(.horizontal, 13)
-                        .frame(minHeight: 40)
-                        .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
-                        .overlay(
-                            Capsule().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                        )
-                        .onTapGesture {
-                            if isEditingHistory {
-                                account.removeSearchHistory(term)
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                                    account.removeSearchHistory(term)
+                                    if account.searchHistory.isEmpty { isEditingHistory = false }
+                                }
                             } else {
                                 query = term
                             }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "magnifyingglass")
+                                    .enjoyIcon(.small)
+                                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                                Text(term)
+                                    .font(EnjoyType.metadata)
+                                    .lineLimit(1)
+                                if isEditingHistory {
+                                    Image(systemName: "xmark.circle")
+                                        .enjoyIcon(.small)
+                                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                                }
+                            }
+                            .padding(.horizontal, 13)
+                            .frame(minHeight: 40)
+                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
+                            .overlay(
+                                Capsule().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
+                            )
+                            .frame(minHeight: EnjoyLayout.buttonSide)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(EnjoyPressStyle())
+                        .accessibilityLabel(isEditingHistory ? "移除搜索记录，\(term)" : "搜索，\(term)")
                     }
                 }
                 .padding(.horizontal, EnjoyLayout.margin)
@@ -264,7 +275,7 @@ struct ExploreView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .paperPanel(colorScheme)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
                     }
                 }
                 .padding(.horizontal, EnjoyLayout.margin)
@@ -315,7 +326,7 @@ struct ExploreView: View {
                                         }
                                         .frame(width: 92)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(EnjoyPressStyle())
                                 }
                             }
                             .padding(.horizontal, EnjoyLayout.margin)
@@ -351,7 +362,7 @@ struct ExploreView: View {
                                         }
                                         .frame(width: 126, alignment: .leading)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(EnjoyPressStyle())
                                 }
                             }
                             .padding(.horizontal, EnjoyLayout.margin)

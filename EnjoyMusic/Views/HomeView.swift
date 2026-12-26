@@ -180,7 +180,7 @@ struct HomeView: View {
                             }
                             .frame(width: 112, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
                     }
                 }
                 .padding(.horizontal, EnjoyLayout.margin)
@@ -284,7 +284,7 @@ struct HomeView: View {
                             }
                             .frame(width: 158, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
                     }
                 }
                 .padding(.horizontal, EnjoyLayout.margin)
