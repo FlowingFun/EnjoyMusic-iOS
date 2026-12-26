@@ -17,7 +17,7 @@ enum MainTab: String, CaseIterable, Hashable {
 
     @ViewBuilder var tabLabel: some View {
         switch self {
-        case .home: Text(title)
+        case .home: Label(title, image: "EnjoyNote")
         case .explore: Label(title, systemImage: "safari")
         case .library: Label(title, systemImage: "music.note.list")
         case .settings: Label(title, systemImage: "gearshape")
