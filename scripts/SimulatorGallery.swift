@@ -18,6 +18,7 @@ struct SimulatorGallery: App {
             KeychainStore.saveInviteCodes(["A3kveX": "Demo_Invite_For_Previews"], scope: "gallery")
         }
         APIClient.shared.baseURL = "https://gallery.invalid"
+        if screen == "library" { APIClient.shared.token = "fixture" }
         account.user = UserProfile(id: 1, username: "demo", role: screen == "settings" || screen.hasPrefix("invites") ? "superadmin" : "user", nickname: "小满")
         if screen.hasPrefix("home") || screen.hasPrefix("recommend") {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
@@ -84,6 +85,12 @@ struct SimulatorGallery: App {
                 .dynamicTypeSize(screen.hasSuffix("-large") ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
                 .onAppear {
+                    if screen == "library" {
+                        Task { @MainActor in
+                            try await account.refreshState(force: true)
+                            try? Data().write(to: URL.documentsDirectory.appending(path: "probe-loaded"))
+                        }
+                    }
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
                     try? Data().write(to: ready, options: .atomic)
                 }
@@ -145,6 +152,16 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         let data: Data
         let type: String
         switch url.path {
+        case "/api/account/state":
+            let delta = url.query?.contains("recent=7") == true
+            let user = UserProfile(id: 1, username: "demo", role: "user", nickname: "小满")
+            let recent = SectionEnvelope(revision: 7, data: Array(Self.tracks.dropFirst()))
+            let sections = AccountSectionsResponse(favorites: nil, recent: delta ? nil : recent,
+                                                   library: nil, queue: nil, settings: nil)
+            data = try! JSONEncoder().encode(AccountStateResponse(user: user, sections: sections))
+            type = "application/json"
+            let path = delta ? "probe-delta" : "probe-full"
+            try? Data().write(to: URL.documentsDirectory.appending(path: path))
         case "/api/account/invites":
             let now = Int64(Date().timeIntervalSince1970)
             let records = [InviteRecord.Status.active, .used, .revoked, .expired].enumerated().map { i, state in
