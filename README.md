@@ -10,6 +10,14 @@ Native SwiftUI iOS client for EnjoyMusic (iOS 17+, with native Liquid Glass on i
 - Favorites, custom playlists, recent history, and listening statistics sync
 - Zero third-party dependencies, single app target (no extensions, no paid entitlements)
 
+## 播放与锁屏
+
+在播放页点封面或预览歌词进入完整歌词，点顶部封面返回。点歌手旁的音质文字切换可用音质。沿屏幕左边缘向右滑动可收起播放页，封面中间横滑切歌。拖动进度条时，两端时间之间会显示目标位置的歌词。
+
+系统媒体控制器支持收藏和取消收藏。iOS 决定哪些控制项会显示在锁屏、控制中心或外接设备上。
+
+「设置 → 外观 → 锁屏歌词」默认关闭，仅保存在本机。开启后，当前歌词占用系统媒体的歌手栏，控制中心和部分车载设备也可能显示这行歌词。没有同步歌词或尚未到第一句时会显示歌手名。关闭开关可立即恢复歌手名。
+
 ## Building an Unsigned IPA
 
 ```bash
