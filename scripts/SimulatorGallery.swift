@@ -33,7 +33,22 @@ struct SimulatorGallery: App {
             LyricLine(timeMs: Int64(76000 + 3000 * $0.offset), text: $0.element)
         }
         player.activeLyricIndex = 2
-        player.isPlayerPresented = ["classic", "immersive", "immersive-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
+        if screen == "instrumental" {
+            player.lyrics = []
+            player.activeLyricIndex = -1
+            player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[2])
+        }
+        if screen == "long-title" || screen == "player-large" {
+            let long = Track(source: "demo", trackId: "1",
+                             title: "沿着海岸走到日落以后 (Acoustic Session)",
+                             artist: "林夏 / 海边的演奏家与合唱团", artists: nil,
+                             album: "风停以前", albumId: nil, coverUrl: "https://gallery.invalid/1",
+                             coverUrlLarge: nil, durationMs: 215000, rank: nil, catalog: nil)
+            player.currentTrack = long
+            player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[1])
+            player.originalAvailable = true
+        }
+        player.isPlayerPresented = ["instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
     }
 
     private var previewHome: HomeResponse {
@@ -57,7 +72,7 @@ struct SimulatorGallery: App {
                         .environment(player)
                 }
             }
-                .dynamicTypeSize(screen == "home-large" ? .accessibility1 : .large)
+                .dynamicTypeSize(screen.hasSuffix("-large") ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
                 .onAppear {
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
