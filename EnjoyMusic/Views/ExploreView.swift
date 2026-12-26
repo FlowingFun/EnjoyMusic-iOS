@@ -84,7 +84,7 @@ struct ExploreView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
+                .enjoyIcon(.action)
                 .foregroundStyle(.secondary)
                 .padding(.leading, 14)
 
@@ -106,8 +106,8 @@ struct ExploreView: View {
                     query = ""
                     searchFocused = false
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 17))
+                    Image(systemName: "xmark.circle")
+                        .enjoyIcon(.action)
                         .foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
                 }
@@ -146,7 +146,7 @@ struct ExploreView: View {
                             .foregroundStyle(accentColor)
                     } else {
                         Image(systemName: "trash")
-                            .font(.system(size: 15))
+                            .enjoyIcon(.compact)
                             .foregroundStyle(.secondary)
                             .frame(width: 40, height: 40)
                     }
@@ -160,14 +160,14 @@ struct ExploreView: View {
                     ForEach(account.searchHistory, id: \.self) { term in
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 12))
+                                .enjoyIcon(.small)
                                 .foregroundStyle(.secondary)
                             Text(term)
                                 .font(EnjoyType.metadata)
                                 .lineLimit(1)
                             if isEditingHistory {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 13))
+                                Image(systemName: "xmark.circle")
+                                    .enjoyIcon(.small)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -235,7 +235,7 @@ struct ExploreView: View {
                                     Spacer(minLength: 4)
 
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .enjoyIcon(.small)
                                         .foregroundStyle(.secondary.opacity(0.65))
                                 }
 

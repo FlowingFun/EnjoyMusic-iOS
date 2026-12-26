@@ -236,7 +236,7 @@ struct SettingsView: View {
                                 .font(EnjoyType.metadata)
                                 .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .enjoyIcon(.small)
                                 .foregroundStyle(.secondary.opacity(0.6))
                         }
                         .padding(.horizontal, 16)
@@ -316,7 +316,7 @@ struct SettingsView: View {
                             .foregroundStyle(cacheUsedBytes == 0 ? Color.secondary : Color.red)
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
+                            .enjoyIcon(.small)
                             .foregroundStyle(.secondary.opacity(0.6))
                     }
                     .padding(.horizontal, 16)
@@ -360,7 +360,7 @@ struct SettingsView: View {
                                 .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         } else {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .enjoyIcon(.small)
                                 .foregroundStyle(.secondary.opacity(0.6))
                         }
                     }
@@ -420,6 +420,7 @@ struct SettingsView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
+                    .enjoyIcon(.action)
                     .foregroundStyle(accentColor)
                     .frame(width: 22)
                 Text(title)
@@ -433,7 +434,7 @@ struct SettingsView: View {
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .enjoyIcon(.small)
                     .foregroundStyle(.secondary.opacity(0.6))
             }
             .padding(.horizontal, 16)
@@ -449,9 +450,8 @@ struct SettingsView: View {
             Task { await account.updateTheme(pref) }
         } label: {
             VStack(spacing: 9) {
-                Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max.fill" : "moon.stars.fill")
-                    .font(.title2)
-                    .symbolRenderingMode(.hierarchical)
+                Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max" : "moon.stars")
+                    .enjoyIcon(.category)
                 Text(pref.label).font(EnjoyType.caption)
             }
             .foregroundStyle(selected ? accentColor : Color.secondary)
@@ -541,7 +541,7 @@ private struct AccentColorPickerView: View {
                                 Spacer()
                                 if account.accentPreset.id == preset.id {
                                     Image(systemName: "checkmark")
-                                        .font(.system(size: 14, weight: .bold))
+                                        .enjoyIcon(.compact)
                                         .foregroundStyle(account.accentPreset.color(for: colorScheme))
                                 }
                             }

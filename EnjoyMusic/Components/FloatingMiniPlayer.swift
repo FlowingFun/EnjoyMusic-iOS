@@ -45,7 +45,7 @@ struct FloatingMiniPlayer: View {
                     Task { await account.toggleFavorite(track) }
                 } label: {
                     Image(systemName: favorite ? "heart.fill" : "heart")
-                        .font(.system(size: 19, weight: .medium))
+                        .enjoyIcon(.action)
                         .foregroundStyle(favorite ? EnjoyTheme.favoriteRed : EnjoyTheme.ink(scheme))
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
@@ -60,8 +60,8 @@ struct FloatingMiniPlayer: View {
                             AudioWaveView(color: account.accentPreset.color(for: scheme), height: 14)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .enjoyIcon(.action)
                                 .contentTransition(.symbolEffect(.replace))
-                                .font(.system(size: 19, weight: .medium))
                         }
                     }
                     .frame(width: 44, height: 44)

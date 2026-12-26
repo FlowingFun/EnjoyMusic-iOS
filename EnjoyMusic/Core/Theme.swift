@@ -135,6 +135,27 @@ struct LaunchBrandView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
+/// Keep the system glyph's intrinsic aspect ratio. The surrounding button
+/// supplies a separate hit target, independent of the optical glyph size.
+enum EnjoyIcon: CGFloat {
+    case small = 12
+    case compact = 15
+    case action = 18
+    case category = 21
+    case skip = 22
+    case play = 26
+    case placeholder = 30
+}
+
+extension Image {
+    func enjoyIcon(_ role: EnjoyIcon = .action) -> some View {
+        self.symbolRenderingMode(.monochrome)
+            .font(.system(size: role.rawValue, weight: .medium))
+            .imageScale(.medium)
+            .fixedSize()
+    }
+}
+
 struct BrandMark: View {
     let side: CGFloat
 
@@ -142,6 +163,7 @@ struct BrandMark: View {
         Image("EnjoyNote")
             .renderingMode(.template)
             .resizable()
+            .scaledToFit()
             .frame(width: side, height: side)
             .foregroundStyle(.tint)
     }

@@ -28,7 +28,7 @@ struct PlaylistPickerSheet: View {
                         created = false
                         showCreate = true
                     } label: {
-                        Label("新建歌单并加入", systemImage: "plus.circle.fill")
+                        Label("新建歌单并加入", systemImage: "plus.circle")
                             .font(EnjoyType.title)
                     }
                     .listRowBackground(Color.primary.opacity(0.045))
@@ -60,6 +60,7 @@ struct PlaylistPickerSheet: View {
                                     Spacer()
                                     if list.tracks.contains(where: { $0.id == track.id }) {
                                         Image(systemName: "checkmark")
+                                            .enjoyIcon(.compact)
                                             .foregroundStyle(.tint)
                                     }
                                 }

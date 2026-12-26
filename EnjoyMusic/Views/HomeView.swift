@@ -136,7 +136,7 @@ struct HomeView: View {
                                         AudioWaveView(color: accentColor, height: 15)
                                     } else {
                                         Image(systemName: "play.fill")
-                                            .font(.system(size: 15, weight: .medium))
+                                            .enjoyIcon(.compact)
                                             .foregroundStyle(accentColor)
                                     }
                                 }
@@ -219,7 +219,7 @@ struct HomeView: View {
                     player.play(tracks: tracks, startIndex: 0, openPlayer: true)
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "play.fill").font(.caption2)
+                        Image(systemName: "play.fill").enjoyIcon(.small)
                         Text("全部播放").font(EnjoyType.caption)
                     }
                     .padding(.horizontal, 12)

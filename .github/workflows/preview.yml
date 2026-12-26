@@ -47,7 +47,9 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
             bash scripts/simulator-gallery.sh login login-jj login-dark
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-lock" ]]; then
-            bash scripts/simulator-gallery.sh home-purple recommend recommend-dark home-large queue settings recommend-options picker motion
+            bash scripts/simulator-gallery.sh immersive immersive-dark classic lyrics home-purple home-large recommend recommend-dark settings library album queue quality-dark more recommend-options picker
+            mkdir -p build/panels
+            mv build/gallery/screens/{settings,library,album,queue,quality-dark,more,recommend-options,picker}.png build/panels/
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-navigation" ]]; then
             bash scripts/simulator-gallery.sh home-purple home-large recommend recommend-dark explore
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-refine" || "$GITHUB_REF_NAME" == "codex/ios-panels" ]]; then
@@ -59,5 +61,12 @@ jobs:
         with:
           name: Simulator-gallery
           path: build/gallery/screens
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: github.ref_name == 'codex/ios-lock'
+        with:
+          name: Panels-gallery
+          path: build/panels
           retention-days: 7
           if-no-files-found: error

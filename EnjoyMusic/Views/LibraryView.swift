@@ -46,7 +46,7 @@ struct LibraryView: View {
                                 onOpenCollection: onOpenCollection
                             )
                         } label: {
-                            categoryTile(icon: "heart.fill", title: "收藏", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart", title: "收藏", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(.plain)
 
@@ -73,7 +73,7 @@ struct LibraryView: View {
                                 onOpenCollection: onOpenCollection
                             )
                         } label: {
-                            categoryTile(icon: "opticaldisc.fill", title: "专辑", count: "\(savedAlbums.count) 个")
+                            categoryTile(icon: "opticaldisc", title: "专辑", count: "\(savedAlbums.count) 个")
                         }
                         .buttonStyle(.plain)
 
@@ -85,7 +85,7 @@ struct LibraryView: View {
                                 onOpenCollection: onOpenCollection
                             )
                         } label: {
-                            categoryTile(icon: "person.2.fill", title: "歌手", count: "\(savedArtists.count) 个")
+                            categoryTile(icon: "person.2", title: "歌手", count: "\(savedArtists.count) 个")
                         }
                         .buttonStyle(.plain)
                     }
@@ -95,10 +95,10 @@ struct LibraryView: View {
                         showListeningReport = true
                     } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: "chart.bar.xaxis").font(.title2).foregroundStyle(accentColor)
+                            Image(systemName: "chart.bar.xaxis").enjoyIcon(.action).foregroundStyle(accentColor)
                             Text("听歌统计").font(EnjoyType.title)
                             Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").enjoyIcon(.small).foregroundStyle(.secondary)
                         }
                         .padding(20)
                         .paperPanel(colorScheme)
@@ -125,7 +125,7 @@ struct LibraryView: View {
                                     HStack(spacing: 2) {
                                         Text("查看全部")
                                         Image(systemName: "chevron.right")
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .enjoyIcon(.small)
                                     }
                                     .font(EnjoyType.caption)
                                     .foregroundStyle(.secondary)
@@ -188,7 +188,7 @@ struct LibraryView: View {
     private func categoryTile(icon: String, title: String, count: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.title2.weight(.medium))
+                .enjoyIcon(.category)
                 .foregroundStyle(.primary)
                 .frame(width: 54, height: 54)
                 .background(Color.primary.opacity(0.045), in: Circle())
@@ -310,7 +310,7 @@ private struct PlaylistsDirectoryView: View {
                                 showCreate = true
                             } label: {
                                 Image(systemName: "plus")
-                                    .font(.system(size: 18, weight: .semibold))
+                                    .enjoyIcon(.action)
                                     .foregroundStyle(accentColor)
                                     .frame(width: 46, height: 46)
                                     .enjoyGlassCircle()
@@ -503,7 +503,7 @@ private struct UserPlaylistDetailView: View {
                         Label("删除歌单", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle").accessibilityLabel("管理歌单")
+                    Image(systemName: "ellipsis").enjoyIcon(.action).accessibilityLabel("管理歌单")
                 }
             }
         }
@@ -562,7 +562,7 @@ private struct SavedCollectionsListView: View {
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .enjoyIcon(.small)
                                         .foregroundStyle(.secondary.opacity(0.65))
                                 }
                                 .padding(.vertical, 8)
