@@ -143,6 +143,12 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         case "/api/charts":
             data = try! JSONEncoder().encode(Self.charts)
             type = "application/json"
+        case "/api/catalog/artist/demo/0":
+            data = try! JSONEncoder().encode(Self.page(name: "林夏", index: 0, songs: Self.tracks))
+            type = "application/json"
+        case "/api/catalog/playlist/demo/0":
+            data = try! JSONEncoder().encode(Self.page(name: "山海之间", index: 2, songs: Self.tracks))
+            type = "application/json"
         case "/api/catalog/album/demo/0":
             data = try! JSONEncoder().encode(Self.album)
             type = "application/json"

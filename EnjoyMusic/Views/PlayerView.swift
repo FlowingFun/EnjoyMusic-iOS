@@ -618,11 +618,7 @@ struct PlayerView: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .frame(width: diameter, height: diameter)
-            .background(EnjoyTheme.pageBase(for: appColorScheme).opacity(primary ? 0.38 : 0.08), in: Circle())
-            .enjoyGlassCircle()
-            .fixedSize()
-            .contentShape(Circle())
+            .mediaDisc(diameter, scheme: appColorScheme, primary: primary)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

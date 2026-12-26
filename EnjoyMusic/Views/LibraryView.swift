@@ -406,9 +406,7 @@ private struct PlaylistsDirectoryView: View {
 
 private struct UserPlaylistDetailView: View {
     @Environment(AccountStore.self) private var account
-    @Environment(PlaybackEngine.self) private var player
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     let playlistId: String
     var onAddToPlaylist: (Track) -> Void
@@ -418,89 +416,22 @@ private struct UserPlaylistDetailView: View {
     @State private var renameText = ""
     @State private var showDeleteConfirm = false
 
-    private var accentColor: Color {
-        account.accentPreset.color(for: colorScheme)
-    }
-
     private var playlist: UserPlaylist? {
         account.library.playlists.first { $0.id == playlistId }
     }
 
     var body: some View {
-        ZStack {
-            EnjoyPageBackground()
-
-            ScrollView(showsIndicators: false) {
-                if let playlist {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        if !playlist.tracks.isEmpty {
-                            HStack {
-                                Text("共 \(playlist.tracks.count) 首")
-                                    .font(EnjoyType.metadata)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Button {
-                                    player.play(tracks: playlist.tracks, startIndex: 0, openPlayer: true)
-                                } label: {
-                                    Label("播放", systemImage: "play.fill")
-                                        .font(EnjoyType.title)
-                                        .foregroundStyle(accentColor)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(accentColor.opacity(0.12), in: Capsule())
-                                }
-                                .buttonStyle(EnjoyPressStyle())
-                            }
-                            .padding(.horizontal, EnjoyLayout.margin)
-                            .padding(.bottom, 4)
-                        }
-
-                        if playlist.tracks.isEmpty {
-                            ContentUnavailableView("歌单为空", systemImage: "music.note", description: Text("在任意歌曲的更多菜单中选择「加入歌单」"))
-                                .padding(.top, 80)
-                        } else {
-                            LazyVStack(spacing: 0) {
-                                ForEach(playlist.tracks.indices, id: \.self) { idx in
-                                    let track = playlist.tracks[idx]
-                                    TrackRowView(
-                                        track: track,
-                                        onTap: { player.play(tracks: playlist.tracks, startIndex: idx, openPlayer: true) },
-                                        onAddToPlaylist: onAddToPlaylist,
-                                        onOpenCollection: onOpenCollection,
-                                        onRemoveFromPlaylist: {
-                                            Task { await account.removeTrack(track, fromPlaylist: playlist.id) }
-                                        }
-                                    )
-                                }
-                            }
-                            .padding(.horizontal, EnjoyLayout.margin)
-                        }
-                    }
-                    .padding(.top, 8)
-                    .padding(.bottom, 32)
-                }
-            }
-        }
-        .navigationTitle(playlist?.name ?? "歌单")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        renameText = playlist?.name ?? ""
+        Group {
+            if let playlist {
+                CollectionDetailView(
+                    route: .playlist(source: "local", id: playlist.id, title: playlist.name),
+                    onAddToPlaylist: onAddToPlaylist,
+                    onOpenCollection: onOpenCollection,
+                    owned: .init(playlist: playlist, rename: {
+                        renameText = playlist.name
                         showRename = true
-                    } label: {
-                        Label("重命名歌单", systemImage: "pencil")
-                    }
-                    Button(role: .destructive) {
-                        showDeleteConfirm = true
-                    } label: {
-                        Label("删除歌单", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").enjoyIcon(.action).accessibilityLabel("管理歌单")
-                }
+                    }, delete: { showDeleteConfirm = true })
+                )
             }
         }
         .sheet(isPresented: $showRename) {

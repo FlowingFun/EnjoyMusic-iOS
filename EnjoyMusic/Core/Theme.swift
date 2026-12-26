@@ -400,5 +400,20 @@ extension View {
 
     func enjoyGlassCircle(interactive: Bool = true) -> some View {
         modifier(EnjoyGlassCircle(interactive: interactive))
+            .clipShape(Circle())
+            .contentShape(Circle())
+    }
+
+    // Size the glyph and its glass independently. Even in a narrow HStack
+    // the visible disc, its mask and the hit region share one diameter.
+    func mediaDisc(_ diameter: CGFloat, scheme: ColorScheme, primary: Bool = false) -> some View {
+        frame(width: diameter, height: diameter)
+            .background(EnjoyTheme.pageBase(for: scheme).opacity(primary ? 0.38 : 0.08), in: Circle())
+            .enjoyGlassCircle()
+            .fixedSize()
+            .overlay {
+                Circle().strokeBorder(.white.opacity(scheme == .dark ? 0.18 : 0.38), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
     }
 }
