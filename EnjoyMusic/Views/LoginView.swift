@@ -105,8 +105,7 @@ struct LoginView: View {
                 .foregroundStyle(.primary)
                 .frame(width: 42, height: 42)
                 .enjoyGlassCircle()
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
+                .enjoyButtonTarget()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("服务器设置")
@@ -146,8 +145,7 @@ struct LoginView: View {
                     Image(systemName: revealPassword ? "eye.slash" : "eye")
                         .enjoyIcon(.action)
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                        .enjoyButtonTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(revealPassword ? "隐藏密码" : "显示密码")

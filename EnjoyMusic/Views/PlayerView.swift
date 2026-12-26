@@ -414,8 +414,7 @@ struct PlayerView: View {
                 Task { await account.toggleFavorite(track) }
             } label: {
                 FavoriteHeart(isSaved: account.isFavorite(track), ink: inkColor, inPlayer: true)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                    .enjoyButtonTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(account.isFavorite(track) ? "取消收藏" : "收藏歌曲")
@@ -427,8 +426,7 @@ struct PlayerView: View {
                     .enjoyIcon(.action)
                     .foregroundStyle(inkColor)
                     .frame(width: 36, height: 36)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                    .enjoyButtonTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("播放页更多操作")

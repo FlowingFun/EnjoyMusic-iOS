@@ -109,7 +109,7 @@ struct ExploreView: View {
                     Image(systemName: "xmark.circle")
                         .enjoyIcon(.action)
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
+                        .enjoyButtonTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("清空搜索")

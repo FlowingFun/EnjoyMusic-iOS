@@ -166,6 +166,14 @@ extension Image {
     }
 }
 
+extension View {
+    /// Apply to the label so the entire square responds, including the clear margin.
+    func enjoyButtonTarget() -> some View {
+        frame(width: 45, height: 45)
+            .contentShape(Rectangle())
+    }
+}
+
 /// Keep the outlined and filled heart at the same optical size.
 struct FavoriteHeart: View {
     let isSaved: Bool
