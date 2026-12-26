@@ -1,33 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="180" viewBox="0 0 934 420">
-  <defs>
-    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="176" y1="160" x2="759" y2="207">
-      <stop stop-color="#144517"/><stop offset=".55" stop-color="#367f13"/><stop offset="1" stop-color="#67a515"/>
-    </linearGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2=".8" y2="1">
-      <stop stop-color="#f2ffbd"/><stop offset=".29" stop-color="#c7f566"/>
-      <stop offset=".8" stop-color="#a1e932"/><stop offset="1" stop-color="#dcff9a"/>
-    </linearGradient>
-    <linearGradient id="mist" x1="0" x2="1" y1="0" y2="0">
-      <stop stop-color="#a4ed55" stop-opacity="0"/><stop offset=".28" stop-color="#bae978" stop-opacity=".32"/>
-      <stop offset=".6" stop-color="#caff73" stop-opacity=".41"/><stop offset="1" stop-color="#b4ed54" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="0" x2="1" y1="0" y2="0">
-      <stop stop-color="#8dd429" stop-opacity="0"/><stop offset=".55" stop-color="#90d91a" stop-opacity=".82"/>
-      <stop offset="1" stop-color="#aaf839" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <path d="M236 298 Q542 385 743 269 C674 356 430 389 236 298Z" fill="url(#mist)"/>
-  <path d="M236 298 Q557 369 743 269 Q575 412 236 298Z" fill="url(#mist)"/>
-  <path d="M236 298 Q542 385 743 269" fill="none" stroke="url(#edge)" stroke-width="3" stroke-linecap="round"/>
-  <g fill="none" stroke="url(#ink)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M209 162 C187 163 183 177 183 202 C183 227 214 224 220 202 C227 177 226 161 209 162Z M315 121 L273 135 Q261 138 260 152 C257 193 252 222 236 244 M259 183 L337 167 M306 175 L297 263"/>
-    <path d="M381 199 C378 144 391 128 424 126 C462 123 465 157 447 198 M419 161 C418 203 397 237 362 249 M416 215 C414 257 471 257 482 217"/>
-    <path d="M515 159 Q527 131 561 113 M574 146 C530 151 518 179 519 218 C519 248 529 259 559 255 C595 251 605 224 605 182 C605 155 594 143 574 146Z M524 192 L570 182 M520 221 L568 212"/>
-    <path d="M656 137 C692 130 734 111 725 156 C720 181 708 178 671 185 C650 189 646 200 647 223 C648 251 669 253 697 250 C730 247 753 226 756 205"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="206" height="56" viewBox="0 0 412 112">
+  <g transform="translate(6 1) skewX(-6)" fill="none" stroke="#163d2d" stroke-width="10.4" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="10" y="26" width="23" height="50" rx="11.5"/>
+    <path d="M85 12 L60 18 Q51 20 51 29 V53 Q51 82 36 96 M53 45 H94 M77 45 V97"/>
+    <path d="M122 64 V31 Q122 15 138 15 H177 Q191 15 191 30 V62"/>
+    <path d="M158 38 C158 70 145 87 115 97 M164 67 V81 Q164 95 177 95 H188 Q201 95 201 82"/>
+    <rect x="228" y="22" width="71" height="74" rx="17"/>
+    <path d="M230 47 H278 M230 71 H278 M264 8 L257 21"/>
+    <path d="M329 18 H381 Q395 18 395 31 V39 Q395 53 381 53 H345 Q329 53 329 68 V79 Q329 94 345 94 H382 Q400 94 400 78"/>
   </g>
-  <g stroke="#aeeb52" stroke-width="1.4" fill="url(#glass)">
-    <rect x="721" y="40" width="32" height="59" rx="16"/>
-    <rect x="771" y="8" width="32" height="60" rx="16"/>
-  </g>
-  <path d="M724 62 Q723 43 739 43 M774 29 Q773 11 789 11 M726 90 Q736 103 748 89 M776 59 Q787 71 798 58" fill="none" stroke="#fff" stroke-width="3" stroke-opacity=".8" stroke-linecap="round"/>
 </svg>
