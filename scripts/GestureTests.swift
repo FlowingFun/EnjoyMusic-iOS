@@ -45,6 +45,9 @@ final class GestureTests: XCTestCase {
         let app = launch("immersive")
         let queue = app.buttons["播放队列"].firstMatch
         XCTAssertTrue(queue.waitForExistence(timeout: 50))
+        for item in ["上一首", "播放", "下一首", "歌词", "收藏歌曲", "播放页更多操作"] {
+            XCTAssertTrue(app.buttons[item].firstMatch.isHittable, item)
+        }
         queue.tap()
         let close = app.buttons["关闭"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 16))

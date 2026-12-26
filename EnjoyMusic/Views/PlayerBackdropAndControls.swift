@@ -260,23 +260,6 @@ struct PlayerGlassDisc: ViewModifier {
     }
 }
 
-/// Exact Web App rounded-triangle Play icon (`frontend/mobile.css` line 187).
-struct WebPlayGlyph: Shape {
-    func path(in rect: CGRect) -> Path {
-        let sx = rect.width / 24.0
-        let sy = rect.height / 24.0
-        var p = Path()
-        p.move(to: CGPoint(x: 6.2 * sx, y: 4.6 * sy))
-        p.addQuadCurve(to: CGPoint(x: 8.53 * sx, y: 3.29 * sy), control: CGPoint(x: 6.2 * sx, y: 2.95 * sy))
-        p.addLine(to: CGPoint(x: 20.43 * sx, y: 10.69 * sy))
-        p.addQuadCurve(to: CGPoint(x: 20.43 * sx, y: 13.31 * sy), control: CGPoint(x: 21.6 * sx, y: 12.0 * sy))
-        p.addLine(to: CGPoint(x: 8.53 * sx, y: 20.7 * sy))
-        p.addQuadCurve(to: CGPoint(x: 6.2 * sx, y: 19.4 * sy), control: CGPoint(x: 6.2 * sx, y: 21.05 * sy))
-        p.closeSubpath()
-        return p
-    }
-}
-
 struct PlayerFrostedSheetContainer<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PlaybackEngine.self) private var player
@@ -331,7 +314,7 @@ struct PlayerSheetCloseButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 13, weight: .semibold))
+                .enjoyIcon(.small)
                 .foregroundStyle(.primary)
                 .frame(width: 34, height: 34)
                 .enjoyGlassCircle()
@@ -346,6 +329,7 @@ struct PlayerSheetCloseButton: View {
 // MARK: - In-Player Frosted Glass Sheets (Queue, Quality, More Menu)
 
 struct PlayerQueueSheet: View {
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 60
     @Environment(PlaybackEngine.self) private var player
     let onClose: () -> Void
 
@@ -365,7 +349,7 @@ struct PlayerQueueSheet: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: player.playMode.symbolName)
-                                .font(.system(size: 13, weight: .semibold))
+                                .enjoyIcon(.compact)
                             Text(player.playMode.label)
                                 .font(EnjoyType.caption)
                         }
@@ -418,7 +402,7 @@ struct PlayerQueueSheet: View {
                                                 player.removeFromQueue(at: idx)
                                             } label: {
                                                 Image(systemName: "minus.circle")
-                                                    .font(.system(size: 18))
+                                                    .enjoyIcon(.action)
                                                     .foregroundStyle(.primary.opacity(0.74))
                                                     .frame(width: 44, height: 44)
                                                     .accessibilityLabel("从队列移除")
@@ -442,7 +426,8 @@ struct PlayerQueueSheet: View {
                             .padding(.horizontal, 10)
                             .padding(.bottom, 14)
                         }
-                        .frame(maxHeight: 380)
+                        .frame(maxHeight: min(380, CGFloat(player.queue.count) * (rowHeight + 2) + 14))
+                        .scrollBounceBehavior(.basedOnSize)
                         .onAppear {
                             if player.queue.indices.contains(player.currentIndex) {
                                 proxy.scrollTo(player.currentIndex, anchor: .center)
@@ -481,7 +466,7 @@ struct PlayerQualitySheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: q == .original ? "waveform" : "music.note")
-                                    .font(.system(size: 17, weight: .semibold))
+                                    .enjoyIcon(.action)
                                     .foregroundStyle(.primary)
                                     .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 3) {
@@ -495,7 +480,7 @@ struct PlayerQualitySheet: View {
                                 Spacer()
                                 if selected {
                                     Image(systemName: "checkmark")
-                                        .font(.system(size: 15, weight: .bold))
+                                        .enjoyIcon(.compact)
                                         .foregroundStyle(.primary)
                                 }
                             }
@@ -545,7 +530,7 @@ struct PlayerMoreSheet: View {
                             withAnimation(.easeOut(duration: 0.2)) { subPage = .root }
                         } label: {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 15, weight: .semibold))
+                                .enjoyIcon(.compact)
                                 .foregroundStyle(.primary)
                                 .frame(width: 34, height: 34)
                                 .enjoyGlassCircle()
@@ -673,7 +658,7 @@ struct PlayerMoreSheet: View {
                         Spacer()
                         if selected {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 15, weight: .bold))
+                                .enjoyIcon(.compact)
                                 .foregroundStyle(.primary)
                         }
                     }
@@ -699,7 +684,7 @@ struct PlayerMoreSheet: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .semibold))
+                    .enjoyIcon(.action)
                     .foregroundStyle(.primary)
                     .frame(width: 22)
                 Text(title)
@@ -714,7 +699,7 @@ struct PlayerMoreSheet: View {
                 }
                 if chevron {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .enjoyIcon(.small)
                         .foregroundStyle(.primary.opacity(0.74))
                 }
             }

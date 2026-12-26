@@ -229,7 +229,7 @@ struct CollectionDetailView: View {
     private func errorState(message: String, fullWidth: CGFloat, safeTop: CGFloat) -> some View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 30))
+                .enjoyIcon(.placeholder)
                 .foregroundStyle(isImmersive ? Color.white.opacity(0.75) : Color.secondary)
             Text("详情加载失败")
                 .font(EnjoyType.section)
@@ -392,7 +392,7 @@ struct CollectionDetailView: View {
                         HStack(spacing: 3) {
                             Text("查看全部")
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
+                                .enjoyIcon(.small)
                         }
                         .font(EnjoyType.caption)
                         .foregroundStyle(account.accentPreset.color(for: colorScheme))
@@ -446,7 +446,7 @@ struct CollectionDetailView: View {
                         HStack(spacing: 3) {
                             Text("查看全部")
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
+                                .enjoyIcon(.small)
                         }
                         .font(EnjoyType.caption)
                         .foregroundStyle(account.accentPreset.color(for: colorScheme))
@@ -707,7 +707,7 @@ struct CollectionDetailView: View {
             showDescription = true
         } label: {
             Image(systemName: "info")
-                .font(.system(size: 18, weight: .semibold))
+                .enjoyIcon(.action)
                 .foregroundStyle(onDark ? .white : .primary)
                 .frame(width: 44, height: 44)
                 .modifier(PlayerGlassDisc(isLightTone: !onDark))
@@ -723,13 +723,12 @@ struct CollectionDetailView: View {
             guard !primaryPlayTracks.isEmpty else { return }
             player.play(tracks: primaryPlayTracks, startIndex: 0, openPlayer: true)
         } label: {
-            WebPlayGlyph()
-                .fill(onDark ? Color(hex: "#171c2b") : EnjoyTheme.pageBase(for: colorScheme))
-                .frame(width: 28, height: 28)
-                .offset(x: 2)
+            Image(systemName: "play.fill")
+                .enjoyIcon(.play)
+                .foregroundStyle(onDark ? .white : .primary)
                 .frame(width: 64, height: 64)
-                .background(onDark ? Color.white : Color.primary, in: Circle())
-                .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+                .modifier(PlayerGlassDisc(isLightTone: !onDark))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(primaryPlayTracks.isEmpty)
@@ -749,7 +748,7 @@ struct CollectionDetailView: View {
             Task { await account.toggleSavedCollection(item) }
         } label: {
             Image(systemName: isSaved ? "heart.fill" : "heart")
-                .font(.system(size: 19, weight: .semibold))
+                .enjoyIcon(.action)
                 .foregroundStyle(isSaved ? EnjoyTheme.favoriteRed : (onDark ? .white : .primary))
                 .frame(width: 44, height: 44)
                 .modifier(PlayerGlassDisc(isLightTone: !onDark))

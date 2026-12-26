@@ -101,7 +101,7 @@ struct LoginView: View {
             showServerSettings = true
         } label: {
             Image(systemName: "gearshape")
-                .font(.system(size: 19, weight: .medium))
+                .enjoyIcon(.action)
                 .foregroundStyle(.primary)
                 .frame(width: 42, height: 42)
                 .enjoyGlassCircle()
@@ -144,6 +144,7 @@ struct LoginView: View {
                     }
                 } label: {
                     Image(systemName: revealPassword ? "eye.slash" : "eye")
+                        .enjoyIcon(.action)
                         .foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -167,6 +168,7 @@ struct LoginView: View {
     private func row<Content: View>(_ symbol: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
+                .enjoyIcon(.action)
                 .foregroundStyle(.secondary)
                 .frame(width: 22)
                 .accessibilityHidden(true)

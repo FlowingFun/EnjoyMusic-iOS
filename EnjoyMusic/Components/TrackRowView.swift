@@ -89,7 +89,7 @@ struct TrackRowView: View {
                 showingOptions = true
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.body.weight(.medium))
+                    .enjoyIcon(.action)
                     .foregroundStyle(secondaryColor)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -168,7 +168,7 @@ struct TrackRowView: View {
             showingOptions = false
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: icon).frame(width: 24)
+                Image(systemName: icon).enjoyIcon(.action).frame(width: 24)
                 Text(title).font(EnjoyType.row)
                 Spacer()
                 if let detail {

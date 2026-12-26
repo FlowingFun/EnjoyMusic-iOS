@@ -61,6 +61,12 @@ final class PlaybackEngine {
     var lyricOffsetMs: Int64 = 0
     var isLoadingLyrics = false
     var activeLyricIndex: Int = -1
+    var showsLockScreenLyrics = UserDefaults.standard.bool(forKey: "showsLockScreenLyrics") {
+        didSet {
+            UserDefaults.standard.set(showsLockScreenLyrics, forKey: "showsLockScreenLyrics")
+            updateNowPlayingSubtitle()
+        }
+    }
 
     // UI Sheet state
     var isPlayerPresented = false
@@ -89,7 +95,9 @@ final class PlaybackEngine {
     private let api = APIClient.shared
 
     func attach(accountStore: AccountStore) {
+        guard self.accountStore == nil else { return }
         self.accountStore = accountStore
+        accountStore.onFavoritesChanged = { [weak self] in self?.syncRemoteFavorite() }
         configureAudioSession()
         configureRemoteCommands()
         observeSystemNotifications()
@@ -130,6 +138,7 @@ final class PlaybackEngine {
         activeLyricIndex = -1
         statusMessage = nil
         isPlayerPresented = false
+        syncRemoteFavorite()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -580,7 +589,10 @@ final class PlaybackEngine {
 
     private func updateActiveLyric() {
         guard !lyrics.isEmpty else {
-            if activeLyricIndex != -1 { activeLyricIndex = -1 }
+            if activeLyricIndex != -1 {
+                activeLyricIndex = -1
+                if showsLockScreenLyrics { updateNowPlayingSubtitle() }
+            }
             return
         }
         let positionMs = Int64(currentTime * 1000) + lyricOffsetMs
@@ -598,6 +610,7 @@ final class PlaybackEngine {
         }
         if activeLyricIndex != match {
             activeLyricIndex = match
+            if showsLockScreenLyrics { updateNowPlayingSubtitle() }
         }
     }
 
@@ -664,6 +677,19 @@ final class PlaybackEngine {
 
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
+        syncRemoteFavorite()
+        addFavoriteTarget(center.likeCommand) { [weak self] saved in
+            Task { @MainActor [weak self] in
+                guard let self, let track = self.currentTrack,
+                      let account = self.accountStore, account.isSignedIn else { return }
+                let command = MPRemoteCommandCenter.shared().likeCommand
+                command.isActive = saved
+                command.isEnabled = false
+                await account.setFavorite(track, saved: saved)
+                // Re-read the current track in case the queue advanced during the request.
+                self.syncRemoteFavorite()
+            }
+        }
         center.playCommand.isEnabled = true
         addNonisolatedRemoteTarget(center.playCommand) { [weak self] in
             Task { @MainActor [weak self] in
@@ -704,11 +730,44 @@ final class PlaybackEngine {
         }
     }
 
+    private func syncRemoteFavorite() {
+        let command = MPRemoteCommandCenter.shared().likeCommand
+        guard let currentTrack, let accountStore, accountStore.isSignedIn else {
+            command.isEnabled = false
+            command.isActive = false
+            return
+        }
+        let saved = accountStore.isFavorite(currentTrack)
+        command.localizedTitle = saved ? "取消收藏" : "收藏歌曲"
+        command.localizedShortTitle = saved ? "取消收藏" : "收藏"
+        command.isActive = saved
+        command.isEnabled = true
+    }
+
+    // Now Playing has no separate lyric field. Only replace its subtitle on
+    // explicit opt-in, preserving artwork, title, playback rate and duration.
+    private func updateNowPlayingSubtitle() {
+        let center = MPNowPlayingInfoCenter.default()
+        guard let track = currentTrack, var info = center.nowPlayingInfo else { return }
+        let subtitle = nowPlayingSubtitle(for: track)
+        guard (info[MPMediaItemPropertyArtist] as? String) != subtitle else { return }
+        info[MPMediaItemPropertyArtist] = subtitle
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
+        center.nowPlayingInfo = info
+    }
+
+    private func nowPlayingSubtitle(for track: Track) -> String {
+        guard showsLockScreenLyrics, lyrics.indices.contains(activeLyricIndex) else { return track.artist }
+        let line = lyrics[activeLyricIndex].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.isEmpty ? track.artist : line
+    }
+
     private func updateNowPlayingInfo() {
+        syncRemoteFavorite()
         guard let track = currentTrack else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: track.artist,
+            MPMediaItemPropertyArtist: nowPlayingSubtitle(for: track),
             MPMediaItemPropertyAlbumTitle: track.album,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
@@ -836,6 +895,17 @@ private func addNonisolatedRemoteTarget(
 ) {
     command.addTarget { _ in
         handler()
+        return .success
+    }
+}
+
+private func addFavoriteTarget(
+    _ command: MPFeedbackCommand,
+    handler: @escaping @Sendable (Bool) -> Void
+) {
+    command.addTarget { event in
+        guard let feedback = event as? MPFeedbackCommandEvent else { return .commandFailed }
+        handler(!feedback.isNegative)
         return .success
     }
 }
