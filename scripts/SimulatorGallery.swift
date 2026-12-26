@@ -12,10 +12,13 @@ struct SimulatorGallery: App {
         URLProtocol.registerClass(GalleryProtocol.self)
         account = AccountStore()
         player = PlaybackEngine()
+        APIClient.shared.baseURL = screen == "login" ? "" : "https://gallery.invalid"
+        if screen == "login" { return }
         account.user = UserProfile(id: 1, username: "demo", role: "user", nickname: "小满")
         if screen == "home" {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
         }
+        if screen == "explore" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
         account.recent = Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
         player.currentTrack = screen == "home" ? nil : GalleryProtocol.tracks[0]
@@ -35,6 +38,10 @@ struct SimulatorGallery: App {
             Group {
                 if screen.hasPrefix("launch") {
                     LaunchBrandView().ignoresSafeArea()
+                } else if screen == "login" {
+                    LoginView()
+                        .environment(account)
+                        .tint(account.accentPreset.lightColor)
                 } else {
                     MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
                                 initialHome: GalleryProtocol.home)
@@ -51,7 +58,7 @@ struct SimulatorGallery: App {
     }
 }
 
-private final class GalleryProtocol: URLProtocol, @unchecked Sendable {
+final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     static let tracks = ["风停以前", "红色日记", "落日以后", "白色花园"].enumerated().map { index, title in
         Track(source: "demo", trackId: String(index), title: title, artist: "林夏",
               artists: nil, album: "风停以前", albumId: nil, coverUrl: "https://gallery.invalid/\(index)",
@@ -78,10 +85,43 @@ private final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: albums, playlists: [])
     }()
 
+    static func page(name: String, index: Int, songs: [Track]) -> CatalogPage {
+        CatalogPage(source: "demo", id: String(index), name: name,
+                    coverUrl: "https://gallery.invalid/\(index)", bannerUrl: nil,
+                    releaseDate: "2026-05-20", description: "关于海风和夏天的四首歌。",
+                    artists: [ArtistRef(id: "demo", name: "林夏")], tracks: songs,
+                    hotTrackIds: nil, albums: nil, albumsFailed: nil, trackCount: songs.count,
+                    coverStyle: nil, portraitReviewed: nil)
+    }
+
+    static let album = page(name: "风停以前", index: 0, songs: tracks)
+    static let charts = ChartsResponse(charts: [
+        page(name: "新歌榜", index: 2, songs: [tracks[2], tracks[0], tracks[3]]),
+        page(name: "热歌榜", index: 1, songs: [tracks[1], tracks[3], tracks[0]]),
+        page(name: "飙升榜", index: 3, songs: [tracks[3], tracks[1], tracks[2]])
+    ], partial: false)
+
     override func startLoading() {
         guard let url = request.url else { return }
-        let data = Self.artwork[Int(url.lastPathComponent) ?? 0]
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        let data: Data
+        let type: String
+        switch url.path {
+        case "/api/charts":
+            data = try! JSONEncoder().encode(Self.charts)
+            type = "application/json"
+        case "/api/catalog/album/demo/0":
+            data = try! JSONEncoder().encode(Self.album)
+            type = "application/json"
+        default:
+            guard let i = Int(url.lastPathComponent), Self.artwork.indices.contains(i) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+                return
+            }
+            data = Self.artwork[i]
+            type = "image/jpeg"
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                       headerFields: ["Content-Type": type])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)

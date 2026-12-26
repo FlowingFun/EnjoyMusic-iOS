@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   preview:
+    if: github.ref_name != 'codex/ios-gallery'
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v5
@@ -43,7 +44,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Capture simulator gallery
-        run: bash scripts/simulator-gallery.sh
+        run: |
+          if [[ "$GITHUB_REF_NAME" == "codex/ios-gallery" ]]; then
+            bash scripts/simulator-gallery.sh explore login album
+          else
+            bash scripts/simulator-gallery.sh
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: Simulator-gallery
