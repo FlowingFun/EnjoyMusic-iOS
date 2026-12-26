@@ -56,7 +56,7 @@ struct LoginView: View {
             let hero = max(top + 64, available - formHeight)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    LoginArtwork(formDepth: formHeight + bottom, initialAlbum: initialAlbum)
+                    LoginArtwork(statusHeight: top, formDepth: formHeight + bottom, initialAlbum: initialAlbum)
                         .frame(height: hero)
                         .overlay(alignment: .topTrailing) {
                             serverButton
@@ -264,11 +264,22 @@ private struct LoginArtwork: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: LoginAlbum?
     @State private var artwork: UIImage?
-    @State private var caption = "海边"
+    @State private var displayedAlbum: LoginAlbum?
+    let statusHeight: CGFloat
     let formDepth: CGFloat
     let initialAlbum: LoginAlbum?
     private var album: LoginAlbum {
         selection ?? initialAlbum ?? (scheme == .dark ? .thirty : .lover)
+    }
+
+    // Some sleeves have lettering under the clock, or artwork that matches
+    // the status icons. Only soften the top strip for those combinations.
+    private var needsStatusContrast: Bool {
+        switch displayedAlbum {
+        case .jj, .jasmine: true
+        case .lover, nil: scheme == .dark
+        case .thirty, .childrenOfTheSun: scheme == .light
+        }
     }
 
     private var cover: Image {
@@ -297,9 +308,24 @@ private struct LoginArtwork: View {
                 .offset(y: size.height - blend)
                 .allowsHitTesting(false)
 
-            cover.resizable().scaledToFill()
+            let poster = cover.resizable().scaledToFill()
                 .frame(width: size.width, height: size.height)
                 .clipped()
+            poster
+                .overlay(alignment: .top) {
+                    if needsStatusContrast && statusHeight > 0 {
+                        poster
+                            .frame(height: statusHeight + 22, alignment: .top)
+                            .clipped()
+                            .blur(radius: 12, opaque: true)
+                            .overlay(paper.opacity(0.32))
+                            .mask(LinearGradient(stops: [
+                                .init(color: .black, location: 0.56),
+                                .init(color: .clear, location: 1)
+                            ], startPoint: .top, endPoint: .bottom))
+                            .allowsHitTesting(false)
+                    }
+                }
                 .mask(alignment: .bottom) {
                     VStack(spacing: 0) {
                         Color.black
@@ -316,7 +342,7 @@ private struct LoginArtwork: View {
         })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("专辑封面")
-        .accessibilityValue(caption)
+        .accessibilityValue(displayedAlbum?.caption ?? "海边")
         .accessibilityAdjustableAction { direction in
             advance(direction == .increment ? 1 : -1)
         }
@@ -326,7 +352,7 @@ private struct LoginArtwork: View {
                   !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
                 artwork = image
-                caption = album.caption
+                displayedAlbum = album
             }
         }
     }
