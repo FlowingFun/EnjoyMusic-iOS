@@ -134,7 +134,6 @@ struct CollectionDetailView: View {
                     if scrollOffset != offset { scrollOffset = offset }
                 }
                 .ignoresSafeArea(edges: .top)
-
             }
             // Keep UIKit's navigation controller in charge of the back button,
             // interactive pop and cancellation, even when the poster is full bleed.
@@ -310,7 +309,6 @@ struct CollectionDetailView: View {
                 artistReleasesRail(page: page, albums: albums, fullWidth: fullWidth)
             }
         }
-
     }
 
     private func artistList(_ mode: ArtistSubMode, page: CatalogPage) -> some View {

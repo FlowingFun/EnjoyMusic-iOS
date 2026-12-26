@@ -133,6 +133,7 @@ struct SettingsView: View {
 
     private var accountSection: some View {
         let uploading = isUploadingAvatar
+        let uploadColor = accentColor
 
         return Group {
             VStack(spacing: 0) {
@@ -141,7 +142,7 @@ struct SettingsView: View {
                         ZStack {
                             AccountAvatar(side: 60)
                             if uploading {
-                                AudioWaveView(color: accentColor, height: 16)
+                                AudioWaveView(color: uploadColor, height: 16)
                                     .frame(width: 60, height: 60)
                                     .background(.ultraThinMaterial, in: Circle())
                             }

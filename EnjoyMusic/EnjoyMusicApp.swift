@@ -27,10 +27,26 @@ private struct RootContainerView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
+    @State private var showLoadingWave = false
+
     var body: some View {
         ZStack {
             if account.isBootstrapping {
-                LaunchBrandView().ignoresSafeArea()
+                LaunchBrandView()
+                    .ignoresSafeArea()
+                    .overlay {
+                        if showLoadingWave {
+                            AudioWaveView(color: account.accentPreset.color(for: colorScheme), height: 18)
+                                .accessibilityLabel("正在恢复登录状态")
+                                .offset(y: 58)
+                        }
+                    }
+                    .task {
+                        // Don't flash a loader during an instant local session restore.
+                        try? await Task.sleep(for: .milliseconds(400))
+                        guard !Task.isCancelled, account.isBootstrapping else { return }
+                        withAnimation(.easeIn(duration: 0.16)) { showLoadingWave = true }
+                    }
             } else if account.isSignedIn {
                 MainTabView()
                     .tint(account.accentPreset.color(for: colorScheme))
@@ -47,8 +63,9 @@ private struct RootContainerView: View {
                         .padding(.vertical, 10)
                         .enjoyGlass(cornerRadius: 999)
                         .padding(.bottom, player.isPlayerPresented ? 42 : 124)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(1)
                 .allowsHitTesting(false)
             }
         }

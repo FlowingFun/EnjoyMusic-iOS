@@ -59,7 +59,7 @@ struct PlaylistPickerSheet: View {
                                     Spacer()
                                     if list.tracks.contains(where: { $0.id == track.id }) {
                                         Image(systemName: "checkmark")
-                                            .foregroundStyle(Color.accentColor)
+                                            .foregroundStyle(.tint)
                                     }
                                 }
                             }
@@ -94,5 +94,6 @@ struct PlaylistPickerSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

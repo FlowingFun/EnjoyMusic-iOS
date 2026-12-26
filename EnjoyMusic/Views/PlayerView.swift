@@ -683,11 +683,11 @@ struct PlayerView: View {
                     let horizontal = abs(delta.width) > abs(delta.height) * 1.15
                     let fromEdge = value.startLocation.x - bounds.minX < 36
                     let overControls = value.startLocation.y > bounds.maxY - 205
-                    if anySheetOpen || isScrubbing || overControls {
+                    if anySheetOpen || isScrubbing {
                         dragIntent = .ignore
                     } else if horizontal && fromEdge && delta.width > 0 {
                         dragIntent = .edgeBack
-                    } else if showFullLyrics {
+                    } else if showFullLyrics || overControls {
                         dragIntent = .ignore
                     } else if horizontal && !fromEdge {
                         dragIntent = .skip
