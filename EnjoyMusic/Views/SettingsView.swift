@@ -726,16 +726,16 @@ struct InviteManagementView: View {
                     .lineLimit(1).minimumScaleFactor(0.65)
                     .privacySensitive()
             }
-            VStack(alignment: .leading, spacing: 5) {
-                Text("生成于 " + dateText(item.createdAt))
-                if let used = item.usedAt {
-                    Text((item.usedBy.map { "@" + $0 + "  " } ?? "") + "使用于 " + dateText(used))
-                } else if item.expiresAt > 0 && status != .revoked {
-                    Text("到期于 " + dateText(item.expiresAt))
-                }
-                if active && code == nil { Text("本机未保存此码，仍可撤销。") }
+            if let used = item.usedAt {
+                Text((item.usedBy.map { "@" + $0 + " · " } ?? "") + "使用于 " + dateText(used))
+                    .font(EnjoyType.metadata).foregroundStyle(muted)
+            } else if item.expiresAt > 0 && status != .revoked {
+                Text("到期于 " + dateText(item.expiresAt))
+                    .font(EnjoyType.metadata).foregroundStyle(muted)
             }
-            .font(EnjoyType.metadata).foregroundStyle(muted)
+            if active && code == nil {
+                Text("本机未保存此码，仍可撤销。").font(EnjoyType.metadata).foregroundStyle(muted)
+            }
             if active {
                 Divider()
                 HStack {

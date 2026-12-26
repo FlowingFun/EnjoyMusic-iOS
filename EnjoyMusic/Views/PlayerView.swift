@@ -831,21 +831,15 @@ private struct PlaybackTimeline: View {
         } else {
             let available = player.originalAvailable && !player.isSwitchingQuality
             Button(action: showQuality) {
-                HStack(spacing: 4) {
-                    Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
-                        .font(EnjoyType.caption.weight(.medium))
-                        .lineLimit(1)
-                    if available {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                }
-                .foregroundStyle(inkColor)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 5)
-                .background(inkColor.opacity(0.075), in: Capsule())
-                .frame(minHeight: EnjoyLayout.buttonSide)
-                .contentShape(Rectangle())
+                Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
+                    .font(EnjoyType.caption.weight(.medium))
+                    .lineLimit(1)
+                    .foregroundStyle(inkColor)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(inkColor.opacity(0.075), in: Capsule())
+                    .frame(minHeight: EnjoyLayout.buttonSide)
+                    .contentShape(Rectangle())
             }
             .fixedSize()
             .buttonStyle(EnjoyPressStyle())
