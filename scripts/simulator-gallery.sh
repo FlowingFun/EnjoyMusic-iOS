@@ -18,6 +18,14 @@ def seed(file, old, new):
     source = path.read_text()
     assert source.count(old) == 1, file
     path.write_text(source.replace(old, new))
+seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """// Preview fixed displacement with the production visual effect.
+                        if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("pull") == true {
+                            Color.clear.frame(height: 96)
+                        }""")
+seed("Views/CollectionDetailView.swift", "let loaded = try await CatalogCache.shared.page", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "artist-skeleton" {
+                try await Task.sleep(for: .seconds(60))
+            }
+            let loaded = try await CatalogCache.shared.page""")
 seed("Core/AccountStore.swift", "private(set) var favorites:", "var favorites:")
 seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
      "config.protocolClasses = [GalleryProtocol.self]")
