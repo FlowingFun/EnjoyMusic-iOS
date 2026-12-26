@@ -188,7 +188,7 @@ struct PlayerView: View {
                                               cornerRadius: 22, immersiveFeather: false)
                             .aspectRatio(1, contentMode: .fit)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle())
                     .padding(.bottom, 12)
                 }
                 .frame(maxWidth: width * 0.42)
@@ -265,7 +265,7 @@ struct PlayerView: View {
                     .frame(width: side, height: side)
                     .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle())
             .accessibilityLabel("展开完整歌词")
             Spacer(minLength: 0)
         }
@@ -293,7 +293,7 @@ struct PlayerView: View {
                         }
                         .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle())
                 .accessibilityLabel("展开完整歌词")
             }
             .overlay(alignment: .topLeading) {
@@ -316,7 +316,7 @@ struct PlayerView: View {
                 .frame(width: 46, height: 46)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel("收起播放页")
     }
 
@@ -575,13 +575,13 @@ struct PlayerView: View {
 
     private var transportSection: some View {
         HStack(spacing: 0) {
-            transportKey(player.playMode.symbolName, diameter: 45, size: 18,
+            transportKey(player.playMode.symbolName, diameter: 45, size: 21, weight: .heavy,
                          label: "播放模式，\(player.playMode.label)") {
                 player.cycleMode()
                 flashModeHint(player.playMode.label)
             }
             Spacer(minLength: 0)
-            transportKey("backward.end.fill", diameter: 52, size: 21, label: "上一首") {
+            transportKey("backward.end.fill", diameter: 52, size: 22, label: "上一首") {
                 player.step(-1)
             }
             Spacer(minLength: 0)
@@ -590,37 +590,43 @@ struct PlayerView: View {
                 player.togglePlayPause()
             }
             Spacer(minLength: 0)
-            transportKey("forward.end.fill", diameter: 52, size: 21, label: "下一首") {
+            transportKey("forward.end.fill", diameter: 52, size: 22, label: "下一首") {
                 player.step(1)
             }
             Spacer(minLength: 0)
-            transportKey("list.bullet", diameter: 45, size: 18, label: "播放队列") {
+            transportKey("list.bullet", diameter: 45, size: 21, weight: .heavy, label: "播放队列") {
                 showQueueSheet = true
             }
         }
-        .enjoyGlassGroup()
     }
 
     private func transportKey(_ symbol: String, diameter: CGFloat, size: CGFloat,
-                              label: String, primary: Bool = false,
+                              weight: Font.Weight = .semibold, label: String, primary: Bool = false,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            ZStack {
-                if primary && player.isLoading {
-                    AudioWaveView(color: inkColor, height: 21)
-                } else {
-                    Image(systemName: symbol)
-                        .symbolRenderingMode(.monochrome)
-                        .font(.system(size: size, weight: .semibold, design: .rounded))
-                        .imageScale(.medium)
-                        .foregroundStyle(inkColor)
-                        .offset(x: symbol == "play.fill" ? 1.5 : 0)
-                        .contentTransition(.symbolEffect(.replace))
+            let glyph = Image(systemName: symbol)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: size, weight: weight, design: .rounded))
+                .imageScale(.medium)
+                .foregroundStyle(inkColor)
+                .offset(x: symbol == "play.fill" ? 1.5 : 0)
+                .contentTransition(.symbolEffect(.replace))
+            if primary {
+                ZStack {
+                    if player.isLoading {
+                        AudioWaveView(color: inkColor, height: 21)
+                    } else {
+                        glyph
+                    }
                 }
+                .mediaDisc(diameter, scheme: appColorScheme, primary: true)
+            } else {
+                glyph
+                    .frame(width: diameter, height: diameter)
+                    .contentShape(Circle())
             }
-            .mediaDisc(diameter, scheme: appColorScheme, primary: primary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel(label)
     }
 

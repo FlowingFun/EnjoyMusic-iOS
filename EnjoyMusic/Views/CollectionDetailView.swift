@@ -654,7 +654,7 @@ struct CollectionDetailView: View {
                             .foregroundStyle(.primary)
                             .mediaDisc(52, scheme: colorScheme)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle(compact: true))
                     .accessibilityLabel("管理歌单")
                 } else {
                     favoriteCircleButton(page: page, onDark: isImmersive)
@@ -689,7 +689,7 @@ struct CollectionDetailView: View {
                 .foregroundStyle(onDark ? .white : .primary)
                 .mediaDisc(52, scheme: colorScheme)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel("查看简介")
     }
 
@@ -704,7 +704,7 @@ struct CollectionDetailView: View {
                 .offset(x: 1.5)
                 .mediaDisc(68, scheme: colorScheme, primary: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .disabled(primaryPlayTracks.isEmpty)
         .accessibilityLabel("播放")
     }
@@ -724,7 +724,7 @@ struct CollectionDetailView: View {
             FavoriteHeart(isSaved: isSaved, ink: onDark ? .white : .primary)
                 .mediaDisc(52, scheme: colorScheme)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel(isSaved ? "取消收藏" : "收藏")
     }
 

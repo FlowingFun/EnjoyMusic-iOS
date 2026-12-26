@@ -108,7 +108,7 @@ struct LoginView: View {
                 .enjoyGlassCircle()
                 .enjoyButtonTarget()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel("服务器设置")
     }
 
@@ -148,7 +148,7 @@ struct LoginView: View {
                         .foregroundStyle(.secondary)
                         .enjoyButtonTarget()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle(compact: true))
                 .accessibilityLabel(revealPassword ? "隐藏密码" : "显示密码")
             }
             if isRegistering {
@@ -197,7 +197,7 @@ struct LoginView: View {
             .contentShape(Capsule())
             .modifier(LoginGlass(prominent: true))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
     }
 
     private var switchMode: some View {
@@ -218,7 +218,7 @@ struct LoginView: View {
                 .frame(minHeight: EnjoyLayout.buttonSide)
                 .modifier(LoginGlass())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
     }
 
     private func submit() {

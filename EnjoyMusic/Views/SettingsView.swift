@@ -482,7 +482,7 @@ struct SettingsView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

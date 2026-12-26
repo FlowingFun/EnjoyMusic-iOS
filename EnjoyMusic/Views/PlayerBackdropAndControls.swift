@@ -280,7 +280,7 @@ struct PlayerSheetCloseButton: View {
                 .enjoyGlassCircle()
                 .enjoyButtonTarget()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel("关闭")
     }
 }
@@ -308,7 +308,7 @@ struct PlayerQueueSheet: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: player.playMode.symbolName)
-                                .enjoyIcon(.compact)
+                                .font(.system(size: 16, weight: .heavy, design: .rounded))
                             Text(player.playMode.label)
                                 .font(EnjoyType.caption)
                         }
@@ -503,7 +503,7 @@ struct PlayerMoreSheet: View {
                                 .enjoyGlassCircle()
                                 .enjoyButtonTarget()
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle(compact: true))
                     }
                     Text(headerTitle)
                         .font(EnjoyType.section)

@@ -135,7 +135,7 @@ struct HomeView: View {
                             .accessibilityLabel("播放专辑，\(album.name)")
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle(compact: true))
                     .frame(width: cardSide)
                 }
             }
@@ -212,7 +212,7 @@ struct HomeView: View {
                     .frame(minHeight: EnjoyLayout.buttonSide)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle())
             }
             .padding(.horizontal, EnjoyLayout.margin)
 

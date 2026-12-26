@@ -290,18 +290,28 @@ extension Color {
     }
 }
 
-/// Use on plain controls. Native interactive glass supplies its own feedback.
+/// Use Button's own tracking so a cancelled scroll or swipe releases the
+/// highlight without adding another gesture recognizer to the control.
 struct EnjoyPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
     var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed
-        let scale: CGFloat = compact ? 0.92 : 0.987
+        let pressed = enabled && configuration.isPressed
+        let scale: CGFloat = compact ? 0.92 : 0.985
         return configuration.label
-            .opacity(pressed ? 0.72 : 1)
+            .opacity(enabled ? (pressed ? 0.70 : 1) : 0.45)
+            .background {
+                if compact {
+                    Capsule()
+                        .fill(Color.primary.opacity(pressed ? 0.14 : 0))
+                        .allowsHitTesting(false)
+                }
+            }
             .scaleEffect(pressed && !reduceMotion ? scale : 1)
-            .animation(reduceMotion ? nil : (pressed ? .easeOut(duration: 0.09) : .snappy(duration: 0.23)), value: pressed)
+            // Show feedback immediately, even for a quick tap. Only ease the release.
+            .animation(pressed || reduceMotion ? nil : .easeOut(duration: 0.18), value: pressed)
     }
 }
 

@@ -47,7 +47,7 @@ struct LibraryView: View {
                         } label: {
                             categoryTile(icon: "heart", title: "收藏", count: "\(account.favorites.count) 首")
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
 
                         NavigationLink {
                             PlaylistsDirectoryView(
@@ -62,7 +62,7 @@ struct LibraryView: View {
                                 count: "\(account.library.playlists.count + savedPlaylists.count) 个"
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
 
                         NavigationLink {
                             SavedCollectionsListView(
@@ -74,7 +74,7 @@ struct LibraryView: View {
                         } label: {
                             categoryTile(icon: "opticaldisc", title: "专辑", count: "\(savedAlbums.count) 个")
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
 
                         NavigationLink {
                             SavedCollectionsListView(
@@ -86,7 +86,7 @@ struct LibraryView: View {
                         } label: {
                             categoryTile(icon: "person.2", title: "歌手", count: "\(savedArtists.count) 个")
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
                     }
                     .enjoyGlassGroup()
                     .padding(.horizontal, EnjoyLayout.margin)
@@ -312,7 +312,7 @@ private struct PlaylistsDirectoryView: View {
                                     .frame(width: 46, height: 46)
                                     .enjoyGlassCircle()
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(EnjoyPressStyle(compact: true))
                             .accessibilityLabel("新建歌单")
                         }
                     }
