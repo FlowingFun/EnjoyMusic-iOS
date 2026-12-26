@@ -586,6 +586,8 @@ struct PlayerView: View {
             transportKey("backward.end.fill", diameter: 52, size: 22, label: "上一首") {
                 player.step(-1)
             }
+            .disabled(!player.canGoBack)
+            .opacity(player.canGoBack ? 1 : 0.4)
             Spacer(minLength: 0)
             transportKey(player.isPlaying ? "pause.fill" : "play.fill", diameter: 68, size: 27,
                          label: player.isPlaying ? "暂停" : "播放", primary: true) {
@@ -595,6 +597,8 @@ struct PlayerView: View {
             transportKey("forward.end.fill", diameter: 52, size: 22, label: "下一首") {
                 player.step(1)
             }
+            .disabled(!player.canGoForward)
+            .opacity(player.canGoForward ? 1 : 0.4)
             Spacer(minLength: 0)
             transportKey("list.bullet", diameter: 45, size: 21, weight: .heavy, label: "播放队列") {
                 showQueueSheet = true

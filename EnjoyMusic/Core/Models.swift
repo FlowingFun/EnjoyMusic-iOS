@@ -372,7 +372,7 @@ struct LibrarySectionData: Codable, Equatable, Sendable {
 }
 
 enum PlayMode: String, Codable, CaseIterable, Sendable {
-    case order
+    case order = "repeat"
     case one
     case shuffle
 
@@ -401,11 +401,105 @@ enum PlayMode: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Entries are indices in the original queue, including when two rows have the same song.
+struct PlaybackOrder: Sendable {
+    let mode: PlayMode
+    private(set) var indices: [Int]
+    private var previous: [Int]?
+    private var upcoming: [Int]?
+
+    init(mode: PlayMode = .order, count: Int = 0, current: Int = 0, saved: [Int]? = nil) {
+        self.mode = mode
+        indices = Array(0..<count)
+        guard mode == .shuffle, indices.indices.contains(current) else { return }
+        if let saved, saved.count == count, Set(saved) == Set(indices) {
+            indices = saved
+        } else {
+            indices.remove(at: current)
+            indices.shuffle()
+            indices.insert(current, at: 0)
+        }
+    }
+
+    var savedOrder: [Int]? { mode == .shuffle ? indices : nil }
+
+    func canGoBack(from current: Int) -> Bool {
+        !indices.isEmpty && (mode == .order || indices.first != current || previous != nil)
+    }
+
+    func canGoForward(from current: Int) -> Bool {
+        !indices.isEmpty && (mode != .one || indices.last != current)
+    }
+
+    mutating func remove(at index: Int) {
+        previous = nil
+        upcoming = nil
+        indices = indices.compactMap { $0 == index ? nil : ($0 > index ? $0 - 1 : $0) }
+    }
+
+    /// The caller inserts into the original queue immediately after current.
+    mutating func insertAfter(_ current: Int) {
+        previous = nil
+        upcoming = nil
+        guard let position = indices.firstIndex(of: current) else { return }
+        indices = indices.map { $0 > current ? $0 + 1 : $0 }
+        indices.insert(current + 1, at: position + 1)
+    }
+
+    mutating func step(_ direction: Int, from current: Int, tracks: [Track],
+                       ended: Bool = false, failures: Int = 0) -> Int? {
+        guard tracks.indices.contains(current), tracks.count == indices.count,
+              direction == 1 || direction == -1, failures < tracks.count else { return nil }
+        if mode == .one {
+            if failures > 0 { return nil }
+            if ended { return current }
+            return tracks.indices.contains(current + direction) ? current + direction : nil
+        }
+        guard mode == .shuffle else {
+            return (current + direction + tracks.count) % tracks.count
+        }
+        guard let position = indices.firstIndex(of: current) else { return nil }
+        let target = position + direction
+        if indices.indices.contains(target) { return indices[target] }
+        if direction < 0 {
+            guard let previous else { return nil }
+            upcoming = indices
+            indices = previous
+            self.previous = nil
+            return indices.last
+        }
+
+        // Keep one round on each side so back → forward returns to the exact same song.
+        var next = upcoming ?? indices.shuffled()
+        if failures > 0 {
+            let failed = Set(indices.suffix(failures))
+            next = next.filter { !failed.contains($0) } + next.filter { failed.contains($0) }
+        } else if upcoming == nil {
+            let lastID = tracks[current].id
+            if tracks[next[0]].id == lastID,
+               let other = next.firstIndex(where: { tracks[$0].id != lastID }) {
+                next.swapAt(0, other)
+            }
+            if next.count > 2, next == indices { next.swapAt(1, 2) }
+        }
+        previous = indices
+        upcoming = nil
+        indices = next
+        return indices.first
+    }
+}
+
 struct QueueSectionData: Codable, Equatable, Sendable {
     var tracks: [Track]
     var index: Int
     var positionMs: Int64
     var mode: String?
+    var order: [Int]?
+
+    var playbackOrder: PlaybackOrder {
+        PlaybackOrder(mode: mode.flatMap(PlayMode.init(rawValue:)) ?? .order,
+                      count: tracks.count, current: index, saved: order)
+    }
 }
 
 enum AppThemePreference: String, Codable, CaseIterable, Sendable {

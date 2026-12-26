@@ -1,0 +1,99 @@
+import Foundation
+
+@main
+enum PlaybackOrderTests {
+    static func track(_ id: Int) -> Track {
+        Track(source: "local", trackId: String(id), title: "Track", artist: "Artist",
+              artists: nil, album: "", albumId: nil, coverUrl: nil, coverUrlLarge: nil,
+              durationMs: 180000, rank: nil, catalog: nil)
+    }
+
+    static func main() throws {
+        let tracks = (0..<5).map(track)
+        precondition(PlayMode.order.next() == .one && PlayMode.one.next() == .shuffle)
+        precondition(PlayMode.shuffle.next().rawValue == "repeat")
+        var empty = PlaybackOrder()
+        precondition(empty.step(1, from: 0, tracks: []) == nil)
+        var list = PlaybackOrder(count: 5)
+        precondition(list.step(-1, from: 0, tracks: tracks) == 4)
+        precondition(list.step(1, from: 4, tracks: tracks, ended: true) == 0)
+        precondition(list.step(1, from: 4, tracks: tracks, failures: 1) == 0)
+        precondition(list.step(1, from: 4, tracks: tracks, failures: 5) == nil)
+        var single = PlaybackOrder(mode: .one, count: 5)
+        precondition(single.step(1, from: 4, tracks: tracks, ended: true) == 4)
+        precondition(single.step(1, from: 2, tracks: tracks) == 3)
+        precondition(single.step(-1, from: 2, tracks: tracks) == 1)
+        precondition(!single.canGoForward(from: 4) && !single.canGoBack(from: 0))
+        precondition(single.step(1, from: 4, tracks: tracks) == nil)
+        precondition(single.step(-1, from: 0, tracks: tracks) == nil)
+        precondition(single.step(1, from: 2, tracks: tracks, failures: 1) == nil)
+
+        let saved = [2, 0, 4, 1, 3]
+        var snapshot = QueueSectionData(tracks: tracks, index: 0, positionMs: 4900,
+                                        mode: "shuffle", order: saved)
+        let data = try JSONEncoder().encode(snapshot)
+        let restored = try JSONDecoder().decode(QueueSectionData.self, from: data)
+        var order = restored.playbackOrder
+        precondition(restored == snapshot && order.indices == saved)
+        precondition(order.step(1, from: 0, tracks: tracks) == 4)
+        precondition(order.step(-1, from: 2, tracks: tracks) == nil)
+        for bad in [[2, 2, 4, 1, 3], [2, 0, 4, 1, 5], [2, 0], []] {
+            snapshot.order = bad
+            let rebuilt = snapshot.playbackOrder
+            precondition(rebuilt.indices.first == 0 && rebuilt.indices.sorted() == Array(0..<5))
+        }
+        snapshot.mode = nil
+        precondition(snapshot.playbackOrder.mode == .order && snapshot.playbackOrder.savedOrder == nil)
+
+        // Move an existing track from before current, then add a new one, without reshuffling.
+        order.remove(at: 0)
+        order.insertAfter(1)
+        precondition(order.indices == [1, 2, 4, 0, 3])
+        order.insertAfter(1)
+        precondition(order.indices == [1, 2, 3, 5, 0, 4])
+        order.remove(at: 2)
+        precondition(order.indices == [1, 2, 4, 0, 3])
+        precondition(order.step(1, from: 1, tracks: tracks, ended: true) == 2)
+
+        for n in 1...12 {
+            let items = (0..<n).map(track)
+            var shuffle = PlaybackOrder(mode: .shuffle, count: n, current: n - 1)
+            var index = n - 1
+            precondition(shuffle.indices.first == index && !shuffle.canGoBack(from: index))
+            for round in 0..<100 {
+                let before = shuffle.indices
+                for expected in before.dropFirst() {
+                    index = shuffle.step(1, from: index, tracks: items)!
+                    precondition(index == expected)
+                }
+                let last = index
+                index = shuffle.step(1, from: last, tracks: items, ended: round.isMultiple(of: 2))!
+                let next = shuffle.indices
+                precondition(next.sorted() == Array(0..<n) && next.first == index)
+                precondition(n == 1 || index != last)
+                precondition(n <= 2 || next != before)
+                precondition(shuffle.step(-1, from: index, tracks: items) == last)
+                precondition(shuffle.indices == before)
+                precondition(shuffle.step(1, from: last, tracks: items) == index)
+                precondition(shuffle.indices == next)
+            }
+
+            for start in 0..<n {
+                var broken = PlaybackOrder(mode: .shuffle, count: n)
+                var cursor = broken.indices[start]
+                var attempted = Set([cursor])
+                while let next = broken.step(1, from: cursor, tracks: items, failures: attempted.count) {
+                    precondition(attempted.insert(next).inserted)
+                    cursor = next
+                }
+                precondition(attempted.count == n)
+            }
+        }
+        let duplicates = [track(0), track(1), track(0)]
+        for _ in 0..<100 {
+            var duplicated = PlaybackOrder(mode: .shuffle, count: 3, saved: [0, 1, 2])
+            precondition(duplicated.step(1, from: 2, tracks: duplicates) == 1)
+        }
+        print("Playback order passed: modes, queue edits, restoration, 1200 rounds, unavailable and duplicate entries")
+    }
+}

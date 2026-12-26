@@ -338,7 +338,7 @@ struct PlayerQueueSheet: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             LazyVStack(spacing: 2) {
-                                ForEach(player.queue.indices, id: \.self) { idx in
+                                ForEach(player.queueIndices, id: \.self) { idx in
                                     let item = player.queue[idx]
                                     let isCurrent = idx == player.currentIndex
                                     HStack(spacing: EnjoyLayout.rowGap) {
@@ -395,7 +395,7 @@ struct PlayerQueueSheet: View {
                         }
                         .frame(maxHeight: min(380, CGFloat(player.queue.count) * (rowHeight + 2) + 14))
                         .scrollBounceBehavior(.basedOnSize)
-                        .onAppear {
+                        .onChange(of: player.queueIndices, initial: true) {
                             if player.queue.indices.contains(player.currentIndex) {
                                 proxy.scrollTo(player.currentIndex, anchor: .center)
                             }

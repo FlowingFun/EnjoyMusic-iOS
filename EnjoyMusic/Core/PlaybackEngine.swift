@@ -35,11 +35,18 @@ enum AudioQuality: String, CaseIterable, Sendable {
 @MainActor
 final class PlaybackEngine {
     // Queue & Current Track
-    var queue: [Track] = []
+    private(set) var queue: [Track] = []
     var currentIndex: Int = 0
     var currentTrack: Track?
-    var playMode: PlayMode = .order
-    private var shuffleOrder: [Int] = []
+    private var order = PlaybackOrder()
+    var playMode: PlayMode { order.mode }
+    var queueIndices: [Int] { order.indices }
+    var canGoForward: Bool { order.canGoForward(from: currentIndex) }
+    var canGoBack: Bool { order.canGoBack(from: currentIndex) }
+    private var consecutiveFailures = 0
+    private var recordedCurrentTrack = false
+    private var shouldResume: Bool { isPlaying || (isLoading && playOnLoad) }
+    private var playOnLoad = false
 
     // Playback State
     var isPlaying = false
@@ -105,16 +112,13 @@ final class PlaybackEngine {
 
     func restoreSavedQueueIfNeeded() {
         guard currentTrack == nil, let saved = accountStore?.savedQueue, !saved.tracks.isEmpty else { return }
-        queue = saved.tracks
-        currentIndex = min(max(0, saved.index), saved.tracks.count - 1)
-        if let rawMode = saved.mode, let parsed = PlayMode(rawValue: rawMode) {
-            playMode = parsed
-        }
+        replaceQueue(saved.tracks, startIndex: saved.index, restored: saved.playbackOrder)
         let track = queue[currentIndex]
         currentTrack = track
         duration = Double(track.durationMs) / 1000.0
-        currentTime = min(duration, Double(saved.positionMs) / 1000.0)
-        rebuildShuffleOrder(startingAt: currentIndex)
+        let position = max(0, Double(saved.positionMs) / 1000.0)
+        currentTime = duration > 0 && position >= duration ? 0 : position
+        syncRemoteNavigation()
         updateNowPlayingInfo()
         Task {
             await loadMetadataAndLyrics(for: track)
@@ -127,6 +131,11 @@ final class PlaybackEngine {
         stopPlayer()
         queue = []
         currentIndex = 0
+        order = PlaybackOrder()
+        consecutiveFailures = 0
+        isLoading = false
+        isSwitchingQuality = false
+        syncRemoteNavigation()
         currentTrack = nil
         currentTime = 0
         duration = 0
@@ -144,12 +153,16 @@ final class PlaybackEngine {
 
     // MARK: - Playback Controls
 
+    func replaceQueue(_ tracks: [Track], startIndex: Int, restored: PlaybackOrder? = nil) {
+        queue = tracks
+        currentIndex = max(0, min(startIndex, tracks.count - 1))
+        order = restored ?? PlaybackOrder(mode: playMode, count: tracks.count, current: currentIndex)
+    }
+
     func play(tracks: [Track], startIndex: Int, openPlayer: Bool = false) {
         guard !tracks.isEmpty else { return }
         flushListeningSample(completed: false, skipped: true)
-        queue = tracks
-        currentIndex = min(max(0, startIndex), tracks.count - 1)
-        rebuildShuffleOrder(startingAt: currentIndex)
+        replaceQueue(tracks, startIndex: startIndex)
         if openPlayer { isPlayerPresented = true }
         let track = queue[currentIndex]
         startTrack(track, seekSeconds: 0, autoPlay: true)
@@ -170,18 +183,18 @@ final class PlaybackEngine {
             play(tracks: [track], startIndex: 0)
             return
         }
-        let existing = queue.firstIndex { $0.id == track.id }
-        if existing == currentIndex {
+        if currentTrack?.id == track.id {
             accountStore?.showToast("正在播放这首歌")
             return
         }
-        if let idx = existing {
+        if let idx = queue.firstIndex(where: { $0.id == track.id }) {
+            order.remove(at: idx)
             queue.remove(at: idx)
             if idx < currentIndex { currentIndex -= 1 }
         }
-        let insertAt = min(currentIndex + 1, queue.count)
-        queue.insert(track, at: insertAt)
-        rebuildShuffleOrder(startingAt: currentIndex)
+        queue.insert(track, at: currentIndex + 1)
+        order.insertAfter(currentIndex)
+        consecutiveFailures = 0
         syncQueueToAccount(positionMs: Int64(currentTime * 1000))
         accountStore?.showToast("已设为下一首播放")
     }
@@ -190,23 +203,26 @@ final class PlaybackEngine {
         guard queue.indices.contains(index), index != currentIndex else { return }
         queue.remove(at: index)
         if index < currentIndex { currentIndex -= 1 }
-        rebuildShuffleOrder(startingAt: currentIndex)
+        order.remove(at: index)
+        consecutiveFailures = 0
         syncQueueToAccount(positionMs: Int64(currentTime * 1000))
     }
 
     func togglePlayPause() {
         guard let track = currentTrack else { return }
-        if player == nil {
+        if player == nil || player?.currentItem?.status == .failed {
             startTrack(track, seekSeconds: currentTime, autoPlay: true)
             return
         }
         if isPlaying {
+            playOnLoad = false
             player?.pause()
             isPlaying = false
             lastTickAt = nil
             updateNowPlayingInfo()
-            Task { await accountStore?.saveQueueProgress(positionMs: Int64(currentTime * 1000)) }
+            accountStore?.saveQueueProgress(positionMs: Int64(currentTime * 1000))
         } else {
+            playOnLoad = true
             activateAudioSession()
             player?.play()
             isPlaying = true
@@ -216,36 +232,28 @@ final class PlaybackEngine {
     }
 
     func step(_ delta: Int, fromEnded: Bool = false) {
-        guard !queue.isEmpty else { return }
+        guard let next = order.step(delta, from: currentIndex, tracks: queue, ended: fromEnded) else { return }
+        let resume = fromEnded || shouldResume
         flushListeningSample(completed: fromEnded, skipped: !fromEnded)
+        currentIndex = next
+        startTrack(queue[next], seekSeconds: 0, autoPlay: resume)
+        syncQueueToAccount(positionMs: 0)
+    }
 
-        if fromEnded && playMode == .one, let track = currentTrack {
-            startTrack(track, seekSeconds: 0, autoPlay: true)
+    private func handleUnavailable(autoPlay: Bool) {
+        let failures = consecutiveFailures + 1
+        if autoPlay, !isSwitchingQuality,
+           let next = order.step(1, from: currentIndex, tracks: queue, failures: failures) {
+            currentIndex = next
+            startTrack(queue[next], seekSeconds: 0, autoPlay: true, failures: failures)
+            syncQueueToAccount(positionMs: 0)
             return
         }
-
-        let nextIdx: Int
-        if playMode == .shuffle && queue.count > 1 {
-            if shuffleOrder.count != queue.count {
-                rebuildShuffleOrder(startingAt: currentIndex)
-            }
-            let pos = shuffleOrder.firstIndex(of: currentIndex) ?? 0
-            let nextPos = (pos + delta + shuffleOrder.count) % shuffleOrder.count
-            if fromEnded && delta > 0 && nextPos == 0 {
-                let lastPlayed = currentIndex
-                rebuildShuffleOrder(startingAt: nil, avoidFirst: lastPlayed)
-                nextIdx = shuffleOrder.first ?? 0
-            } else {
-                nextIdx = shuffleOrder[nextPos]
-            }
-        } else {
-            nextIdx = (currentIndex + delta + queue.count) % queue.count
-        }
-
-        currentIndex = nextIdx
-        let track = queue[nextIdx]
-        startTrack(track, seekSeconds: 0, autoPlay: true)
-        syncQueueToAccount(positionMs: 0)
+        isLoading = false
+        isSwitchingQuality = false
+        isPlaying = false
+        statusMessage = failures > 1 ? "队列中暂无可播放的歌曲" : "这首歌暂时无法播放"
+        updateNowPlayingInfo()
     }
 
     func seek(to seconds: Double) {
@@ -263,17 +271,14 @@ final class PlaybackEngine {
             Task { @MainActor [weak self] in
                 guard let self, self.playGeneration == generation else { return }
                 self.updateNowPlayingInfo()
-                await self.accountStore?.saveQueueProgress(positionMs: Int64(clamped * 1000))
+                self.accountStore?.saveQueueProgress(positionMs: Int64(clamped * 1000))
             }
         }
     }
 
     func cycleMode() {
-        playMode = playMode.next()
-        if playMode == .shuffle {
-            rebuildShuffleOrder(startingAt: currentIndex)
-        }
-        accountStore?.showToast("播放模式：\(playMode.label)")
+        order = PlaybackOrder(mode: playMode.next(), count: queue.count, current: currentIndex)
+        consecutiveFailures = 0
         syncQueueToAccount(positionMs: Int64(currentTime * 1000))
     }
 
@@ -284,10 +289,10 @@ final class PlaybackEngine {
             return
         }
         let resumeAt = currentTime
-        let shouldResume = isPlaying || isLoading
+        let resume = shouldResume
         quality = target
         isSwitchingQuality = true
-        startTrack(track, seekSeconds: resumeAt, autoPlay: shouldResume, preserveMetadata: true)
+        startTrack(track, seekSeconds: resumeAt, autoPlay: resume, preserveMetadata: true)
     }
 
     // MARK: - Core Loading Pipeline
@@ -296,8 +301,11 @@ final class PlaybackEngine {
         _ track: Track,
         seekSeconds: Double,
         autoPlay: Bool,
-        preserveMetadata: Bool = false
+        preserveMetadata: Bool = false,
+        failures: Int = 0
     ) {
+        playOnLoad = autoPlay
+        consecutiveFailures = failures
         playGeneration += 1
         let gen = playGeneration
 
@@ -305,6 +313,7 @@ final class PlaybackEngine {
         statusMessage = nil
         isLoading = true
         if !preserveMetadata {
+            isSwitchingQuality = false
             currentTime = seekSeconds
             duration = Double(track.durationMs) / 1000.0
             lyrics = []
@@ -316,6 +325,7 @@ final class PlaybackEngine {
             coverStyle = nil
             originalAvailable = false
             quality = .standard
+            recordedCurrentTrack = false
             beginListeningSession(for: track)
         }
 
@@ -325,43 +335,35 @@ final class PlaybackEngine {
         if !preserveMetadata {
             Task {
                 await loadMetadataAndLyrics(for: track)
-                await accountStore?.recordRecent(track)
             }
         }
 
         Task { [weak self] in
             guard let self else { return }
-            await self.resolveAndPlay(track: track, gen: gen, seekSeconds: seekSeconds, autoPlay: autoPlay)
+            await self.resolveAndPlay(track: track, gen: gen, seekSeconds: seekSeconds)
         }
     }
 
-    private func resolveAndPlay(track: Track, gen: Int, seekSeconds: Double, autoPlay: Bool) async {
+    private func resolveAndPlay(track: Track, gen: Int, seekSeconds: Double) async {
         var wantOriginal = (quality == .original)
         do {
             var response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: wantOriginal)
             guard gen == playGeneration else { return }
 
+            if response.status == "unavailable", wantOriginal {
+                quality = .standard
+                wantOriginal = false
+                accountStore?.showToast("无损音质暂不可用，已切回标准音质")
+                response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: false)
+                guard gen == playGeneration else { return }
+            }
             if response.status == "unavailable" {
-                if wantOriginal {
-                    quality = .standard
-                    wantOriginal = false
-                    isSwitchingQuality = false
-                    accountStore?.showToast("无损音质暂不可用，已切回标准音质")
-                    response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: false)
-                    guard gen == playGeneration else { return }
-                } else {
-                    if let fallback = try? await api.fetchFallback(source: track.source, trackId: track.trackId), fallback.status != "unavailable" {
-                        response = fallback
-                    }
-                }
+                response = try await api.fetchFallback(source: track.source, trackId: track.trackId)
             }
 
             guard gen == playGeneration else { return }
             guard response.status != "unavailable" else {
-                isLoading = false
-                isSwitchingQuality = false
-                isPlaying = false
-                statusMessage = "这首歌暂时无法播放"
+                handleUnavailable(autoPlay: playOnLoad)
                 return
             }
 
@@ -408,7 +410,7 @@ final class PlaybackEngine {
             }
 
             guard gen == playGeneration else { return }
-            mountAVPlayer(url: playbackURL, seekSeconds: seekSeconds, autoPlay: autoPlay, gen: gen, wasOriginal: wantOriginal, track: track)
+            mountAVPlayer(url: playbackURL, seekSeconds: seekSeconds, gen: gen, wasOriginal: wantOriginal, track: track)
         } catch {
             guard gen == playGeneration else { return }
             isLoading = false
@@ -418,7 +420,7 @@ final class PlaybackEngine {
         }
     }
 
-    private func mountAVPlayer(url: URL, seekSeconds: Double, autoPlay: Bool, gen: Int, wasOriginal: Bool, track: Track) {
+    private func mountAVPlayer(url: URL, seekSeconds: Double, gen: Int, wasOriginal: Bool, track: Track) {
         activateAudioSession()
         let item = AVPlayerItem(url: url)
         let avPlayer = AVPlayer(playerItem: item)
@@ -439,7 +441,7 @@ final class PlaybackEngine {
                     }
                     self.isLoading = false
                     self.isSwitchingQuality = false
-                    if autoPlay {
+                    if self.playOnLoad {
                         self.player?.play()
                         self.isPlaying = true
                         self.lastTickAt = Date()
@@ -450,7 +452,7 @@ final class PlaybackEngine {
                         self.quality = .standard
                         self.isSwitchingQuality = false
                         self.accountStore?.showToast("无损播放失败，已回退标准音质")
-                        self.startTrack(track, seekSeconds: self.currentTime, autoPlay: autoPlay, preserveMetadata: true)
+                        self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.playOnLoad, preserveMetadata: true)
                     } else {
                         self.isLoading = false
                         self.isSwitchingQuality = false
@@ -468,6 +470,11 @@ final class PlaybackEngine {
                 guard let self, gen == self.playGeneration else { return }
                 switch controlStatus {
                 case .playing:
+                    self.consecutiveFailures = 0
+                    if !self.recordedCurrentTrack {
+                        self.recordedCurrentTrack = true
+                        Task { await self.accountStore?.recordRecent(track) }
+                    }
                     self.isPlaying = true
                     self.isLoading = false
                     if self.lastTickAt == nil { self.lastTickAt = Date() }
@@ -501,13 +508,13 @@ final class PlaybackEngine {
                     self.accumulateListeningTime()
                     if Date().timeIntervalSince(self.lastProgressSyncAt) >= 12 {
                         self.lastProgressSyncAt = Date()
-                        await self.accountStore?.saveQueueProgress(positionMs: Int64(sec * 1000))
+                        self.accountStore?.saveQueueProgress(positionMs: Int64(sec * 1000))
                     }
                 }
             }
         }
 
-        if autoPlay {
+        if playOnLoad {
             avPlayer.play()
         }
     }
@@ -613,12 +620,14 @@ final class PlaybackEngine {
                           let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
                     switch type {
                     case .began:
+                        self.playOnLoad = false
                         self.player?.pause()
                         self.isPlaying = false
                         self.lastTickAt = nil
                         self.updateNowPlayingInfo()
                     case .ended:
                         if AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume) {
+                            self.playOnLoad = true
                             self.activateAudioSession()
                             self.player?.play()
                             self.isPlaying = true
@@ -638,6 +647,7 @@ final class PlaybackEngine {
                           let rawReason,
                           let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
                     if reason == .oldDeviceUnavailable {
+                        self.playOnLoad = false
                         self.player?.pause()
                         self.isPlaying = false
                         self.lastTickAt = nil
@@ -683,13 +693,12 @@ final class PlaybackEngine {
                 self?.togglePlayPause()
             }
         }
-        center.nextTrackCommand.isEnabled = true
+        syncRemoteNavigation()
         addNonisolatedRemoteTarget(center.nextTrackCommand) { [weak self] in
             Task { @MainActor [weak self] in
                 self?.step(1)
             }
         }
-        center.previousTrackCommand.isEnabled = true
         addNonisolatedRemoteTarget(center.previousTrackCommand) { [weak self] in
             Task { @MainActor [weak self] in
                 self?.step(-1)
@@ -764,27 +773,23 @@ final class PlaybackEngine {
 
     // MARK: - Helpers
 
-    private func rebuildShuffleOrder(startingAt start: Int?, avoidFirst: Int? = nil) {
-        var indices = Array(queue.indices)
-        indices.shuffle()
-        if let start, let idx = indices.firstIndex(of: start) {
-            indices.remove(at: idx)
-            indices.insert(start, at: 0)
-        } else if let avoidFirst, indices.count > 1, indices.first == avoidFirst {
-            indices.swapAt(0, 1)
-        }
-        shuffleOrder = indices
+    private func syncRemoteNavigation() {
+        let center = MPRemoteCommandCenter.shared()
+        center.previousTrackCommand.isEnabled = canGoBack
+        center.nextTrackCommand.isEnabled = canGoForward
     }
 
     private func syncQueueToAccount(positionMs: Int64) {
+        syncRemoteNavigation()
         guard !queue.isEmpty else { return }
         let snapshot = QueueSectionData(
             tracks: queue,
             index: currentIndex,
             positionMs: max(0, positionMs),
-            mode: playMode.rawValue
+            mode: playMode.rawValue,
+            order: order.savedOrder
         )
-        Task { await accountStore?.saveQueue(snapshot) }
+        accountStore?.saveQueue(snapshot)
     }
 
     // MARK: - Listening Telemetry

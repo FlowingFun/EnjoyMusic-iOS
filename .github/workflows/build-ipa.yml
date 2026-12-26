@@ -6,7 +6,7 @@ on:
       version:
         description: "App marketing version (e.g. 1.0.0)"
         required: true
-        default: "1.1.23"
+        default: "1.1.24"
       build_number:
         description: "Build number (leave empty to auto-generate)"
         required: false
@@ -35,16 +35,18 @@ jobs:
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
-      - name: Verify lyric seeking and highlighting
+      - name: Verify lyrics and playback order
         run: |
           swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/LyricTimelineTests.swift -o "$RUNNER_TEMP/lyrics"
           "$RUNNER_TEMP/lyrics"
+          swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/PlaybackOrderTests.swift -o "$RUNNER_TEMP/order"
+          "$RUNNER_TEMP/order"
 
       - name: Build unsigned IPA
         env:
           ENJOYMUSIC_API_BASE_URL: ${{ secrets.ENJOYMUSIC_API_BASE_URL }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.23' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.24' }}"
           BUILD_NUM="${{ github.event.inputs.build_number }}"
           if [ -z "$BUILD_NUM" ]; then
             BUILD_NUM="${GITHUB_RUN_NUMBER}"
@@ -65,7 +67,7 @@ jobs:
       - name: Upload EnjoyMusic.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.23' }}-b${{ github.run_number }}
+          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.24' }}-b${{ github.run_number }}
           path: build/EnjoyMusic.ipa
           retention-days: 14
           if-no-files-found: error
@@ -74,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.23' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.24' }}"
           TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/EnjoyMusic.ipa --clobber

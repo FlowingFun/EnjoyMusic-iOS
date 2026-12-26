@@ -174,6 +174,10 @@ final class AccountStore {
     }
 
     private func clearSessionTasks() {
+        queueWriter?.cancel()
+        queueWriter = nil
+        pendingQueue = nil
+        pendingPosition = nil
         profileTask?.cancel()
         profileTask = nil
         homeRequest?.cancel()
@@ -236,7 +240,7 @@ final class AccountStore {
             revisions["library"] = env.revision
             library = env.data ?? LibrarySectionData()
         }
-        if let env = sections.queue {
+        if let env = sections.queue, env.revision >= (revisions["queue"] ?? 0) {
             revisions["queue"] = env.revision
             savedQueue = env.data
         }
@@ -433,8 +437,49 @@ final class AccountStore {
 
     // MARK: - Queue & Progress Sync
 
-    func saveQueue(_ queue: QueueSectionData) async {
+    // Queue and progress share one server revision. Only the latest pending selection
+    // should follow an in-flight save, even if the user cycles modes very quickly.
+    @ObservationIgnored private var queueWriter: Task<Void, Never>?
+    @ObservationIgnored private var pendingQueue: QueueSectionData?
+    @ObservationIgnored private var pendingPosition: Int64?
+
+    func saveQueue(_ queue: QueueSectionData) {
         guard isSignedIn, !queue.tracks.isEmpty else { return }
+        pendingQueue = queue
+        pendingPosition = nil
+        drainQueueWrites()
+    }
+
+    func saveQueueProgress(positionMs: Int64) {
+        guard isSignedIn else { return }
+        if pendingQueue != nil {
+            pendingQueue?.positionMs = max(0, positionMs)
+        } else {
+            pendingPosition = positionMs
+        }
+        drainQueueWrites()
+    }
+
+    private func drainQueueWrites() {
+        guard queueWriter == nil else { return }
+        queueWriter = Task { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled {
+                if let queue = pendingQueue {
+                    pendingQueue = nil
+                    await writeQueue(queue)
+                } else if let position = pendingPosition {
+                    pendingPosition = nil
+                    await writeQueueProgress(positionMs: position)
+                } else {
+                    queueWriter = nil
+                    return
+                }
+            }
+        }
+    }
+
+    private func writeQueue(_ queue: QueueSectionData) async {
         do {
             try await commitSection(key: "queue", buildNext: { queue }, applyLocal: { [self] saved in
                 savedQueue = saved
@@ -444,10 +489,11 @@ final class AccountStore {
         }
     }
 
-    func saveQueueProgress(positionMs: Int64) async {
+    private func writeQueueProgress(positionMs: Int64) async {
         guard isSignedIn, let rev = revisions["queue"], rev > 0 else { return }
         do {
             let res = try await api.putQueueProgress(revision: rev, positionMs: max(0, positionMs))
+            guard !Task.isCancelled, revisions["queue"] == rev else { return }
             revisions["queue"] = res.revision
             savedQueue?.positionMs = max(0, positionMs)
         } catch let err as APIError where err.status == 409 {

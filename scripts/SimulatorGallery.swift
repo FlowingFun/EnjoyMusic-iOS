@@ -29,7 +29,7 @@ struct SimulatorGallery: App {
         player.currentTrack = GalleryProtocol.tracks[0]
         player.isLoading = screen == "recommend-dark"
         player.isPlaying = screen == "recommend" || screen == "immersive" || screen == "immersive-saved"
-        player.queue = GalleryProtocol.tracks
+        player.replaceQueue(GalleryProtocol.tracks, startIndex: 0)
         player.currentTime = 83
         player.duration = 215
         player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[0])
