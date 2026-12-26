@@ -1,14 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// 1:1 native SwiftUI replica of Web App collection detail pages (`frontend/mobile.css`, `frontend/styles.css`,
-/// `frontend/catalog.js`, `DESIGN.md` lines 96-113):
-/// - Artist: full-bleed pull-to-zoom poster (or avatar fallback), 52/64/52 actions, 4-row horizontal hot-tracks grid,
-///   horizontal releases rail, and dedicated "全部歌曲" / "全部专辑" sub-views.
-/// - Album: full-bleed pull-to-zoom square poster, inline `歌手 · 年份`, 52/64/52 actions, numbered track list & footer meta.
-/// - Playlist: centered 26pt rounded glass card header (54%->100% cover fade), `共 xx 首` + frosted `播放` pill bar.
-/// - Chart: theme-aware non-immersive card header with centered cover, rank-numbered track list.
-/// - All immersive pages share the server-precomputed blurred texture backdrop + scroll-fading sticky glass nav bar.
 struct CollectionDetailView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -59,6 +51,7 @@ struct CollectionDetailView: View {
     }
 
     @State private var hotArtistTracks: [Track] = []
+    @State private var albumMinutes = 0
 
     private func rankedTracks(_ page: CatalogPage) -> [Track] {
         if let hotIds = page.hotTrackIds, !hotIds.isEmpty {
@@ -175,7 +168,13 @@ struct CollectionDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {
-            if page == nil || (decodedHeroImage == nil && heroImageURL != nil) { await load() }
+            if page == nil { await load() }
+        }
+        .task(id: heroImageURL) {
+            if decodedHeroImage == nil, let imgURL = heroImageURL, route.kind == "artist" || route.kind == "album" {
+                let image = await ArtworkStore.shared.image(imgURL)
+                if !Task.isCancelled { decodedHeroImage = image }
+            }
         }
     }
 
@@ -530,9 +529,6 @@ struct CollectionDetailView: View {
         posterHeight: CGFloat,
         pullStretch: CGFloat
     ) -> some View {
-        let totalMs: Int64 = page.tracks.reduce(0) { $0 + max(0, $1.durationMs) }
-        let mins = Int(totalMs / 60000)
-
         return VStack(alignment: .leading, spacing: 14) {
             fullBleedPosterHeader(
                 page: page,
@@ -548,7 +544,7 @@ struct CollectionDetailView: View {
                 if let date = page.releaseDate, !date.isEmpty {
                     Text(date)
                 }
-                Text("\(page.tracks.count) 首歌曲 · 约 \(mins) 分钟")
+                Text("\(page.tracks.count) 首歌曲 · 约 \(albumMinutes) 分钟")
             }
             .font(.system(size: 13))
             .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.72))
@@ -562,59 +558,18 @@ struct CollectionDetailView: View {
     private func playlistContent(page: CatalogPage, fullWidth: CGFloat, safeTop: CGFloat) -> some View {
         let cardSize = min(fullWidth - 36, 440)
         return VStack(alignment: .leading, spacing: 16) {
-            // Centered 26pt rounded glass card with 54%->100% feathered cover (no 64pt play button!)
-            ZStack(alignment: .bottom) {
-                Color.clear
-                    .frame(width: cardSize, height: cardSize)
-                    .overlay {
-                        if let hero = decodedHeroImage {
-                            Image(uiImage: hero)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            CoverImage(url: heroImageURL, cornerRadius: 0)
-                        }
-                    }
-                    .clipped()
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0.0),
-                                .init(color: .black, location: 0.54),
-                                .init(color: .clear, location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-
-                VStack(spacing: 10) {
-                    Text(page.name)
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(Color(hex: "#f3f6ff"))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .shadow(color: .black.opacity(0.32), radius: 8, y: 2)
-
-                    // Centered Info + Favorite glass discs (`mobile.css` line 590)
-                    HStack(spacing: 14) {
-                        if hasDescription(page) {
-                            aboutCircleButton(onDark: true)
-                        }
-                        favoriteCircleButton(page: page, onDark: true)
-                    }
+            VStack(alignment: .leading, spacing: 16) {
+                CoverImage(url: heroImageURL, cornerRadius: 28)
+                    .frame(width: cardSize * 0.72, height: cardSize * 0.72)
+                    .frame(maxWidth: .infinity)
+                HStack {
+                    Text(page.name).font(.title2.bold()).foregroundStyle(.white).lineLimit(2)
+                    Spacer(minLength: 4)
+                    if hasDescription(page) { aboutCircleButton(onDark: true) }
+                    favoriteCircleButton(page: page, onDark: true)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 18)
             }
-            .frame(width: cardSize, height: cardSize)
-            .background(Color.white.opacity(0.10))
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6)
-            )
-            .frame(maxWidth: .infinity)
             .padding(.top, safeTop + 60)
 
             // `共 xx 首` + frosted glass `▶ 播放` capsule bar (`mobile.css` lines 551-593)
@@ -664,51 +619,25 @@ struct CollectionDetailView: View {
     // MARK: - 4. Chart Page (`mobile.css` lines 997-998 & `DESIGN.md` line 104)
 
     private func chartContent(page: CatalogPage, fullWidth: CGFloat, safeTop: CGFloat) -> some View {
-        let coverSide = min(fullWidth * 0.51, 210)
+        let coverSide = min(fullWidth * 0.27, 132)
         return VStack(alignment: .leading, spacing: 18) {
-            VStack(spacing: 12) {
-                CoverImage(url: heroImageURL, cornerRadius: 13)
+            HStack(spacing: 16) {
+                CoverImage(url: heroImageURL, cornerRadius: 20)
                     .frame(width: coverSide, height: coverSide)
-                    .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
-
-                Text(page.name)
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-
-                if let date = page.releaseDate, !date.isEmpty {
-                    Text(date)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-
-                // Info + 64pt Play (no favorite button for charts)
-                HStack(spacing: 14) {
-                    if hasDescription(page) {
-                        aboutCircleButton(onDark: colorScheme == .dark)
-                    } else {
-                        Color.clear.frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(page.name).font(.title2.bold()).lineLimit(2)
+                    if let date = page.releaseDate, !date.isEmpty {
+                        Text(date).font(.caption).foregroundStyle(.secondary)
                     }
-
-                    playCircleButton(onDark: colorScheme == .dark)
-
-                    Color.clear.frame(width: 52, height: 52)
+                    HStack(spacing: 10) {
+                        playCircleButton(onDark: colorScheme == .dark)
+                        if hasDescription(page) {
+                            aboutCircleButton(onDark: colorScheme == .dark)
+                        }
+                    }
                 }
-                .padding(.top, 4)
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 22)
-            .frame(maxWidth: .infinity)
-            .background(
-                EnjoyTheme.cardSurface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 26, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-            )
-            .padding(.horizontal, 18)
             .padding(.top, safeTop + 60)
 
             verticalTrackList(tracks: page.tracks, numbered: true, showCover: true, onDark: false)
@@ -772,13 +701,12 @@ struct CollectionDetailView: View {
                         }
                     }
 
-                VStack(spacing: 5) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(page.name)
                         .font(.system(size: route.kind == "artist" ? 28 : 26, weight: .bold))
                         .foregroundStyle(Color(hex: "#f3f6ff"))
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(.leading)
                         .lineLimit(2)
-                        .shadow(color: .black.opacity(0.32), radius: 10, y: 2)
 
                     if showSubtitle {
                         HStack(spacing: 4) {
@@ -815,8 +743,11 @@ struct CollectionDetailView: View {
                         .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .enjoyGlass(cornerRadius: 24)
+                .environment(\.colorScheme, .dark)
+                .padding(.horizontal, 18)
             }
             .frame(width: fullWidth, height: posterHeight)
 
@@ -930,7 +861,7 @@ struct CollectionDetailView: View {
             onOpenCollection(.album(source: album.source ?? route.source, id: album.id, title: album.name))
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 11)
+                CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 18)
                     .aspectRatio(1, contentMode: .fit)
                 Text(album.name)
                     .font(.system(size: 14, weight: .semibold))
@@ -946,19 +877,6 @@ struct CollectionDetailView: View {
                 }
             }
             .frame(width: cardWidth, alignment: .leading)
-            .padding(6)
-            .background(
-                LinearGradient(
-                    colors: [Color(hex: "#14141a").opacity(0.22), Color(hex: "#0d0d14").opacity(0.46)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
-            )
         }
         .buttonStyle(.plain)
     }
@@ -975,9 +893,8 @@ struct CollectionDetailView: View {
             if route.kind == "artist" { hotArtistTracks = rankedTracks(loaded) }
             page = loaded
             decodedTexture = decodeCSSDataURLImage(loaded.coverStyle?.classic?.dark?.background)
-            if let imgURL = heroImageURL {
-                let image = await ArtworkStore.shared.image(imgURL)
-                if !Task.isCancelled { decodedHeroImage = image }
+            if route.kind == "album" {
+                albumMinutes = Int(loaded.tracks.reduce(Int64(0)) { $0 + max(0, $1.durationMs) } / 60000)
             }
         } catch {
             errorMessage = error.localizedDescription

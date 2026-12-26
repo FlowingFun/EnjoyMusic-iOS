@@ -10,8 +10,14 @@ struct FavoriteBenchmark {
     }
 
     static func main() {
-        let favorites = (0..<5000).map { track($0) }
-        let queries = (0..<1000).map { track(($0 * 7919) % 10000) }
+        for count in [50, 500, 1500] {
+            compare(count: count)
+        }
+    }
+
+    static func compare(count: Int) {
+        let favorites = (0..<count).map { track($0) }
+        let queries = (0..<1000).map { track(($0 * 7919) % (count * 2)) }
         let clock = ContinuousClock()
         var old = [Bool]()
         var new = [Bool]()
@@ -26,7 +32,7 @@ struct FavoriteBenchmark {
         precondition(!FavoriteIndex().contains(track(0)))
         precondition(!FavoriteIndex([track(1)]).contains(track(1, source: "other")))
         precondition(FavoriteIndex([track(1), track(1)]).contains(track(1)))
-        print("5000 favorites, 1000 queries, \(new.filter { $0 }.count) hits")
+        print("\(count) favorites, 1000 queries, \(new.filter { $0 }.count) hits")
         print("Linear \(linear), indexed (including construction) \(indexed), ratio \(linear / indexed)")
     }
 }

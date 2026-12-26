@@ -320,8 +320,7 @@ private struct PlaylistsDirectoryView: View {
                             segmentButton(title: "收藏的歌单", index: 1)
                         }
                         .padding(4)
-                        .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
-                        .overlay(Capsule().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6))
+                        .enjoyGlass(cornerRadius: 27)
 
                         if tab == 0 {
                             Button {
@@ -332,8 +331,7 @@ private struct PlaylistsDirectoryView: View {
                                     .font(.system(size: 18, weight: .semibold))
                                     .foregroundStyle(accentColor)
                                     .frame(width: 46, height: 46)
-                                    .background(EnjoyTheme.cardSurface(for: colorScheme), in: Circle())
-                                    .overlay(Circle().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6))
+                                    .enjoyGlassCircle()
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("新建歌单")
@@ -346,7 +344,7 @@ private struct PlaylistsDirectoryView: View {
                             ContentUnavailableView("还没有自建歌单", systemImage: "music.note.list", description: Text("点右上角 + 创建你的第一个歌单"))
                                 .padding(.top, 60)
                         } else {
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
                                 ForEach(account.library.playlists) { list in
                                     NavigationLink {
                                         UserPlaylistDetailView(
@@ -367,7 +365,7 @@ private struct PlaylistsDirectoryView: View {
                             ContentUnavailableView("暂无收藏歌单", systemImage: "heart")
                                 .padding(.top, 60)
                         } else {
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
                                 ForEach(savedPlaylists) { item in
                                     Button {
                                         onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name))
@@ -415,17 +413,16 @@ private struct PlaylistsDirectoryView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 38)
                 .background(
-                    tab == index ? EnjoyTheme.raised(for: colorScheme) : .clear,
+                    tab == index ? accentColor.opacity(0.12) : .clear,
                     in: Capsule()
                 )
         }
         .buttonStyle(.plain)
     }
 
-    /// Matches `.playlist-card` in `frontend/mobile.css`: 6pt padding, 16pt glass surface, 11pt cover, 2-line title only.
     private func playlistCard(coverURL: URL?, title: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            CoverImage(url: coverURL, cornerRadius: 11)
+            CoverImage(url: coverURL, cornerRadius: 19)
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.primary)
@@ -434,12 +431,6 @@ private struct PlaylistsDirectoryView: View {
                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
                 .padding(.horizontal, 3)
         }
-        .padding(6)
-        .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-        )
     }
 }
 
@@ -619,7 +610,7 @@ private struct SavedCollectionsListView: View {
                     .padding(.top, 8)
                     .padding(.bottom, player.currentTrack != nil ? 152 : 86)
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 18) {
                         ForEach(items, id: \.uniqueKey) { item in
                             Button {
                                 onOpenCollection(.album(source: item.source, id: item.id, title: item.name))

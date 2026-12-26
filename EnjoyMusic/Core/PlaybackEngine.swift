@@ -302,6 +302,7 @@ final class PlaybackEngine {
             activeLyricIndex = -1
             lyricOffsetMs = 0
             requestedArtworkURL = nil
+            currentCoverImage = nil
             currentCoverURL = nil
             originalAvailable = false
             quality = .standard
@@ -520,7 +521,7 @@ final class PlaybackEngine {
     private func loadMetadataAndLyrics(for track: Track) async {
         guard currentTrack?.id == track.id else { return }
         isLoadingLyrics = true
-        defer { isLoadingLyrics = false }
+        defer { if currentTrack?.id == track.id { isLoadingLyrics = false } }
 
         async let detailTask = try? api.fetchTrackDetail(source: track.source, trackId: track.trackId)
         async let lyricsTask = try? api.fetchLyrics(source: track.source, trackId: track.trackId)
@@ -552,15 +553,13 @@ final class PlaybackEngine {
             backdropLightTexture = nil
         }
 
-        // If detail returned a higher-res cover URL not on the initial track, load it.
-        if let detailCover = detail?.track.resolvedCoverURL, detailCover != track.resolvedCoverURL {
-            await loadArtworkForNowPlaying(url: detailCover, trackId: track.id)
-        }
-
         if let loadedLyrics {
-            guard currentTrack?.id == track.id else { return }
             lyrics = filterDisplayLyrics(loadedLyrics, title: track.title, artist: track.artist)
             updateActiveLyric()
+        }
+
+        if let detailCover = detail?.track.resolvedCoverURL, detailCover != track.resolvedCoverURL {
+            await loadArtworkForNowPlaying(url: detailCover, trackId: track.id)
         }
     }
 
