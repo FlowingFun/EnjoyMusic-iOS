@@ -536,7 +536,7 @@ struct CollectionDetailView: View {
     ) -> some View {
         let stretchedHeight = posterHeight + pullStretch
         let artist = route.kind == "artist"
-        return VStack(spacing: artist ? 6 : 16) {
+        return VStack(spacing: 16) {
             ZStack(alignment: .bottom) {
                 // Anchor top edge at physical y = 0 even while pulling down (`DESIGN.md` line 110)
                 Color.clear
@@ -573,16 +573,16 @@ struct CollectionDetailView: View {
                                             .allowsHitTesting(false)
                                     }
                                     .clipped()
-                                    // Fade earlier behind unboxed artist names, leaving the portrait clear above.
+                                    // Exact 5-stop Web App feather curve (`mobile.css` line 978: 79%->84%->89%->94%->99%)
                                     .mask(
                                         LinearGradient(
                                             stops: [
                                                 .init(color: .black, location: 0.0),
-                                                .init(color: .black, location: artist ? 0.63 : 0.79),
-                                                .init(color: .black.opacity(0.844), location: artist ? 0.71 : 0.84),
-                                                .init(color: .black.opacity(0.50), location: artist ? 0.78 : 0.89),
-                                                .init(color: .black.opacity(0.156), location: artist ? 0.86 : 0.94),
-                                                .init(color: .clear, location: artist ? 0.96 : 0.99),
+                                                .init(color: .black, location: 0.79),
+                                                .init(color: .black.opacity(0.844), location: 0.84),
+                                                .init(color: .black.opacity(0.50), location: 0.89),
+                                                .init(color: .black.opacity(0.156), location: 0.94),
+                                                .init(color: .clear, location: 0.99),
                                             ],
                                             startPoint: .top,
                                             endPoint: .bottom
@@ -592,70 +592,58 @@ struct CollectionDetailView: View {
                         }
                     }
 
-                if artist {
+                VStack(alignment: artist ? .center : .leading, spacing: 6) {
                     Text(displayTitle)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                        .font(EnjoyType.detail)
+                        .foregroundStyle(Color.primary)
+                        .multilineTextAlignment(artist ? .center : .leading)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.horizontal, EnjoyLayout.margin)
-                        .padding(.bottom, 8)
-                        .opacity(1 - navProgress(posterHeight: posterHeight))
                         .accessibilityAddTraits(.isHeader)
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(page.name)
-                            .font(EnjoyType.detail)
-                            .foregroundStyle(Color.primary)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
 
-                        if route.kind == "playlist" {
-                            Text("共 \(page.trackCount ?? page.tracks.count) 首")
-                                .font(EnjoyType.metadata)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            HStack(spacing: 4) {
-                                if let artists = page.artists, !artists.isEmpty {
-                                    ForEach(Array(artists.enumerated()), id: \.offset) { idx, artist in
-                                        if idx > 0 {
-                                            Text("/")
-                                                .foregroundStyle(Color.secondary)
-                                        }
-                                        if let aid = artist.id, !aid.isEmpty {
-                                            Button(artist.name) {
-                                                onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
-                                            }
-                                            .font(EnjoyType.row)
-                                            .foregroundStyle(Color.secondary)
-                                            .buttonStyle(EnjoyPressStyle())
-                                        } else {
-                                            Text(artist.name)
-                                                .font(EnjoyType.row)
-                                                .foregroundStyle(Color.secondary)
-                                        }
-                                    }
-                                }
-                                if let date = page.releaseDate, !date.isEmpty {
-                                    if !(page.artists ?? []).isEmpty {
-                                        Text("·")
+                    if route.kind == "playlist" {
+                        Text("共 \(page.trackCount ?? page.tracks.count) 首")
+                            .font(EnjoyType.metadata)
+                            .foregroundStyle(.secondary)
+                    } else if route.kind == "album" {
+                        HStack(spacing: 4) {
+                            if let artists = page.artists, !artists.isEmpty {
+                                ForEach(Array(artists.enumerated()), id: \.offset) { idx, artist in
+                                    if idx > 0 {
+                                        Text("/")
                                             .foregroundStyle(Color.secondary)
                                     }
-                                    Text(String(date.prefix(4)))
+                                    if let aid = artist.id, !aid.isEmpty {
+                                        Button(artist.name) {
+                                            onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
+                                        }
                                         .font(EnjoyType.row)
                                         .foregroundStyle(Color.secondary)
+                                        .buttonStyle(EnjoyPressStyle())
+                                    } else {
+                                        Text(artist.name)
+                                            .font(EnjoyType.row)
+                                            .foregroundStyle(Color.secondary)
+                                    }
                                 }
                             }
-                            .lineLimit(1)
+                            if let date = page.releaseDate, !date.isEmpty {
+                                if !(page.artists ?? []).isEmpty {
+                                    Text("·")
+                                        .foregroundStyle(Color.secondary)
+                                }
+                                Text(String(date.prefix(4)))
+                                    .font(EnjoyType.row)
+                                    .foregroundStyle(Color.secondary)
+                            }
                         }
+                        .lineLimit(1)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(18)
-                    .enjoyGlass(cornerRadius: 24)
-                    .padding(.horizontal, EnjoyLayout.margin)
                 }
+                .frame(maxWidth: .infinity, alignment: artist ? .center : .leading)
+                .padding(18)
+                .enjoyGlass(cornerRadius: 24)
+                .padding(.horizontal, EnjoyLayout.margin)
             }
             .frame(width: fullWidth, height: posterHeight)
 
