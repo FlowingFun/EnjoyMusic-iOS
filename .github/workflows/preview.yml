@@ -23,9 +23,9 @@ jobs:
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
-          bash scripts/simulator-gallery.sh home artist-skeleton artist-dark album-dark playlist-dark recommend invites five-dark
+          bash scripts/simulator-gallery.sh home artist-skeleton artist-dark album-dark playlist-dark recommend invites five-dark immersive
           mkdir -p build/panels
-          mv build/gallery/screens/{album-dark,playlist-dark,recommend,invites,five-dark}.png build/panels/
+          mv build/gallery/screens/{album-dark,playlist-dark,recommend,invites,five-dark,immersive}.png build/panels/
       - uses: actions/upload-artifact@v6
         with:
           name: Panels-gallery
