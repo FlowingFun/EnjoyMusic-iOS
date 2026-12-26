@@ -61,8 +61,10 @@ struct LoadingRows: View {
 extension View {
     // Attach inside the scroll content so each refresh control belongs only
     // to the surrounding vertical scroll view. No competing drag recognizer.
-    func waveRefresh(_ action: @escaping @MainActor () async -> Void) -> some View {
-        background { WaveRefreshAnchor(action: action).frame(width: 0, height: 0) }
+    func waveRefresh(enabled: Bool = true, _ action: @escaping @MainActor () async -> Void) -> some View {
+        background {
+            if enabled { WaveRefreshAnchor(action: action).frame(width: 0, height: 0) }
+        }
     }
 }
 

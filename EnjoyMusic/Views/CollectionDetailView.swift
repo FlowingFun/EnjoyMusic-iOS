@@ -39,7 +39,7 @@ struct CollectionDetailView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var showDescription = false
-    @State private var scrollOffset: CGFloat = 0
+    @State private var stickyProgress: Double = 0
 
     private var isImmersive: Bool {
         route.kind != "chart" && colorScheme == .dark
@@ -47,6 +47,10 @@ struct CollectionDetailView: View {
 
     private var usesFullBleedPoster: Bool {
         route.kind == "artist" || route.kind == "album" || route.kind == "playlist"
+    }
+
+    private var zoomsOnPull: Bool {
+        route.kind == "artist" || route.kind == "album"
     }
 
     private var isAvatarOnlyArtist: Bool {
@@ -99,20 +103,11 @@ struct CollectionDetailView: View {
         return title.isEmpty ? route.initialTitle : title
     }
 
-    private func navProgress(posterHeight: CGFloat) -> Double {
-        let scrolledDown = max(0, -scrollOffset)
-        let threshold: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) : 140
-        let raw = (scrolledDown - threshold) / 72.0
-        return Double(max(0, min(1, raw)))
-    }
-
     var body: some View {
         GeometryReader { proxy in
             let fullWidth = max(proxy.size.width, 320)
             let safeTop = proxy.safeAreaInsets.top
             let posterHeight = min(fullWidth, 430)
-            let pullStretch: CGFloat = usesFullBleedPoster ? max(0, scrollOffset) : 0
-            let stickyProgress = navProgress(posterHeight: posterHeight)
 
             ZStack(alignment: .top) {
                 pageBackdrop
@@ -141,38 +136,29 @@ struct CollectionDetailView: View {
                                 page: page,
                                 fullWidth: fullWidth,
                                 safeTop: safeTop,
-                                posterHeight: posterHeight,
-                                pullStretch: pullStretch
+                                posterHeight: posterHeight
                             )
                         }
                     }
                     .frame(width: fullWidth, alignment: .leading)
                     .padding(.bottom, 32)
-                    .waveRefresh {
+                    .waveRefresh(enabled: !zoomsOnPull) {
                         if owned == nil { await load(force: true) }
                         else { try? await account.refreshState(force: true) }
                     }
                 }
+                .scrollBounceBehavior(.always, axes: .vertical)
                 .clearPosterEdge(usesFullBleedPoster && stickyProgress <= 0.5)
                 .coordinateSpace(name: "collectionScroll")
                 .onPreferenceChange(CollectionScrollOffsetKey.self) { val in
-                    // Once the pinned title is opaque, scrolling the song list
-                    // no longer needs to invalidate the poster or navigation.
-                    let limit: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) + 72 : 212
-                    let offset = min(usesFullBleedPoster ? 180 : 0, max(-limit, val))
-                    if scrollOffset != offset { scrollOffset = offset }
+                    // Ignore overscroll and the rest of the list. Only the 72pt
+                    // navigation title fade needs to update this view's state.
+                    let threshold: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) : 140
+                    let progress = Double(max(0, min(1, (-val - threshold) / 72)))
+                    if stickyProgress != progress { stickyProgress = progress }
                 }
             }
             .ignoresSafeArea(.container, edges: .top)
-            .overlay(alignment: .top) {
-                // Stretched artwork covers the scroll view's underlay.
-                if usesFullBleedPoster && (pullStretch > 24 || (isLoading && page != nil)) {
-                    AudioWaveView(color: EnjoyTheme.ink(colorScheme), height: 18)
-                        .frame(width: 45, height: 45)
-                        .enjoyGlassCircle(interactive: false)
-                        .allowsHitTesting(false)
-                }
-            }
             // Keep UIKit's navigation controller in charge of the back button,
             // interactive pop and cancellation, even when the poster is full bleed.
             .toolbar(.visible, for: .navigationBar)
@@ -273,6 +259,7 @@ struct CollectionDetailView: View {
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.78),
                                                   .init(color: .clear, location: 1)],
                                          startPoint: .top, endPoint: .bottom))
+                    .posterZoom(enabled: zoomsOnPull)
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
                         .font(EnjoyType.detail).lineLimit(2)
@@ -329,23 +316,20 @@ struct CollectionDetailView: View {
         page: CatalogPage,
         fullWidth: CGFloat,
         safeTop: CGFloat,
-        posterHeight: CGFloat,
-        pullStretch: CGFloat
+        posterHeight: CGFloat
     ) -> some View {
         switch route.kind {
         case "artist":
             artistContent(
                 page: page,
                 fullWidth: fullWidth,
-                posterHeight: posterHeight,
-                pullStretch: pullStretch
+                posterHeight: posterHeight
             )
         case "album", "playlist":
             recordContent(
                 page: page,
                 fullWidth: fullWidth,
-                posterHeight: posterHeight,
-                pullStretch: pullStretch
+                posterHeight: posterHeight
             )
         default:
             chartContent(page: page, fullWidth: fullWidth, safeTop: safeTop)
@@ -358,15 +342,13 @@ struct CollectionDetailView: View {
     private func artistContent(
         page: CatalogPage,
         fullWidth: CGFloat,
-        posterHeight: CGFloat,
-        pullStretch: CGFloat
+        posterHeight: CGFloat
     ) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             fullBleedPosterHeader(
                 page: page,
                 fullWidth: fullWidth,
-                posterHeight: posterHeight,
-                pullStretch: pullStretch
+                posterHeight: posterHeight
             )
 
             // Horizontal 4-row multi-column hot tracks (`mobile.css` lines 416-427)
@@ -499,14 +481,13 @@ struct CollectionDetailView: View {
     private func recordContent(
         page: CatalogPage,
         fullWidth: CGFloat,
-        posterHeight: CGFloat,
-        pullStretch: CGFloat
+        posterHeight: CGFloat
     ) -> some View {
         let album = route.kind == "album"
         return VStack(alignment: .leading, spacing: 16) {
             fullBleedPosterHeader(
                 page: page, fullWidth: fullWidth,
-                posterHeight: posterHeight, pullStretch: pullStretch
+                posterHeight: posterHeight
             )
 
             if owned != nil, page.tracks.isEmpty {
@@ -562,10 +543,8 @@ struct CollectionDetailView: View {
     private func fullBleedPosterHeader(
         page: CatalogPage,
         fullWidth: CGFloat,
-        posterHeight: CGFloat,
-        pullStretch: CGFloat
+        posterHeight: CGFloat
     ) -> some View {
-        let stretchedHeight = posterHeight + pullStretch
         let artist = route.kind == "artist"
         return VStack(spacing: 16) {
             ZStack(alignment: .bottom) {
@@ -583,7 +562,7 @@ struct CollectionDetailView: View {
                                         .clipShape(Circle())
                                         .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
                                 }
-                                .frame(width: fullWidth, height: stretchedHeight)
+                                .frame(width: fullWidth, height: posterHeight)
                             } else {
                                 EnjoyTheme.pageBase(for: colorScheme)
                                     .overlay {
@@ -595,7 +574,7 @@ struct CollectionDetailView: View {
                                             BrandMark(side: 72).opacity(0.65)
                                         }
                                     }
-                                    .frame(width: fullWidth, height: stretchedHeight)
+                                    .frame(width: fullWidth, height: posterHeight)
                                     .overlay(alignment: .top) {
                                         // Contrast for the clock, without blurring or cutting the artwork.
                                         LinearGradient(colors: [(colorScheme == .dark ? Color.black : .white).opacity(0.38), .clear],
@@ -622,6 +601,7 @@ struct CollectionDetailView: View {
                             }
                         }
                     }
+                    .posterZoom(enabled: zoomsOnPull)
 
                 VStack(alignment: artist ? .center : .leading, spacing: 6) {
                     Text(displayTitle)
@@ -856,6 +836,16 @@ private struct CollectionScrollOffsetKey: PreferenceKey {
 }
 
 private extension View {
+    // The scroll view supplies the elastic motion. Scaling the cover from its
+    // bottom edge cancels the pull at the top without stretching the title.
+    func posterZoom(enabled: Bool) -> some View {
+        visualEffect { content, geometry in
+            let pull = enabled ? max(0, geometry.frame(in: .scrollView(axis: .vertical)).minY) : 0
+            let scale = 1 + pull / max(1, geometry.size.height)
+            return content.scaleEffect(scale, anchor: .bottom)
+        }
+    }
+
     @ViewBuilder
     func clearPosterEdge(_ hidden: Bool) -> some View {
         #if compiler(>=6.2)
