@@ -51,6 +51,6 @@ if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
 fi
 ruby ../../scripts/gesture-target.rb
 sed -i '' 's/\.accessibilityHint("打开播放页")/.accessibilityIdentifier("miniOpen")/' EnjoyMusic/Components/FloatingMiniPlayer.swift
-xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme Gestures -configuration Debug \
+xcodebuild -project EnjoyMusic.xcodeproj -scheme Gestures -configuration Debug \
     -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData \
     -parallel-testing-enabled NO test

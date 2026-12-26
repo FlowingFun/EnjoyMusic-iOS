@@ -7,7 +7,7 @@ tests.add_dependency(app)
 tests.add_file_references([project.main_group.new_file('GestureTests.swift')])
 tests.build_configurations.each do |config|
   config.build_settings.merge!('GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0',
-    'TEST_TARGET_NAME'=>'EnjoyMusic', 'PRODUCT_BUNDLE_IDENTIFIER'=>'app.enjoymusic.gestures')
+    'PRODUCT_NAME'=>'GestureTests', 'PRODUCT_MODULE_NAME'=>'GestureTests', 'TEST_TARGET_NAME'=>'EnjoyMusic', 'PRODUCT_BUNDLE_IDENTIFIER'=>'app.enjoymusic.gestures')
 end
 project.save
 scheme = Xcodeproj::XCScheme.new
