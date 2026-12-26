@@ -346,6 +346,7 @@ struct PlayerSheetCloseButton: View {
 // MARK: - In-Player Frosted Glass Sheets (Queue, Quality, More Menu)
 
 struct PlayerQueueSheet: View {
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 60
     @Environment(PlaybackEngine.self) private var player
     let onClose: () -> Void
 
@@ -442,7 +443,8 @@ struct PlayerQueueSheet: View {
                             .padding(.horizontal, 10)
                             .padding(.bottom, 14)
                         }
-                        .frame(maxHeight: 380)
+                        .frame(maxHeight: min(380, CGFloat(player.queue.count) * (rowHeight + 2) + 14))
+                        .scrollBounceBehavior(.basedOnSize)
                         .onAppear {
                             if player.queue.indices.contains(player.currentIndex) {
                                 proxy.scrollTo(player.currentIndex, anchor: .center)

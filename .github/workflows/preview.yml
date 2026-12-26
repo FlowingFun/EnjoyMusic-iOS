@@ -46,6 +46,8 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
             bash scripts/simulator-gallery.sh login login-jj login-dark
+          elif [[ "$GITHUB_REF_NAME" == "codex/ios-lock" ]]; then
+            bash scripts/simulator-gallery.sh home-purple recommend recommend-dark home-large queue settings recommend-options picker motion
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-navigation" ]]; then
             bash scripts/simulator-gallery.sh home-purple home-large recommend recommend-dark explore
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-refine" || "$GITHUB_REF_NAME" == "codex/ios-panels" ]]; then

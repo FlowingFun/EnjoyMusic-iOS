@@ -12,9 +12,13 @@ final class AccountStore {
     var isSyncing = false
 
     // Synced sections
+    @ObservationIgnored var onFavoritesChanged: (() -> Void)?
     private var favoriteIndex = FavoriteIndex()
     private(set) var favorites: [Track] = [] {
-        didSet { favoriteIndex = FavoriteIndex(favorites) }
+        didSet {
+            favoriteIndex = FavoriteIndex(favorites)
+            onFavoritesChanged?()
+        }
     }
     var recent: [Track] = []
     var library = LibrarySectionData()
@@ -188,11 +192,14 @@ final class AccountStore {
 
     private func commitSection<T: Encodable>(key: String, buildNext: () -> T, applyLocal: (T) -> Void) async throws {
         guard isSignedIn else { throw APIError.http(status: 401, message: "请先登录", code: nil) }
+        let session = api.token
         for attempt in 0..<3 {
+            guard session == api.token, isSignedIn else { throw CancellationError() }
             let next = buildNext()
             let rev = revisions[key] ?? 0
             do {
                 let res = try await api.putSection(key: key, revision: rev, data: next)
+                guard session == api.token, isSignedIn else { throw CancellationError() }
                 revisions[key] = res.revision
                 applyLocal(next)
                 return
@@ -209,20 +216,30 @@ final class AccountStore {
     }
 
     func toggleFavorite(_ track: Track) async {
+        await setFavorite(track, saved: !isFavorite(track))
+    }
+
+    // Remote feedback conveys a desired state. A duplicate event or a conflict
+    // retry must never undo a change already accepted on another device.
+    func setFavorite(_ track: Track, saved: Bool) async {
+        guard isSignedIn, isFavorite(track) != saved else { return }
         do {
             try await commitSection(key: "favorites", buildNext: { [self] in
                 var list = favorites
-                if let idx = list.firstIndex(where: { $0.id == track.id }) {
-                    list.remove(at: idx)
-                } else {
+                if saved {
+                    guard !isFavorite(track) else { return list }
                     list.insert(track, at: 0)
-                    if list.count > 1500 { list = Array(list.prefix(1500)) }
+                    if list.count > 1500 { list.removeLast(list.count - 1500) }
+                } else {
+                    list.removeAll { $0.id == track.id }
                 }
                 return list
             }, applyLocal: { [self] list in
                 favorites = list
             })
             showToast(isFavorite(track) ? "已加入收藏" : "已取消收藏")
+        } catch is CancellationError {
+            return
         } catch {
             showToast(error.localizedDescription)
         }

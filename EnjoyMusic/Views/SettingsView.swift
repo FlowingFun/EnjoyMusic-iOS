@@ -263,6 +263,22 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 52)
+
+                    Toggle(isOn: Binding(
+                        get: { player.showsLockScreenLyrics },
+                        set: { player.showsLockScreenLyrics = $0 }
+                    )) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("锁屏歌词").font(EnjoyType.row)
+                            Text("在锁屏和控制中心的歌手位置显示当前歌词，部分车载设备也会同步显示。")
+                                .font(EnjoyType.metadata)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(accentColor)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
                 .paperPanel(colorScheme)
             }
