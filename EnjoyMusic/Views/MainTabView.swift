@@ -99,10 +99,7 @@ struct MainTabView: View {
         if #available(iOS 26.1, *) {
             tabs
                 .tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
-                    FloatingMiniPlayer()
-                        .padding(.leading, 12)
-                        .padding(.trailing, 6)
-                        .background { MiniPlayerBackdrop() }
+                    FloatingMiniPlayer(insets: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 6))
                 }
         } else {
             tabs
@@ -187,26 +184,11 @@ private struct LegacyPlayerInset: ViewModifier {
     private func inset(_ content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 4) {
             if player.currentTrack != nil {
-                FloatingMiniPlayer()
-                    .padding(8)
+                FloatingMiniPlayer(insets: EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                     .frame(maxWidth: 500)
-                    .background { MiniPlayerBackdrop() }
                     .enjoyGlass(cornerRadius: 30.5)
                     .padding(.horizontal, 16)
             }
         }
-    }
-}
-
-private struct MiniPlayerBackdrop: View {
-    @Environment(PlaybackEngine.self) private var player
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-
-    var body: some View {
-        PosterBackground(cover: player.currentCoverImage, url: player.currentTrack?.thumbnailCoverURL,
-                         placement: .mini)
-            .opacity(opaque ? 1 : 0.78)
-            .clipShape(Capsule())
-            .allowsHitTesting(false)
     }
 }

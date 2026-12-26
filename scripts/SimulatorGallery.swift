@@ -75,7 +75,7 @@ struct SimulatorGallery: App {
                 } else if screen.hasPrefix("login") {
                     LoginView(initialAlbum: screen == "login-jj" ? .jj : nil).environment(account)
                 } else {
-                    MainTabView(initialTab: ["password", "nickname"].contains(screen) ? .settings : (MainTab(rawValue: screen) ?? .home),
+                    MainTabView(initialTab: ["password", "nickname", "settings-dark"].contains(screen) ? .settings : (MainTab(rawValue: screen) ?? .home),
                                 initialHome: previewHome)
                         .environment(account)
                         .environment(player)
