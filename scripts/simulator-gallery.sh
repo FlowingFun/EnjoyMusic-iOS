@@ -18,6 +18,35 @@ def seed(file, old, new):
     source = path.read_text()
     assert source.count(old) == 1, file
     path.write_text(source.replace(old, new))
+# Verify the live SwiftUI scroll view in the simulator. No gesture substitute
+# or mock refresh control: send valueChanged to Apple's installed control.
+seed("Components/AudioWaveView.swift", "        var refreshing = false", """        var refreshing = false
+        private var checking = false
+
+        private func checkNativeRefresh() {
+            guard !checking, let scroll, window != nil, scroll.refreshControl != nil else { return }
+            checking = true
+            Task { @MainActor [weak self, weak scroll] in
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, let scroll, let control = scroll.refreshControl,
+                      scroll.window != nil, scroll.alwaysBounceVertical else { return }
+                control.beginRefreshing()
+                scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top - 64), animated: false)
+                control.sendActions(for: .valueChanged)
+                for _ in 0..<90 {
+                    try? await Task.sleep(for: .milliseconds(80))
+                    if self.refreshing && self.wave?.superview === control {
+                        let file = URL.documentsDirectory.appending(path: "refresh-observed")
+                        try? Data().write(to: file, options: .atomic)
+                        return
+                    }
+                }
+            }
+        }""")
+seed("Components/AudioWaveView.swift", "            updateWave()", """            updateWave()
+            checkNativeRefresh()""")
+seed("Components/AudioWaveView.swift", "        await onRefresh()", """        await onRefresh()
+        try? await Task.sleep(for: .seconds(10))""")
 # Compare playlist and playlist-pull at a fixed 96 pt displacement in the simulator.
 seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("-pull") == true {
                             Color.clear.frame(height: 96)
@@ -96,7 +125,7 @@ container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
 if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic lyrics immersive library settings; fi
 for screen in "$@"; do
     ready="$container/Documents/ready-$screen"
-    rm -f "$ready" "$container/Documents/record-motion"
+    rm -f "$container/Documents/refresh-observed" "$ready" "$container/Documents/record-motion"
     SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
     # Under load the launch screen can still be visible after a fixed delay.
     for attempt in {1..90}; do
@@ -116,8 +145,17 @@ for screen in "$@"; do
         xcrun simctl terminate "$udid" app.enjoymusic.ios
         continue
     fi
+    for attempt in {1..18}; do
+        [[ -f "$container/Documents/refresh-observed" ]] && break
+        sleep 1
+    done
+    if [[ -f "$container/Documents/refresh-observed" ]]; then
+        echo "Native bounce, refresh callback and wave verified: $screen"
+    else
+        echo "::warning::Refresh marker missing: $screen"
+    fi
     # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* ]]; then sleep 12; else sleep 5; fi
+    if [[ "$screen" == login* ]]; then sleep 12; else sleep 1; fi
     xcrun simctl io "$udid" screenshot "screens/$screen.png"
     xcrun simctl terminate "$udid" app.enjoymusic.ios
 done
