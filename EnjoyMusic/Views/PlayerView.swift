@@ -21,7 +21,11 @@ struct PlayerView: View {
     @State private var showQualitySheet = false
     @State private var showMoreSheet = false
     @State private var isScrubbing = false
-    @State private var dragOffset: CGFloat = 0
+    private enum DragIntent { case edgeBack, pullDown, skip, ignore }
+    @State private var dragIntent: DragIntent?
+    @State private var dragOffset: CGSize = .zero
+    @GestureState private var dragging = false
+    @State private var finishingDismissal = false
     @State private var manualLyricBrowseUntil: Date = .distantPast
     @State private var modeHintText: String?
     @State private var modeHintTask: Task<Void, Never>?
@@ -52,28 +56,35 @@ struct PlayerView: View {
 
     var body: some View {
         GeometryReader { screen in
-            ZStack {
+            ZStack(alignment: .bottom) {
                 if let track {
                     mainPlayerStage(track: track, screen: screen)
                         .allowsHitTesting(!anySheetOpen)
                         .accessibilityHidden(anySheetOpen)
-                        .animation(.easeOut(duration: 0.24), value: anySheetOpen)
                 }
 
-                // In-player frosted glass sheets sharing the current blurred cover backdrop
+                if anySheetOpen {
+                    Color.black.opacity(0.32)
+                        .ignoresSafeArea()
+                        .onTapGesture { closeSheet() }
+                        .transition(.opacity)
+                        .zIndex(29)
+                }
                 if showQueueSheet {
                     PlayerQueueSheet {
-                        withAnimation(.easeOut(duration: 0.24)) { showQueueSheet = false }
+                        closeSheet()
                     }
                     .environment(player)
+                    .transition(sheetTransition)
                     .zIndex(30)
                 }
 
                 if showQualitySheet {
                     PlayerQualitySheet {
-                        withAnimation(.easeOut(duration: 0.24)) { showQualitySheet = false }
+                        closeSheet()
                     }
                     .environment(player)
+                    .transition(sheetTransition)
                     .zIndex(31)
                 }
 
@@ -83,11 +94,12 @@ struct PlayerView: View {
                         onAddToPlaylist: onAddToPlaylist,
                         onNavigateCollection: onNavigateCollection,
                         onClose: {
-                            withAnimation(.easeOut(duration: 0.24)) { showMoreSheet = false }
+                            closeSheet()
                         }
                     )
                     .environment(account)
                     .environment(player)
+                    .transition(sheetTransition)
                     .zIndex(32)
                 }
             }
@@ -96,8 +108,13 @@ struct PlayerView: View {
                 PlayerBackdrop(immersive: isImmersive, lyrics: showFullLyrics)
                     .ignoresSafeArea()
             }
-            .offset(y: max(0, dragOffset))
-            .simultaneousGesture(dismissGesture(screenHeight: screen.size.height))
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.32), value: anySheetOpen)
+            .offset(dragOffset)
+            .simultaneousGesture(dismissGesture(screen: screen))
+            .onChange(of: dragging) { _, active in
+                // GestureState also resets when a scroll view or the system cancels a drag.
+                if !active && !finishingDismissal { resetDrag() }
+            }
         }
         .onChange(of: player.lyrics.isEmpty) { _, empty in
             if empty && showFullLyrics {
@@ -108,6 +125,16 @@ struct PlayerView: View {
 
     private var anySheetOpen: Bool {
         showQueueSheet || showQualitySheet || showMoreSheet
+    }
+
+    private var sheetTransition: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+    }
+
+    private func closeSheet() {
+        showQueueSheet = false
+        showQualitySheet = false
+        showMoreSheet = false
     }
 
     // MARK: - Main Stage
@@ -419,7 +446,7 @@ struct PlayerView: View {
             .accessibilityLabel(account.isFavorite(track) ? "取消收藏" : "收藏歌曲")
 
             Button {
-                withAnimation(.easeOut(duration: 0.24)) { showMoreSheet = true }
+                showMoreSheet = true
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 16, weight: .bold))
@@ -592,7 +619,7 @@ struct PlayerView: View {
                 .accessibilityLabel("歌词")
 
                 Button {
-                    withAnimation(.easeOut(duration: 0.24)) { showQueueSheet = true }
+                    showQueueSheet = true
                 } label: {
                     Image(systemName: "list.bullet")
                         .font(.system(size: 21, weight: .semibold))
@@ -637,51 +664,72 @@ struct PlayerView: View {
         }
     }
 
-    /// Supports BOTH vertical pull-down (on cover/close area when not in full lyrics)
-    /// AND left-edge horizontal swipe (within 44pt of left edge, converted into smooth vertical dismiss)
-    /// matching `frontend/mobile.js` (`wirePlayerPull` + `wirePlayerSwipe`).
-    private func dismissGesture(screenHeight: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14)
-            .onChanged { value in
-                guard !anySheetOpen && !isScrubbing else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                let isLeftEdge = value.startLocation.x <= 44 && dx > 0 && abs(dx) > abs(dy) * 1.15
-                let isVerticalPull = !showFullLyrics && dy > 0 && abs(dy) > abs(dx)
+    private func resetDrag() {
+        dragIntent = nil
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { dragOffset = .zero }
+    }
 
-                if isLeftEdge {
-                    dragOffset = max(0, dx)
-                } else if isVerticalPull {
-                    dragOffset = max(0, dy)
+    private func dismissGesture(screen: GeometryProxy) -> some Gesture {
+        let bounds = screen.frame(in: .global)
+        let height = bounds.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
+        return DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .updating($dragging) { _, active, _ in active = true }
+            .onChanged { value in
+                guard !finishingDismissal else { return }
+                let delta = value.translation
+                // Decide once, in fixed screen coordinates. A diagonal path must
+                // never change a back swipe into a skip or a seek.
+                if dragIntent == nil {
+                    let horizontal = abs(delta.width) > abs(delta.height) * 1.15
+                    let fromEdge = value.startLocation.x - bounds.minX < 36
+                    let overControls = value.startLocation.y > bounds.maxY - 205
+                    if anySheetOpen || isScrubbing || overControls {
+                        dragIntent = .ignore
+                    } else if horizontal && fromEdge && delta.width > 0 {
+                        dragIntent = .edgeBack
+                    } else if showFullLyrics {
+                        dragIntent = .ignore
+                    } else if horizontal && !fromEdge {
+                        dragIntent = .skip
+                    } else if delta.height > abs(delta.width) {
+                        dragIntent = .pullDown
+                    } else {
+                        dragIntent = .ignore
+                    }
+                }
+                if dragIntent == .edgeBack {
+                    dragOffset.width = max(0, delta.width)
+                } else if dragIntent == .pullDown {
+                    dragOffset.height = max(0, delta.height)
                 }
             }
             .onEnded { value in
-                if !anySheetOpen && !showFullLyrics && !isScrubbing
-                    && value.startLocation.y < screenHeight - 200
-                    && value.startLocation.x > 44
-                    && abs(value.translation.width) > max(60, abs(value.translation.height) * 1.5) {
-                    dragOffset = 0
-                    player.step(value.translation.width < 0 ? 1 : -1)
+                guard !finishingDismissal, !anySheetOpen, !isScrubbing else { return }
+                if dragIntent == .skip {
+                    let dx = value.translation.width
+                    if abs(dx) > max(56, abs(value.translation.height) * 1.4) {
+                        player.step(dx < 0 ? 1 : -1)
+                    }
+                    resetDrag()
                     return
                 }
-                guard dragOffset > 0 else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                let isLeftEdge = value.startLocation.x <= 44 && dx > 0 && abs(dx) > abs(dy) * 1.15
-                let distance = isLeftEdge ? dx : dy
-                let predicted = isLeftEdge ? value.predictedEndTranslation.width : value.predictedEndTranslation.height
-
-                let shouldDismiss = isLeftEdge
-                    ? (distance >= 90 || predicted >= 210)
-                    : (distance >= screenHeight * 0.20 || predicted >= 260)
-
-                if shouldDismiss {
-                    onDismiss()
-                    dragOffset = 0
-                } else {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        dragOffset = 0
-                    }
+                let edge = dragIntent == .edgeBack
+                guard edge || dragIntent == .pullDown else { resetDrag(); return }
+                let distance = edge ? dragOffset.width : dragOffset.height
+                let projected = edge ? value.predictedEndTranslation.width : value.predictedEndTranslation.height
+                let threshold = edge ? bounds.width * 0.32 : min(175, height * 0.20)
+                guard distance > threshold || (distance > 24 && projected > threshold * 1.35) else {
+                    resetDrag()
+                    return
+                }
+                finishingDismissal = true
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22), completionCriteria: .removed) {
+                    dragOffset = edge ? CGSize(width: bounds.width, height: 0) : CGSize(width: 0, height: height)
+                } completion: {
+                    // The drag already completed the transition. Don't play a second slide down.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { player.isPlayerPresented = false }
                 }
             }
     }
@@ -776,7 +824,7 @@ private struct PlaybackTimeline: View {
     private var qualityBadgeButton: some View {
         Button {
             if player.originalAvailable {
-                withAnimation(.easeOut(duration: 0.24)) { showQualitySheet = true }
+                showQualitySheet = true
             }
         } label: {
             HStack(spacing: 5) {

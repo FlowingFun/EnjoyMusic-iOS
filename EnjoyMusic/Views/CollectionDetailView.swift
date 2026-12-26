@@ -5,14 +5,12 @@ struct CollectionDetailView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
 
     let route: CollectionRoute
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
     private enum ArtistSubMode: Equatable {
-        case overview
         case allSongs
         case allAlbums
     }
@@ -22,7 +20,6 @@ struct CollectionDetailView: View {
     @State private var decodedHeroImage: UIImage?
     @State private var isLoading = true
     @State private var errorMessage: String?
-    @State private var artistSubMode: ArtistSubMode = .overview
     @State private var showDescription = false
     @State private var scrollOffset: CGFloat = 0
 
@@ -31,7 +28,7 @@ struct CollectionDetailView: View {
     }
 
     private var usesFullBleedPoster: Bool {
-        (route.kind == "artist" && artistSubMode == .overview) || route.kind == "album"
+        route.kind == "artist" || route.kind == "album"
     }
 
     private var isAvatarOnlyArtist: Bool {
@@ -68,7 +65,7 @@ struct CollectionDetailView: View {
 
     private var primaryPlayTracks: [Track] {
         guard let page else { return [] }
-        if route.kind == "artist" && artistSubMode == .overview {
+        if route.kind == "artist" {
             return hotArtistTracks.isEmpty ? page.tracks : hotArtistTracks
         }
         return page.tracks
@@ -78,19 +75,7 @@ struct CollectionDetailView: View {
         account.isCollectionSaved(kind: route.kind, source: route.source, id: route.id)
     }
 
-    private var navTitle: String {
-        if route.kind == "artist" {
-            switch artistSubMode {
-            case .overview: return page?.name ?? route.initialTitle
-            case .allSongs: return "全部歌曲"
-            case .allAlbums: return "全部专辑"
-            }
-        }
-        return page?.name ?? route.initialTitle
-    }
-
     private func navProgress(posterHeight: CGFloat) -> Double {
-        if route.kind == "artist" && artistSubMode != .overview { return 1.0 }
         let scrolledDown = max(0, -scrollOffset)
         let threshold: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) : 140
         let raw = (scrolledDown - threshold) / 72.0
@@ -150,23 +135,40 @@ struct CollectionDetailView: View {
                 }
                 .ignoresSafeArea(edges: .top)
 
-                // Scroll-fading sticky frosted glass nav bar (`mobile.css` lines 853-885)
-                stickyNavigationBar(safeTop: safeTop, progress: stickyProgress)
-
-                // Frosted glass editorial description sheet (`DESIGN.md` lines 185, 197)
-                if showDescription, let page {
-                    CollectionDescriptionSheet(
-                        title: page.name,
-                        text: page.description ?? "暂无简介",
-                        onClose: {
-                            withAnimation(.easeOut(duration: 0.24)) { showDescription = false }
-                        }
-                    )
-                    .zIndex(30)
+            }
+            // Keep UIKit's navigation controller in charge of the back button,
+            // interactive pop and cancellation, even when the poster is full bleed.
+            .toolbar(.visible, for: .navigationBar)
+            .toolbarBackground(stickyProgress > 0.5 ? Visibility.visible : .hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(page?.name ?? route.initialTitle)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .opacity(stickyProgress)
                 }
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showDescription) {
+            NavigationStack {
+                ScrollView {
+                    Text(page?.description ?? "暂无简介")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .lineSpacing(6)
+                        .padding(22)
+                }
+                .navigationTitle(page?.name ?? "简介")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { showDescription = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .task {
             if page == nil { await load() }
         }
@@ -207,72 +209,6 @@ struct CollectionDetailView: View {
         } else {
             EnjoyPageBackground()
         }
-    }
-
-    // MARK: - Sticky Navigation Bar
-
-    private func stickyNavigationBar(safeTop: CGFloat, progress: Double) -> some View {
-        let onDark = isImmersive || colorScheme == .dark
-        return ZStack(alignment: .bottom) {
-            // Feathered frosted glass layer (`mobile.css` lines 859-875)
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    isImmersive
-                        ? Color(red: 12 / 255, green: 14 / 255, blue: 22 / 255).opacity(0.28)
-                        : EnjoyTheme.pageBase(for: colorScheme).opacity(0.35)
-                )
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0.0),
-                            .init(color: .black, location: 0.78),
-                            .init(color: .clear, location: 1.0),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .opacity(progress)
-                .allowsHitTesting(false)
-
-            HStack {
-                Button {
-                    if route.kind == "artist" && artistSubMode != .overview {
-                        withAnimation(.easeOut(duration: 0.24)) { artistSubMode = .overview }
-                    } else {
-                        dismiss()
-                    }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(onDark ? .white : .primary)
-                        .frame(width: 36, height: 36)
-                        .modifier(PlayerGlassDisc(isLightTone: !onDark))
-                        .frame(width: 46, height: 46)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("返回")
-
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
-            .overlay(alignment: .center) {
-                Text(navTitle)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(onDark ? .white : .primary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 66)
-                    .padding(.bottom, 6)
-                    .opacity(progress)
-                    .offset(y: CGFloat(1.0 - progress) * 4.0)
-                    .allowsHitTesting(false)
-            }
-        }
-        .frame(height: safeTop + 56)
-        .ignoresSafeArea(edges: .top)
     }
 
     // MARK: - Loading & Error States
@@ -329,7 +265,6 @@ struct CollectionDetailView: View {
             artistContent(
                 page: page,
                 fullWidth: fullWidth,
-                safeTop: safeTop,
                 posterHeight: posterHeight,
                 pullStretch: pullStretch
             )
@@ -353,32 +288,45 @@ struct CollectionDetailView: View {
     private func artistContent(
         page: CatalogPage,
         fullWidth: CGFloat,
-        safeTop: CGFloat,
         posterHeight: CGFloat,
         pullStretch: CGFloat
     ) -> some View {
-        switch artistSubMode {
-        case .overview:
-            VStack(alignment: .leading, spacing: 18) {
-                fullBleedPosterHeader(
-                    page: page,
-                    fullWidth: fullWidth,
-                    posterHeight: posterHeight,
-                    pullStretch: pullStretch,
-                    showSubtitle: false
-                )
+        VStack(alignment: .leading, spacing: 18) {
+            fullBleedPosterHeader(
+                page: page,
+                fullWidth: fullWidth,
+                posterHeight: posterHeight,
+                pullStretch: pullStretch,
+                showSubtitle: false
+            )
 
-                // Horizontal 4-row multi-column hot tracks (`mobile.css` lines 416-427)
-                if !hotArtistTracks.isEmpty {
-                    artistHotTracksSection(page: page, fullWidth: fullWidth)
-                }
-
-                // Horizontal single-row releases rail ("发行作品")
-                if let albums = page.albums, !albums.isEmpty {
-                    artistReleasesRail(albums: albums, fullWidth: fullWidth)
-                }
+            // Horizontal 4-row multi-column hot tracks (`mobile.css` lines 416-427)
+            if !hotArtistTracks.isEmpty {
+                artistHotTracksSection(page: page, fullWidth: fullWidth)
             }
 
+            // Horizontal single-row releases rail ("发行作品")
+            if let albums = page.albums, !albums.isEmpty {
+                artistReleasesRail(page: page, albums: albums, fullWidth: fullWidth)
+            }
+        }
+
+    }
+
+    private func artistList(_ mode: ArtistSubMode, page: CatalogPage) -> some View {
+        ScrollView {
+            artistListContent(mode, page: page)
+                .padding(.vertical, 16)
+        }
+        .background(EnjoyPageBackground())
+        .navigationTitle(mode == .allSongs ? "全部歌曲" : "全部专辑")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+
+    @ViewBuilder
+    private func artistListContent(_ mode: ArtistSubMode, page: CatalogPage) -> some View {
+        switch mode {
         case .allSongs:
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
@@ -392,7 +340,6 @@ struct CollectionDetailView: View {
                         .foregroundStyle(Color.secondary)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, safeTop + 62)
 
                 verticalTrackList(tracks: page.tracks, numbered: false, showCover: true, onDark: isImmersive)
             }
@@ -415,7 +362,6 @@ struct CollectionDetailView: View {
                         .foregroundStyle(Color.secondary)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, safeTop + 62)
 
                 LazyVGrid(columns: cols, spacing: 14) {
                     ForEach(albums) { album in
@@ -440,8 +386,8 @@ struct CollectionDetailView: View {
                     .foregroundStyle(Color.primary)
                 Spacer()
                 if page.tracks.count > 0 {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.24)) { artistSubMode = .allSongs }
+                    NavigationLink {
+                        artistList(.allSongs, page: page)
                     } label: {
                         HStack(spacing: 3) {
                             Text("查看全部")
@@ -485,7 +431,7 @@ struct CollectionDetailView: View {
         }
     }
 
-    private func artistReleasesRail(albums: [AlbumRef], fullWidth: CGFloat) -> some View {
+    private func artistReleasesRail(page: CatalogPage, albums: [AlbumRef], fullWidth: CGFloat) -> some View {
         let tileWidth = max(128, min(fullWidth * 0.38, 178))
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -494,8 +440,8 @@ struct CollectionDetailView: View {
                     .foregroundStyle(Color.primary)
                 Spacer()
                 if albums.count > 4 {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.24)) { artistSubMode = .allAlbums }
+                    NavigationLink {
+                        artistList(.allAlbums, page: page)
                     } label: {
                         HStack(spacing: 3) {
                             Text("查看全部")
@@ -570,7 +516,7 @@ struct CollectionDetailView: View {
                 }
                 .padding(.horizontal, 18)
             }
-            .padding(.top, safeTop + 60)
+            .padding(.top, safeTop + 16)
 
             // `共 xx 首` + frosted glass `▶ 播放` capsule bar (`mobile.css` lines 551-593)
             if !page.tracks.isEmpty {
@@ -623,7 +569,7 @@ struct CollectionDetailView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, safeTop + 60)
+            .padding(.top, safeTop + 16)
 
             verticalTrackList(tracks: page.tracks, numbered: true, showCover: true, onDark: false)
         }
@@ -758,7 +704,7 @@ struct CollectionDetailView: View {
 
     private func aboutCircleButton(onDark: Bool) -> some View {
         Button {
-            withAnimation(.easeOut(duration: 0.24)) { showDescription = true }
+            showDescription = true
         } label: {
             Image(systemName: "info")
                 .font(.system(size: 18, weight: .semibold))
@@ -890,40 +836,5 @@ private struct CollectionScrollOffsetKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = nextValue()
-    }
-}
-
-private struct CollectionDescriptionSheet: View {
-    let title: String
-    let text: String
-    let onClose: () -> Void
-
-    var body: some View {
-        PlayerFrostedSheetContainer(onClose: onClose) {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("简介")
-                        .font(.system(size: 21, weight: .bold))
-                        .foregroundStyle(.white)
-                    Spacer()
-                    PlayerSheetCloseButton(action: onClose)
-                }
-                .padding(.leading, 18)
-                .padding(.trailing, 8)
-                .padding(.top, 12)
-                .padding(.bottom, 6)
-
-                ScrollView {
-                    Text(text)
-                        .font(.system(size: 14.5))
-                        .lineSpacing(6)
-                        .foregroundStyle(.white.opacity(0.88))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 20)
-                }
-                .frame(maxHeight: 420)
-            }
-        }
     }
 }

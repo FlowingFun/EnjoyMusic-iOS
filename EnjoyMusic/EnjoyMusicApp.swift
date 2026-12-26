@@ -50,9 +50,9 @@ private struct RootContainerView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 .allowsHitTesting(false)
-                .animation(.snappy(duration: 0.22), value: account.toastMessage)
             }
         }
+        .animation(.snappy(duration: 0.22), value: account.toastMessage)
         .onChange(of: account.isSignedIn) { _, signedIn in
             if signedIn {
                 player.restoreSavedQueueIfNeeded()

@@ -3,7 +3,7 @@ import SwiftUI
 struct FloatingMiniPlayer: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
-
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         if let track = player.currentTrack {
@@ -12,7 +12,7 @@ struct FloatingMiniPlayer: View {
                 Button {
                     player.isPlayerPresented = true
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Group {
                             if let cover = player.currentCoverImage {
                                 Image(uiImage: cover).resizable().scaledToFill()
@@ -20,13 +20,13 @@ struct FloatingMiniPlayer: View {
                                 CoverImage(url: track.thumbnailCoverURL)
                             }
                         }
-                        .frame(width: 38, height: 38)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(track.title).font(.subheadline.bold())
+                        .frame(width: 34, height: 34)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(track.title).font(.subheadline.weight(.semibold))
                             Text(player.statusMessage ?? track.artist)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                         }
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -39,10 +39,10 @@ struct FloatingMiniPlayer: View {
                     Task { await account.toggleFavorite(track) }
                 } label: {
                     Image(systemName: favorite ? "heart.fill" : "heart")
-                        .font(.title3)
-                        .foregroundStyle(favorite ? EnjoyTheme.favoriteRed : Color.primary)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(favorite ? EnjoyTheme.favoriteRed : EnjoyTheme.ink(scheme))
                         .frame(width: 44, height: 44)
-                       .contentShape(Circle())
+                        .contentShape(Circle())
                 }
                 .accessibilityLabel(favorite ? "取消收藏" : "收藏")
 
@@ -51,31 +51,20 @@ struct FloatingMiniPlayer: View {
                 } label: {
                     Group {
                         if player.isLoading {
-                            AudioWaveView(color: .primary, height: 16)
+                            AudioWaveView(color: account.accentPreset.color(for: scheme), height: 14)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.title3)
+                                .contentTransition(.symbolEffect(.replace))
+                                .font(.system(size: 19, weight: .medium))
                         }
                     }
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
-                    .overlay { MiniProgressRing().padding(3) }
                 }
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             }
+            .foregroundStyle(EnjoyTheme.ink(scheme))
             .buttonStyle(.plain)
         }
-    }
-}
-
-private struct MiniProgressRing: View {
-    @Environment(PlaybackEngine.self) private var player
-
-    var body: some View {
-        Circle()
-            .trim(from: 0, to: min(1, max(0, player.currentTime / max(1, player.duration))))
-            .stroke(.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            .rotationEffect(.degrees(-90))
-            .allowsHitTesting(false)
     }
 }

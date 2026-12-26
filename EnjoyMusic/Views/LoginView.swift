@@ -181,9 +181,9 @@ struct LoginView: View {
         Button(action: submit) {
             HStack(spacing: 10) {
                 if isSubmitting {
-                    ProgressView().frame(width: 34, height: 34)
+                    AudioWaveView(color: accent, height: 16).frame(width: 25, height: 25)
                 } else {
-                    BrandMark(side: 34)
+                    BrandMark(side: 25)
                 }
                 Text(isRegistering ? "注册并登录轻柠音乐" : "登录轻柠音乐")
                     .font(.system(.headline, design: .rounded, weight: .bold))

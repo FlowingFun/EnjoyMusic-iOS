@@ -141,7 +141,7 @@ struct SettingsView: View {
                         ZStack {
                             AccountAvatar(side: 60)
                             if uploading {
-                                ProgressView()
+                                AudioWaveView(color: accentColor, height: 16)
                                     .frame(width: 60, height: 60)
                                     .background(.ultraThinMaterial, in: Circle())
                             }
@@ -208,7 +208,7 @@ struct SettingsView: View {
                             .foregroundStyle(.primary)
                         Spacer()
                         if isGeneratingInvite {
-                            ProgressView()
+                            AudioWaveView(color: accentColor, height: 16)
                         } else {
                             Text("生成")
                                 .font(.system(size: 13, weight: .semibold))
@@ -374,7 +374,7 @@ struct SettingsView: View {
                             .foregroundStyle(.primary)
                         Spacer()
                         if isCheckingUpdate {
-                            ProgressView()
+                            AudioWaveView(color: accentColor, height: 16)
                         } else if !updateStatus.isEmpty {
                             Text(updateStatus)
                                 .font(.system(size: 13))

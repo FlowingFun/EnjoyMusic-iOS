@@ -272,25 +272,42 @@ struct WebPlayGlyph: Shape {
 }
 
 struct PlayerFrostedSheetContainer<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.24)))
+    private var pull: CGFloat = 0
     let onClose: () -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.black.opacity(0.28)
-                .ignoresSafeArea()
-                .onTapGesture { onClose() }
-
-            VStack(spacing: 0) {
-                content()
-            }
-            .frame(maxWidth: 580)
-            .enjoyGlass(cornerRadius: 30)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 10)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(.white.opacity(0.38))
+                .frame(width: 36, height: 5)
+                .frame(maxWidth: .infinity, minHeight: 28)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                        .updating($pull) { value, state, _ in
+                            state = max(0, value.translation.height)
+                        }
+                        .onEnded { value in
+                            if value.translation.height > 72 ||
+                                (value.translation.height > 14 && value.predictedEndTranslation.height > 145) {
+                                onClose()
+                            }
+                        }
+                )
+                .accessibilityHidden(true)
+            content()
         }
+        .frame(maxWidth: 580)
+        .enjoyGlass(cornerRadius: 30)
         .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+        .offset(y: reduceMotion ? 0 : pull)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, onClose)
     }
 }
 
@@ -380,7 +397,7 @@ struct PlayerQueueSheet: View {
                                                 .lineLimit(1)
                                         }
                                         Spacer()
-                                        if isCurrent && player.isPlaying {
+                                        if isCurrent && (player.isPlaying || player.isLoading) {
                                             AudioWaveView(color: .white, height: 14)
                                                 .padding(.trailing, 8)
                                         } else if !isCurrent {
@@ -495,6 +512,8 @@ struct PlayerMoreSheet: View {
     let onNavigateCollection: (CollectionRoute) -> Void
     let onClose: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private enum SubPage {
         case root
         case artists
@@ -540,6 +559,8 @@ struct PlayerMoreSheet: View {
                     case .appearance: appearanceOptions
                     }
                 }
+                .id(subPage)
+                .transition(reduceMotion ? .opacity : .push(from: subPage == .root ? .leading : .trailing))
                 .padding(.horizontal, 14)
                 .padding(.bottom, 16)
             }

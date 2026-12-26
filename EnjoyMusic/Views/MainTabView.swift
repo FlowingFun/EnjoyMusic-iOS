@@ -8,19 +8,19 @@ enum MainTab: String, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .home: return "轻柠音乐"
+        case .home: return "首页"
         case .explore: return "发现"
         case .library: return "音乐库"
         case .settings: return "设置"
         }
     }
 
-    var symbolName: String {
+    @ViewBuilder var tabLabel: some View {
         switch self {
-        case .home: return "house"
-        case .explore: return "safari"
-        case .library: return "music.note.list"
-        case .settings: return "gearshape"
+        case .home: Label(title, image: "EnjoyNote")
+        case .explore: Label(title, systemImage: "safari")
+        case .library: Label(title, systemImage: "music.note.list")
+        case .settings: Label(title, systemImage: "gearshape")
         }
     }
 }
@@ -99,7 +99,9 @@ struct MainTabView: View {
             tabs
                 .tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
                     FloatingMiniPlayer()
-                        .padding(.horizontal, 12)
+                        .padding(.leading, 12)
+                        .padding(.trailing, 6)
+                        .background(EnjoyTheme.pageBase(for: colorScheme).opacity(0.50), in: Capsule())
                 }
         } else {
             tabs
@@ -114,7 +116,7 @@ struct MainTabView: View {
             ForEach(MainTab.allCases, id: \.self) { tab in
                 stack(tab)
                     .modifier(LegacyPlayerInset())
-                    .tabItem { Label(tab.title, systemImage: tab.symbolName) }
+                    .tabItem { tab.tabLabel }
                     .tag(tab)
             }
         }

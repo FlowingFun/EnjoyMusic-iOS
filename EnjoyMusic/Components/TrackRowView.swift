@@ -10,6 +10,7 @@ struct TrackRowView: View {
     var showCover: Bool = true
     var showDuration: Bool = true
     var onDarkSurface: Bool = false
+    var recommendation = false
     var onTap: () -> Void
     var onAddToPlaylist: ((Track) -> Void)? = nil
     var onOpenCollection: ((CollectionRoute) -> Void)? = nil
@@ -21,11 +22,11 @@ struct TrackRowView: View {
 
     private var primaryColor: Color {
         if isCurrent { return onDarkSurface ? .white : account.accentPreset.color(for: scheme) }
-        return onDarkSurface ? .white : Color.primary
+        return onDarkSurface ? .white : EnjoyTheme.ink(scheme)
     }
 
     private var secondaryColor: Color {
-        onDarkSurface ? .white.opacity(0.66) : Color.secondary
+        onDarkSurface ? .white.opacity(0.72) : EnjoyTheme.secondaryInk(scheme)
     }
 
     var body: some View {
@@ -34,8 +35,8 @@ struct TrackRowView: View {
                 HStack(spacing: 12) {
                     if let num = indexNumber {
                         ZStack {
-                            if isCurrent && player.isPlaying {
-                                AudioWaveView(color: onDarkSurface ? .white : .accentColor, height: 14)
+                            if isCurrent && (player.isPlaying || player.isLoading) {
+                                AudioWaveView(color: onDarkSurface ? .white : account.accentPreset.color(for: scheme), height: 14)
                             } else {
                                 Text("\(num)")
                                     .font(.subheadline.monospacedDigit().weight(isCurrent ? .bold : .medium))
@@ -46,13 +47,14 @@ struct TrackRowView: View {
                     }
 
                     if showCover {
+                        let side: CGFloat = recommendation ? 56 : 50
                         ZStack {
                             CoverImage(url: track.thumbnailCoverURL, cornerRadius: 13)
-                                .frame(width: 50, height: 50)
-                            if isCurrent && player.isPlaying && indexNumber == nil {
+                                .frame(width: side, height: side)
+                            if isCurrent && (player.isPlaying || player.isLoading) && indexNumber == nil {
                                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                                     .fill(.black.opacity(0.42))
-                                    .frame(width: 50, height: 50)
+                                    .frame(width: side, height: side)
                                 AudioWaveView(color: .white, height: 15)
                             }
                         }
@@ -60,7 +62,7 @@ struct TrackRowView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(track.title)
-                            .font(.body.weight(.semibold))
+                            .font(.body.weight(.medium))
                             .foregroundStyle(primaryColor)
                             .lineLimit(1)
                         Text(subtitle)
@@ -138,18 +140,18 @@ struct TrackRowView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(secondaryColor)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("更多操作")
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, recommendation ? 9 : 6)
     }
 
     private var subtitle: String {
-        if !track.album.isEmpty && showCover {
+        if !recommendation && !track.album.isEmpty && showCover {
             return "\(track.artist) · \(track.album)"
         }
         return track.artist

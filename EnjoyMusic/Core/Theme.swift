@@ -31,6 +31,15 @@ enum EnjoyTheme {
         AccentPreset(id: "imac_green", label: "森林绿", swatchHex: "#3e935c", lightHex: "#2b6640", darkHex: "#87cca0"),
     ]
 
+    // Keep metadata legible on the tinted page and on the glass accessory.
+    static func ink(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: "#F5F5F7") : Color(hex: "#202126")
+    }
+
+    static func secondaryInk(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: "#BCBDC6") : Color(hex: "#64656E")
+    }
+
     static let favoriteRed = Color(hex: "#e34056")
 
     static func pageBase(for scheme: ColorScheme) -> Color {
@@ -67,10 +76,10 @@ struct EnjoyPageBackground: View {
         let dark = scheme == .dark
         ZStack {
             EnjoyTheme.pageBase(for: scheme)
-            RadialGradient(colors: [tint.opacity(dark ? 0.19 : 0.18), .clear],
+            RadialGradient(colors: [tint.opacity(dark ? 0.16 : 0.105), .clear],
                            center: UnitPoint(x: 0.16, y: 0),
                            startRadius: 0, endRadius: 460)
-            RadialGradient(colors: [tint.opacity(dark ? 0.10 : 0.085), .clear],
+            RadialGradient(colors: [tint.opacity(dark ? 0.08 : 0.05), .clear],
                            center: .bottomTrailing, startRadius: 0, endRadius: 350)
         }
         .ignoresSafeArea()
@@ -118,10 +127,11 @@ struct BrandMark: View {
     let side: CGFloat
 
     var body: some View {
-        Image("LaunchLogo")
+        Image("EnjoyNote")
+            .renderingMode(.template)
             .resizable()
             .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: side * 0.25, style: .continuous))
+            .foregroundStyle(.tint)
             .accessibilityHidden(true)
     }
 }
@@ -131,7 +141,7 @@ struct PageHeading: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if title == "轻柠音乐" { BrandMark(side: 50) }
+            if title == "轻柠音乐" { BrandMark(side: 32) }
             Text(title)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)

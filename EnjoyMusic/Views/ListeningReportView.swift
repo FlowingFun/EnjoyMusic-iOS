@@ -34,7 +34,7 @@ struct ListeningReportView: View {
                     if isLoading && report == nil {
                         HStack {
                             Spacer()
-                            AudioWaveView(color: .accentColor, height: 20)
+                            AudioWaveView(color: account.accentPreset.color(for: scheme), height: 20)
                             Spacer()
                         }
                         .padding(.top, 60)

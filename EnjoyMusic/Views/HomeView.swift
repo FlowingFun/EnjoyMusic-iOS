@@ -12,6 +12,7 @@ struct HomeView: View {
 
     @State private var openingAlbum: String?
     @State private var isLoading = false
+    @State private var recommendationPage: Int? = 0
     @State private var errorMessage: String?
 
     private var accentColor: Color {
@@ -28,8 +29,8 @@ struct HomeView: View {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         HStack {
                             HStack(spacing: 9) {
-                                BrandMark(side: 40)
-                                Text("轻柠音乐").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                                BrandMark(side: 31)
+                                Text("轻柠音乐").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                             }
                             Spacer()
                             Button(action: onOpenProfile) {
@@ -79,6 +80,7 @@ struct HomeView: View {
                     }
                     .padding(.bottom, 32)
                 }
+                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 .refreshable {
                     await load()
                 }
@@ -106,8 +108,8 @@ struct HomeView: View {
                         HStack {
                             Button { open(album) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(album.name).font(.title.bold()).lineLimit(1)
-                                    Text(album.artist).font(.body).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(album.name).font(.title.weight(.semibold)).lineLimit(1)
+                                    Text(album.artist).font(.callout).foregroundStyle(EnjoyTheme.secondaryInk(colorScheme)).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -119,7 +121,7 @@ struct HomeView: View {
                                 ZStack {
                                     Circle().fill(Color.primary)
                                     if openingAlbum == album.id {
-                                        ProgressView().tint(EnjoyTheme.pageBase(for: colorScheme))
+                                        AudioWaveView(color: EnjoyTheme.pageBase(for: colorScheme), height: 15)
                                     } else {
                                         Image(systemName: "play.fill")
                                             .foregroundStyle(EnjoyTheme.pageBase(for: colorScheme))
@@ -163,17 +165,17 @@ struct HomeView: View {
     private var recentSection: some View {
         let recent = account.recent
         return VStack(alignment: .leading, spacing: 14) {
-            Text("最近播放").font(.title2.bold()).padding(.horizontal, 22)
+            shelfTitle("最近播放").padding(.horizontal, 22)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(0..<min(12, recent.count), id: \.self) { index in
                         let track = recent[index]
                         Button { player.play(tracks: recent, startIndex: index, openPlayer: true) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 9) {
                                 CoverImage(url: track.resolvedCoverURL, cornerRadius: 12)
-                                Text(track.title).font(.subheadline.bold()).lineLimit(1)
+                                Text(track.title).font(.subheadline.weight(.medium)).lineLimit(1)
                             }
-                            .frame(width: 134)
+                            .frame(width: 134, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }
@@ -183,46 +185,87 @@ struct HomeView: View {
         }
     }
 
+    private func shelfTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private func recommendedTracksSection(_ tracks: [Track]) -> some View {
-        VStack(spacing: 8) {
+        let rows = 4
+        let pages = (tracks.count + rows - 1) / rows
+        return VStack(spacing: 4) {
             HStack {
-                Text("为你推荐").font(.title2.bold())
+                shelfTitle("为你推荐")
                 Spacer()
                 Button {
                     player.play(tracks: tracks, startIndex: 0, openPlayer: true)
                 } label: {
-                    Label("全部播放", systemImage: "play.fill")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, 14)
-                        .frame(height: 44)
-                        .contentShape(Capsule())
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill").font(.caption2)
+                        Text("全部播放").font(.footnote.weight(.medium))
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .enjoyGlass(cornerRadius: 16, interactive: true)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
+
+            // Each page owns its margins, so no sliver of the next cover is visible at rest.
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(0..<((tracks.count + 2) / 3), id: \.self) { group in
-                        VStack(spacing: 2) {
-                            ForEach(group * 3..<min(group * 3 + 3, tracks.count), id: \.self) { index in
-                                TrackRowView(track: tracks[index], showDuration: false, onTap: {
+                LazyHStack(alignment: .top, spacing: 0) {
+                    ForEach(0..<pages, id: \.self) { group in
+                        let start = group * rows
+                        let end = min(start + rows, tracks.count)
+                        VStack(spacing: 0) {
+                            ForEach(start..<end, id: \.self) { index in
+                                if index != start {
+                                    Divider().opacity(0.55).padding(.leading, 68)
+                                }
+                                TrackRowView(track: tracks[index], showDuration: false, recommendation: true, onTap: {
                                     player.play(tracks: tracks, startIndex: index, openPlayer: true)
                                 }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                             }
                         }
-                        .containerRelativeFrame(.horizontal) { length, _ in min(length, 420) }
+                        .padding(.leading, 22)
+                        .padding(.trailing, 12)
+                        .containerRelativeFrame(.horizontal)
+                        .id(group)
                     }
                 }
                 .scrollTargetLayout()
             }
-            .contentMargins(.horizontal, 20, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $recommendationPage)
+            .scrollTargetBehavior(.paging)
+            .scrollDisabled(pages <= 1)
+
+            if pages > 1 {
+                let index = min(pages - 1, recommendationPage ?? 0)
+                HStack(spacing: 5) {
+                    if pages <= 8 {
+                        ForEach(0..<pages, id: \.self) { page in
+                            Capsule()
+                                .fill(page == index ? accentColor : Color.primary.opacity(0.16))
+                                .frame(width: page == index ? 15 : 5, height: 5)
+                        }
+                    } else {
+                        Text("\(index + 1) / \(pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 4)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("第 \(index + 1) 页，共 \(pages) 页")
+            }
         }
     }
 
     private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("推荐歌单").font(.title2.bold()).padding(.horizontal, 20)
+            shelfTitle("推荐歌单").padding(.horizontal, 22)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(playlists) { item in
@@ -242,7 +285,7 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 22)
             }
         }
     }
@@ -253,6 +296,7 @@ struct HomeView: View {
         defer { isLoading = false }
         do {
             home = try await APIClient.shared.fetchHome()
+            recommendationPage = 0
         } catch {
             errorMessage = error.localizedDescription
         }
