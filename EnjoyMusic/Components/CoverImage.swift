@@ -17,9 +17,9 @@ actor ArtworkStore {
     func blurredPoster(_ cover: UIImage) -> UIImage? {
         if posterSource === cover { return lastPoster }
         guard let bitmap = cover.cgImage else { return nil }
-        let scale = 112 / CGFloat(max(bitmap.width, bitmap.height))
+        let scale = 144 / CGFloat(max(bitmap.width, bitmap.height))
         let input = CIImage(cgImage: bitmap).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let output = input.clampedToExtent().applyingGaussianBlur(sigma: 8).cropped(to: input.extent)
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: 6.5).cropped(to: input.extent)
         guard let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
         let image = UIImage(cgImage: result)
         posterSource = cover
@@ -118,8 +118,11 @@ struct PosterBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var poster: UIImage?
 
+    enum Placement { case panel, immersive, classic, lyrics }
+
     var cover: UIImage? = nil
     var url: URL? = nil
+    var placement: Placement = .panel
 
     private struct Source: Equatable {
         let cover: UIImage?
@@ -131,24 +134,52 @@ struct PosterBackground: View {
         let source = Source(cover: cover, url: url, opaque: opaque)
         let paper = EnjoyTheme.pageBase(for: scheme)
         let darkness = scheme == .dark
-        let strength = contrast == .increased ? 0.18 : 0.0
+        let stronger = contrast == .increased
+        let base = darkness ? 0.49 : 0.53
+        let extra = (stronger ? 0.14 : 0) + (placement == .lyrics ? 0.13 : 0)
         ZStack {
             EnjoyTheme.cardSurface(for: scheme)
             if !opaque, let poster {
                 GeometryReader { proxy in
+                    let size = proxy.size
+                    // On the full-bleed player show the *whole* blurred sleeve
+                    // behind the controls, including its midtones and highlights.
+                    let lower = placement == .immersive && size.height > size.width
+                    let height = lower ? max(size.width, size.height * 0.64) : size.height
                     Image(uiImage: poster)
                         .resizable()
+                        .interpolation(.high)
                         .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .frame(width: size.width, height: height)
                         .clipped()
-                        .saturation(1.32)
+                        .saturation(placement == .panel ? 1.24 : 1.40)
+                        .mask {
+                            if lower {
+                                LinearGradient(stops: [
+                                    .init(color: .clear, location: 0),
+                                    .init(color: .black, location: 0.13)
+                                ], startPoint: .top, endPoint: .bottom)
+                            } else {
+                                Rectangle()
+                            }
+                        }
+                        .frame(width: size.width, height: size.height, alignment: .bottom)
                         .id(ObjectIdentifier(poster))
                         .transition(.opacity)
                 }
-                LinearGradient(colors: [
-                    paper.opacity((darkness ? 0.54 : 0.58) + strength),
-                    paper.opacity((darkness ? 0.68 : 0.74) + strength)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                if placement == .panel {
+                    LinearGradient(colors: [
+                        paper.opacity((darkness ? 0.54 : 0.58) + extra),
+                        paper.opacity((darkness ? 0.68 : 0.74) + extra)
+                    ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                } else {
+                    // A thin scrim keeps the original light and shadow visible.
+                    LinearGradient(stops: [
+                        .init(color: paper.opacity(base + extra), location: 0),
+                        .init(color: paper.opacity(base + extra + 0.04), location: 0.64),
+                        .init(color: paper.opacity(base + extra - 0.09), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
             }
         }
         .task(id: source) {
@@ -165,7 +196,7 @@ struct PosterBackground: View {
                 next = nil
             }
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { poster = next }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.36)) { poster = next }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

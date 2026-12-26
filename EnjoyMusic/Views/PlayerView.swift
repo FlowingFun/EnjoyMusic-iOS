@@ -45,7 +45,7 @@ struct PlayerView: View {
     }
 
     private var mutedInkColor: Color {
-        isLightTone ? Color(hex: "#505158") : Color.white.opacity(0.80)
+        isLightTone ? Color(hex: "#383940") : Color.white.opacity(0.88)
     }
 
     private var lyricTransition: Animation {
