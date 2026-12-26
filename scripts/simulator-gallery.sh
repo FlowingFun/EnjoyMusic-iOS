@@ -108,7 +108,7 @@ for screen in "$@"; do
         continue
     fi
     # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* ]]; then sleep 12; else sleep 5; fi
+    if [[ "$screen" == explore ]]; then sleep 24; else sleep 9; fi
     xcrun simctl io "$udid" screenshot "screens/$screen.png"
     xcrun simctl terminate "$udid" app.enjoymusic.ios
 done
