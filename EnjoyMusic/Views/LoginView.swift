@@ -16,52 +16,60 @@ struct LoginView: View {
     @State private var isSubmitting = false
     @State private var errorMessage: String?
 
-    private var ink: Color {
-        scheme == .dark ? Color(hex: "#e7ffdb") : Color(hex: "#163d2d")
-    }
+    private var paper: Color { EnjoyTheme.pageBase(for: scheme) }
+    private var accent: Color { EnjoyTheme.accentPresets[0].color(for: scheme) }
 
     var body: some View {
         GeometryReader { geo in
-            let short = geo.size.height < 550
-            let gap = min(86, max(20, (geo.size.height - (isRegistering ? 584 : 524)) / 3))
+            let top = geo.safeAreaInsets.top
+            let available = geo.size.height + top
+            let formHeight: CGFloat = isRegistering ? 430 : 362
+            let hero = max(top + 64, min(available * 0.51, available - formHeight, geo.size.width * 1.1))
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    serverButton
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.top, 8)
+                    LoginArtwork(topInset: top)
+                        .frame(height: hero)
+                        .overlay(alignment: .topTrailing) {
+                            serverButton
+                                .padding(.top, top + 6)
+                                .padding(.trailing, 22)
+                        }
 
-                    brand(compact: short)
-                        .padding(.top, short ? 4 : gap)
-                        .padding(.bottom, short ? 20 : gap * 0.85)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            BrandMark(side: 48)
+                            Text("轻柠音乐")
+                                .font(.system(.title, design: .rounded, weight: .bold))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 4)
+                        .padding(.bottom, 24)
 
-                    credentials
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 12)
+                        credentials
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 12)
+                        }
+                        submitButton.padding(.top, 24)
+                        switchMode.padding(.top, 16)
                     }
-
-                    submitButton.padding(.top, 28)
-                    switchMode.padding(.top, 14)
+                    .frame(maxWidth: 408)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity)
                 }
                 .disabled(isSubmitting)
-                .frame(maxWidth: 396)
-                .padding(.horizontal, 26)
-                .padding(.bottom, 24)
-                .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .background {
-            Image("LaunchMist")
-                .resizable()
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-        }
-        .tint(ink)
+        .background(paper.ignoresSafeArea())
+        .tint(accent)
         .sheet(isPresented: $showServerSettings) {
             ServerSettingsView { errorMessage = nil }
         }
@@ -74,7 +82,7 @@ struct LoginView: View {
         } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(ink)
+                .foregroundStyle(.primary)
                 .frame(width: 42, height: 42)
                 .enjoyGlassCircle()
                 .frame(width: 44, height: 44)
@@ -84,44 +92,21 @@ struct LoginView: View {
         .accessibilityLabel("服务器设置")
     }
 
-    private func brand(compact: Bool) -> some View {
-        let layout = compact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 18))
-        return layout {
-            BrandMark(side: compact ? 42 : 88)
-            VStack(spacing: 10) {
-                Image("LaunchName")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: compact ? 110 : 160)
-                    .accessibilityLabel("轻柠音乐")
-                    .accessibilityAddTraits(.isHeader)
-                if !compact {
-                    Text("听见自己")
-                        .font(.subheadline.weight(.medium))
-                        .tracking(7)
-                        .padding(.leading, 7)
-                        .foregroundStyle(ink.opacity(0.83))
-                }
-            }
-        }
-    }
-
     private var credentials: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 12) {
             row("person") {
-                TextField("用户名", text: $username)
+                TextField("用户名", text: $username, prompt: Text("用户名").foregroundColor(.secondary))
                     .textContentType(.username)
                     .focused($focus, equals: .username)
                     .submitLabel(.next)
                     .onSubmit { focus = .password }
             }
-            Divider()
             row("lock") {
                 Group {
                     if revealPassword {
-                        TextField("密码", text: $password)
+                        TextField("密码", text: $password, prompt: Text("密码").foregroundColor(.secondary))
                     } else {
-                        SecureField("密码", text: $password)
+                        SecureField("密码", text: $password, prompt: Text("密码").foregroundColor(.secondary))
                     }
                 }
                 .focused($focus, equals: .password)
@@ -147,9 +132,8 @@ struct LoginView: View {
                 .accessibilityLabel(revealPassword ? "隐藏密码" : "显示密码")
             }
             if isRegistering {
-                Divider()
                 row("ticket") {
-                    TextField("24 位邀请码", text: $inviteCode)
+                    TextField("24 位邀请码", text: $inviteCode, prompt: Text("24 位邀请码").foregroundColor(.secondary))
                         .focused($focus, equals: .invite)
                         .submitLabel(.go)
                         .onSubmit { submit() }
@@ -158,8 +142,6 @@ struct LoginView: View {
         }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-        .padding(.horizontal, 16)
-        .enjoyGlass(cornerRadius: 26)
     }
 
     private func row<Content: View>(_ symbol: String, @ViewBuilder content: () -> Content) -> some View {
@@ -170,21 +152,24 @@ struct LoginView: View {
                 .accessibilityHidden(true)
             content()
         }
-        .frame(minHeight: 60)
+        .padding(.leading, 18)
+        .padding(.trailing, 10)
+        .frame(minHeight: 56)
+        .enjoyGlass(cornerRadius: 28)
     }
 
     private var submitButton: some View {
         Button(action: submit) {
             HStack(spacing: 8) {
                 if isSubmitting {
-                    ProgressView().tint(EnjoyTheme.pageBase(for: scheme))
+                    ProgressView().tint(paper)
                 }
                 Text(isRegistering ? "注册并登录" : "登录")
                     .font(.headline)
             }
-            .foregroundStyle(EnjoyTheme.pageBase(for: scheme))
+            .foregroundStyle(paper)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(ink, in: Capsule())
+            .modifier(LoginButtonGlass())
         }
         .buttonStyle(.plain)
     }
@@ -202,8 +187,10 @@ struct LoginView: View {
         } label: {
             Text(isRegistering ? "已有账号？返回登录" : "使用邀请码注册")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(ink)
+                .foregroundStyle(accent)
+                .padding(.horizontal, 20)
                 .frame(minHeight: 44)
+                .enjoyGlass(cornerRadius: 22, interactive: true)
         }
         .buttonStyle(.plain)
     }
@@ -245,6 +232,108 @@ struct LoginView: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+}
+
+/// One high-resolution sleeve at a time. Swiping never interrupts typing.
+private struct LoginArtwork: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selection: Int?
+    @State private var artwork: UIImage?
+    @State private var caption = "海边"
+    let topInset: CGFloat
+
+    private static let albums = [
+        (name: "Taylor Swift · Lover", id: "002MRY88057AhY"),
+        (name: "Adele · 30", id: "004gAmZG1Gg2YD"),
+        (name: "周杰伦 · 七里香", id: "003DFRzD192KKD"),
+        (name: "周杰伦 · 太阳之子", id: "0041WVfh2vtlJE")
+    ]
+
+    private var index: Int { selection ?? (scheme == .dark ? 1 : 0) }
+    private var cover: Image {
+        if let artwork { return Image(uiImage: artwork) }
+        return Image("LoginCoast")
+    }
+
+    var body: some View {
+        let paper = EnjoyTheme.pageBase(for: scheme)
+        GeometryReader { geo in
+            let size = geo.size
+            // Extend the cover's colors behind the status bar and under the glass fields.
+            cover.resizable().scaledToFill()
+                .frame(width: size.width, height: size.height + 240)
+                .clipped()
+                .blur(radius: 44)
+                .opacity(scheme == .dark ? 0.32 : 0.25)
+                .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
+
+            cover.resizable().scaledToFill()
+                .frame(width: size.width, height: max(1, size.height - topInset * 0.58))
+                .clipped()
+                .mask(LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.11),
+                    .init(color: .black, location: 0.72),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom))
+                .padding(.top, topInset * 0.58)
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [paper.opacity(0.64), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: topInset + 18)
+                }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+            let delta = value.translation
+            guard abs(delta.width) > max(44, abs(delta.height)) else { return }
+            advance(delta.width < 0 ? 1 : -1)
+        })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("专辑封面")
+        .accessibilityValue(caption)
+        .accessibilityAdjustableAction { direction in
+            advance(direction == .increment ? 1 : -1)
+        }
+        .task(id: index) {
+            let album = Self.albums[index]
+            guard let url = URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000\(album.id).jpg"),
+                  let image = await ArtworkStore.shared.image(url, pixels: 1200),
+                  !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+                artwork = image
+                caption = album.name
+            }
+        }
+    }
+
+    private func advance(_ offset: Int) {
+        selection = (index + offset + Self.albums.count) % Self.albums.count
+    }
+}
+
+private struct LoginButtonGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), !opaque {
+            content.glassEffect(.regular.tint(Color.primary.opacity(0.88)).interactive(), in: Capsule())
+        } else {
+            fallback(content)
+        }
+        #else
+        fallback(content)
+        #endif
+    }
+
+    private func fallback(_ content: Content) -> some View {
+        content
+            .background(Color.primary.opacity(opaque ? 1 : 0.88), in: Capsule())
+            .background(.thinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.75))
     }
 }
 
