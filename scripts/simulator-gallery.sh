@@ -18,6 +18,10 @@ def seed(file, old, new):
     source = path.read_text()
     assert source.count(old) == 1, file
     path.write_text(source.replace(old, new))
+# Compare playlist and playlist-pull at a fixed 96 pt displacement in the simulator.
+seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("-pull") == true {
+                            Color.clear.frame(height: 96)
+                        }""")
 seed("Core/AccountStore.swift", "private(set) var favorites:", "var favorites:")
 seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
      "config.protocolClasses = [GalleryProtocol.self]")

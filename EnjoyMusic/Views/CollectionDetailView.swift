@@ -49,10 +49,6 @@ struct CollectionDetailView: View {
         route.kind == "artist" || route.kind == "album" || route.kind == "playlist"
     }
 
-    private var zoomsOnPull: Bool {
-        route.kind == "artist" || route.kind == "album"
-    }
-
     private var isAvatarOnlyArtist: Bool {
         route.kind == "artist" && (page?.bannerUrl ?? "").isEmpty && (page?.portraitReviewed == true)
     }
@@ -142,9 +138,9 @@ struct CollectionDetailView: View {
                     }
                     .frame(width: fullWidth, alignment: .leading)
                     .padding(.bottom, 32)
-                    .waveRefresh(enabled: !zoomsOnPull) {
-                        if owned == nil { await load(force: true) }
-                        else { try? await account.refreshState(force: true) }
+                    // Full-bleed covers use the native scroll bounce for zoom.
+                    .waveRefresh(enabled: !usesFullBleedPoster) {
+                        await load(force: true)
                     }
                 }
                 .scrollBounceBehavior(.always, axes: .vertical)
@@ -259,7 +255,7 @@ struct CollectionDetailView: View {
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.78),
                                                   .init(color: .clear, location: 1)],
                                          startPoint: .top, endPoint: .bottom))
-                    .posterZoom(enabled: zoomsOnPull)
+                    .posterZoom(enabled: usesFullBleedPoster)
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
                         .font(EnjoyType.detail).lineLimit(2)
@@ -601,7 +597,7 @@ struct CollectionDetailView: View {
                             }
                         }
                     }
-                    .posterZoom(enabled: zoomsOnPull)
+                    .posterZoom(enabled: usesFullBleedPoster)
 
                 VStack(alignment: artist ? .center : .leading, spacing: 6) {
                     Text(displayTitle)
