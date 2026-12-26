@@ -218,6 +218,7 @@ enum EnjoyLayout {
 }
 
 struct PageHeading: View {
+    @ScaledMetric(relativeTo: .title2) private var headingSize: CGFloat = 24
     @Environment(\.colorScheme) private var scheme
     let tab: MainTab
     var onOpenProfile: (() -> Void)? = nil
@@ -225,7 +226,7 @@ struct PageHeading: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(tab.title)
-                .font(EnjoyType.page)
+                .font(.system(size: headingSize, weight: .medium))
                 .foregroundStyle(EnjoyTheme.ink(scheme))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
