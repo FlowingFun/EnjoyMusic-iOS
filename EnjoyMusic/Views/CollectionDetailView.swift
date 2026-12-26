@@ -94,6 +94,11 @@ struct CollectionDetailView: View {
         account.isCollectionSaved(kind: route.kind, source: route.source, id: route.id)
     }
 
+    private var displayTitle: String {
+        let title = page?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return title.isEmpty ? route.initialTitle : title
+    }
+
     private func navProgress(posterHeight: CGFloat) -> Double {
         let scrolledDown = max(0, -scrollOffset)
         let threshold: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) : 140
@@ -163,7 +168,7 @@ struct CollectionDetailView: View {
             .toolbar {
                 if stickyProgress > 0 {
                     ToolbarItem(placement: .principal) {
-                        Text(page?.name ?? route.initialTitle)
+                        Text(displayTitle)
                             .font(EnjoyType.section)
                             .lineLimit(1)
                             .opacity(stickyProgress)
@@ -181,7 +186,7 @@ struct CollectionDetailView: View {
                         .padding(22)
                 }
                 .background { PosterBackground(cover: decodedHeroImage, url: heroImageURL).ignoresSafeArea() }
-                .navigationTitle(page?.name ?? "简介")
+                .navigationTitle(displayTitle.isEmpty ? "简介" : displayTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -530,7 +535,8 @@ struct CollectionDetailView: View {
         pullStretch: CGFloat
     ) -> some View {
         let stretchedHeight = posterHeight + pullStretch
-        return VStack(spacing: route.kind == "artist" ? 0 : 16) {
+        let artist = route.kind == "artist"
+        return VStack(spacing: artist ? 6 : 16) {
             ZStack(alignment: .bottom) {
                 // Anchor top edge at physical y = 0 even while pulling down (`DESIGN.md` line 110)
                 Color.clear
@@ -567,16 +573,16 @@ struct CollectionDetailView: View {
                                             .allowsHitTesting(false)
                                     }
                                     .clipped()
-                                    // Exact 5-stop Web App feather curve (`mobile.css` line 978: 79%->84%->89%->94%->99%)
+                                    // Fade earlier behind unboxed artist names, leaving the portrait clear above.
                                     .mask(
                                         LinearGradient(
                                             stops: [
                                                 .init(color: .black, location: 0.0),
-                                                .init(color: .black, location: 0.79),
-                                                .init(color: .black.opacity(0.844), location: 0.84),
-                                                .init(color: .black.opacity(0.50), location: 0.89),
-                                                .init(color: .black.opacity(0.156), location: 0.94),
-                                                .init(color: .clear, location: 0.99),
+                                                .init(color: .black, location: artist ? 0.63 : 0.79),
+                                                .init(color: .black.opacity(0.844), location: artist ? 0.71 : 0.84),
+                                                .init(color: .black.opacity(0.50), location: artist ? 0.78 : 0.89),
+                                                .init(color: .black.opacity(0.156), location: artist ? 0.86 : 0.94),
+                                                .init(color: .clear, location: artist ? 0.96 : 0.99),
                                             ],
                                             startPoint: .top,
                                             endPoint: .bottom
@@ -586,7 +592,19 @@ struct CollectionDetailView: View {
                         }
                     }
 
-                if route.kind != "artist" {
+                if artist {
+                    Text(displayTitle)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, EnjoyLayout.margin)
+                        .padding(.bottom, 8)
+                        .opacity(1 - navProgress(posterHeight: posterHeight))
+                        .accessibilityAddTraits(.isHeader)
+                } else {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(page.name)
                             .font(EnjoyType.detail)
