@@ -58,80 +58,134 @@ struct LoadingRows: View {
     }
 }
 
-extension View {
-    // Attach inside the scroll content so each refresh control belongs only
-    // to the surrounding vertical scroll view. No competing drag recognizer.
-    func waveRefresh(enabled: Bool = true, _ action: @escaping @MainActor () async -> Void) -> some View {
-        background {
-            if enabled { WaveRefreshAnchor(action: action).frame(width: 0, height: 0) }
+/// SwiftUI owns the refresh action, including scroll-view replacement when
+/// switching tabs. The UIKit adapter only styles an existing system control.
+struct WaveRefreshScrollView<Content: View>: View {
+    var enabled = true
+    var showsIndicators = false
+    let onRefresh: @MainActor () async -> Void
+    @ViewBuilder let content: Content
+    @State private var refreshing = false
+
+    var body: some View {
+        if enabled {
+            scroll.refreshable { await refresh() }
+        } else {
+            scroll
         }
+    }
+
+    private var scroll: some View {
+        ScrollView(showsIndicators: showsIndicators) {
+            content.background(alignment: .top) {
+                if enabled {
+                    WaveRefreshIndicator(refreshing: refreshing)
+                        .frame(width: 1, height: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .scrollBounceBehavior(.always, axes: .vertical)
+    }
+
+    private func refresh() async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
+        let start = ContinuousClock.now
+        await onRefresh()
+        // Display even a fast cache hit without delaying the data itself.
+        try? await Task.sleep(until: start.advanced(by: .milliseconds(350)), clock: .continuous)
     }
 }
 
-private struct WaveRefreshAnchor: UIViewRepresentable {
+private struct WaveRefreshIndicator: UIViewRepresentable {
     @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme
-    let action: @MainActor () async -> Void
+    let refreshing: Bool
 
     func makeUIView(context: Context) -> Anchor { Anchor() }
     func updateUIView(_ view: Anchor, context: Context) {
-        view.action = action
         view.color = account.accentPreset.color(for: scheme)
+        view.refreshing = refreshing
+        view.setNeedsLayout()
     }
     static func dismantleUIView(_ view: Anchor, coordinator: ()) { view.detach() }
 
     final class Anchor: UIView {
-        var action: (@MainActor () async -> Void)?
         var color: Color = .primary
+        var refreshing = false
         private weak var scroll: UIScrollView?
-        private let control = UIRefreshControl()
-        private var work: Task<Void, Never>?
+        private weak var styledControl: UIRefreshControl?
+        private var originalTint: UIColor?
+        private var wave: UIView?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if window == nil { detach() } else { setNeedsLayout() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
             guard window != nil else { return }
             var ancestor = superview
             while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
-            guard let parent = ancestor as? UIScrollView, parent !== scroll,
-                  parent.refreshControl == nil else { return }
-            detach()
-            scroll = parent
+            let parent = ancestor as? UIScrollView
+            if parent !== scroll {
+                detach()
+                scroll = parent
+                parent?.panGestureRecognizer.addTarget(self, action: #selector(updateWave))
+            }
+            updateWave()
+        }
+
+        // Observe the existing pan. Do not add a recognizer or send refresh events.
+        @objc private func updateWave() {
+            guard let scroll, let control = scroll.refreshControl else {
+                clearWave()
+                return
+            }
+            let pull = -scroll.contentOffset.y - scroll.adjustedContentInset.top
+            let dragging = scroll.panGestureRecognizer.state == .changed
+            if !refreshing && !(dragging && pull > 4) {
+                clearWave()
+                return
+            }
+            guard control !== styledControl else { return }
+            clearWave()
+            let tint = color
+            let bars = UIHostingConfiguration {
+                AudioWaveView(color: tint, height: 22)
+            }.margins(.all, 0).makeContentView()
+            bars.backgroundColor = .clear
+            bars.isUserInteractionEnabled = false
+            bars.translatesAutoresizingMaskIntoConstraints = false
+            control.addSubview(bars)
+            NSLayoutConstraint.activate([
+                bars.centerXAnchor.constraint(equalTo: control.centerXAnchor),
+                bars.centerYAnchor.constraint(equalTo: control.centerYAnchor),
+                bars.widthAnchor.constraint(equalToConstant: 45),
+                bars.heightAnchor.constraint(equalToConstant: 32)
+            ])
+            wave = bars
+            originalTint = control.tintColor
+            styledControl = control
             control.tintColor = .clear
-            control.accessibilityLabel = "下拉刷新"
-            control.addTarget(self, action: #selector(refresh), for: .valueChanged)
-            parent.refreshControl = control
+        }
+
+        private func clearWave() {
+            guard let wave else { return }
+            wave.removeFromSuperview()
+            self.wave = nil
+            styledControl?.tintColor = originalTint
+            styledControl = nil
         }
 
         func detach() {
-            work?.cancel()
-            control.removeTarget(self, action: #selector(refresh), for: .valueChanged)
-            if scroll?.refreshControl === control { scroll?.refreshControl = nil }
+            scroll?.panGestureRecognizer.removeTarget(self, action: #selector(updateWave))
+            clearWave()
             scroll = nil
-        }
-
-        @objc private func refresh() {
-            guard work == nil, let action else { return }
-            let wave = UIHostingConfiguration {
-                AudioWaveView(color: self.color, height: 22)
-            }.margins(.all, 0).makeContentView()
-            wave.backgroundColor = .clear
-            wave.translatesAutoresizingMaskIntoConstraints = false
-            control.addSubview(wave)
-            NSLayoutConstraint.activate([
-                wave.centerXAnchor.constraint(equalTo: control.centerXAnchor),
-                wave.centerYAnchor.constraint(equalTo: control.centerYAnchor),
-                wave.widthAnchor.constraint(equalToConstant: 44),
-                wave.heightAnchor.constraint(equalToConstant: 32)
-            ])
-            work = Task { @MainActor [weak self] in
-                let start = ContinuousClock.now
-                await action()
-                // Keep a cache hit perceptible without delaying the content.
-                try? await Task.sleep(until: start.advanced(by: .milliseconds(350)), clock: .continuous)
-                self?.control.endRefreshing()
-                wave.removeFromSuperview()
-                self?.work = nil
-            }
         }
     }
 }

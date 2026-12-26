@@ -624,7 +624,7 @@ struct InviteManagementView: View {
     private var accent: Color { account.accentPreset.color(for: scheme) }
 
     var body: some View {
-        ScrollView {
+        WaveRefreshScrollView(showsIndicators: true, onRefresh: { await refresh() }) {
             LazyVStack(alignment: .leading, spacing: 16) {
                 Button {
                     Task { await generate() }
@@ -679,7 +679,6 @@ struct InviteManagementView: View {
             }
             .padding(EnjoyLayout.margin)
             .padding(.bottom, 20)
-            .waveRefresh { await refresh() }
         }
         .background(EnjoyPageBackground())
         .foregroundStyle(ink)

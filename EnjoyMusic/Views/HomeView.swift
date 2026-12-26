@@ -25,7 +25,7 @@ struct HomeView: View {
             ZStack {
                 EnjoyPageBackground()
 
-                ScrollView(showsIndicators: false) {
+                WaveRefreshScrollView(onRefresh: { await load() }) {
                     LazyVStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                         PageHeading(tab: .home, onOpenProfile: onOpenProfile)
 
@@ -62,7 +62,6 @@ struct HomeView: View {
                         }
                     }
                     .padding(.bottom, 32)
-                    .waveRefresh { await load() }
                 }
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
             }
@@ -221,7 +220,9 @@ struct HomeView: View {
             try await account.loadHome()
             recommendationPage = 0
         } catch {
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
+            if page == nil { errorMessage = error.localizedDescription }
+            else { account.showToast("首页刷新失败，请稍后重试") }
         }
     }
 }

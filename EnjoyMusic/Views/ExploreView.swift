@@ -33,7 +33,14 @@ struct ExploreView: View {
         ZStack {
             EnjoyPageBackground()
 
-            ScrollView(showsIndicators: false) {
+            WaveRefreshScrollView(onRefresh: {
+                if trimmedQuery.isEmpty {
+                    await loadCharts()
+                } else {
+                    runSearch(trimmedQuery, immediate: true)
+                    await searchTask?.value
+                }
+            }) {
                 VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                     PageHeading(tab: .explore)
                     searchBar
@@ -49,14 +56,6 @@ struct ExploreView: View {
                     }
                 }
                 .padding(.bottom, 32)
-                .waveRefresh {
-                    if trimmedQuery.isEmpty {
-                        await loadCharts()
-                    } else {
-                        runSearch(trimmedQuery, immediate: true)
-                        await searchTask?.value
-                    }
-                }
             }
             .scrollDismissesKeyboard(.interactively)
         }
@@ -422,7 +421,9 @@ struct ExploreView: View {
             let res = try await APIClient.shared.fetchCharts()
             charts = res.charts
         } catch {
-            chartsError = error.localizedDescription
+            guard !Task.isCancelled else { return }
+            if charts.isEmpty { chartsError = error.localizedDescription }
+            else { account.showToast("榜单刷新失败，请稍后重试") }
         }
     }
 }

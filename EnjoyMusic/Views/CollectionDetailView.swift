@@ -109,7 +109,7 @@ struct CollectionDetailView: View {
                 pageBackdrop
                     .ignoresSafeArea()
 
-                ScrollView(showsIndicators: false) {
+                WaveRefreshScrollView(enabled: !usesFullBleedPoster, onRefresh: { await load(force: true) }) {
                     VStack(alignment: .leading, spacing: 0) {
                         // Top scroll tracker
                         Color.clear
@@ -138,12 +138,7 @@ struct CollectionDetailView: View {
                     }
                     .frame(width: fullWidth, alignment: .leading)
                     .padding(.bottom, 32)
-                    // Full-bleed covers use the native scroll bounce for zoom.
-                    .waveRefresh(enabled: !usesFullBleedPoster) {
-                        await load(force: true)
-                    }
                 }
-                .scrollBounceBehavior(.always, axes: .vertical)
                 .clearPosterEdge(usesFullBleedPoster && stickyProgress <= 0.5)
                 .coordinateSpace(name: "collectionScroll")
                 .onPreferenceChange(CollectionScrollOffsetKey.self) { val in

@@ -31,7 +31,14 @@ struct LibraryView: View {
         ZStack {
             EnjoyPageBackground()
 
-            ScrollView(showsIndicators: false) {
+            WaveRefreshScrollView(onRefresh: {
+                do {
+                    try await account.refreshState(force: true)
+                } catch {
+                    guard !Task.isCancelled, !(error is CancellationError) else { return }
+                    account.showToast("音乐库刷新失败，请稍后重试")
+                }
+            }) {
                 VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                     PageHeading(tab: .library)
 
@@ -162,7 +169,6 @@ struct LibraryView: View {
                     .padding(.horizontal, EnjoyLayout.margin)
                 }
                 .padding(.bottom, 32)
-                .waveRefresh { try? await account.refreshState(force: true) }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
