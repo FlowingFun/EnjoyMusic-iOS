@@ -428,3 +428,15 @@ extension View {
             }
     }
 }
+
+struct SeeAllLabel: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Text("查看全部")
+            .font(EnjoyType.caption)
+            .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+            .frame(minHeight: EnjoyLayout.buttonSide)
+            .contentShape(Rectangle())
+    }
+}

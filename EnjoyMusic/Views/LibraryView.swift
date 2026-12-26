@@ -123,14 +123,7 @@ struct LibraryView: View {
                                         onOpenCollection: onOpenCollection
                                     )
                                 } label: {
-                                    HStack(spacing: 2) {
-                                        Text("查看全部")
-                                        Image(systemName: "chevron.right")
-                                            .enjoyIcon(.small)
-                                    }
-                                    .font(EnjoyType.caption)
-                                    .foregroundStyle(.secondary)
-                                    .frame(minHeight: 36)
+                                    SeeAllLabel()
                                 }
                                 .buttonStyle(EnjoyPressStyle(compact: true))
                             }

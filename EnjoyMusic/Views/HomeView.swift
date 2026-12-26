@@ -10,7 +10,6 @@ struct HomeView: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
-    @State private var openingAlbum: String?
     @State private var isLoading = false
     @State private var recommendationPage: Int? = 0
     @State private var errorMessage: String?
@@ -71,7 +70,6 @@ struct HomeView: View {
                 }
             }
         }
-        .onDisappear { openingAlbum = nil }
         .toolbar(.hidden, for: .navigationBar)
         .task {
             if home == nil {
@@ -84,59 +82,16 @@ struct HomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: EnjoyLayout.margin) {
                 ForEach(albums) { album in
-                    VStack(spacing: 8) {
-                        Button { open(album) } label: {
-                            CoverImage(url: URL(string: album.coverUrl), cornerRadius: 20)
-                                .frame(width: cardSide, height: cardSide)
-                        }
-                        .accessibilityLabel("查看专辑，\(album.name)")
-                        HStack {
-                            Button { open(album) } label: {
-                                ViewThatFits(in: .horizontal) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                        Text(album.name).font(EnjoyType.section)
-                                        if !album.artist.isEmpty {
-                                            Text("·").accessibilityHidden(true)
-                                            Text(album.artist)
-                                                .font(EnjoyType.row)
-                                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                                        }
-                                    }
-                                    .fixedSize(horizontal: true, vertical: false)
-
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(album.name).font(EnjoyType.section).lineLimit(2)
-                                        Text(album.artist).font(EnjoyType.metadata).lineLimit(1)
-                                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                                    }
-                                    .multilineTextAlignment(.leading)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            Button {
-                                openingAlbum = album.id
-                                Task { await play(album) }
-                            } label: {
-                                Group {
-                                    if openingAlbum == album.id {
-                                        AudioWaveView(color: accentColor, height: 15)
-                                    } else {
-                                        Image(systemName: "play.fill")
-                                            .enjoyIcon(.compact)
-                                            .foregroundStyle(accentColor)
-                                    }
-                                }
-                                .frame(width: 36, height: 36)
-                                .enjoyGlass(cornerRadius: 18, interactive: true)
-                                .enjoyButtonTarget()
-                            }
-                            .disabled(openingAlbum != nil)
-                            .accessibilityLabel("播放专辑，\(album.name)")
-                        }
+                    Button { open(album) } label: {
+                        CoverImage(url: URL(string: album.coverUrl), cornerRadius: 20)
+                            .frame(width: cardSide, height: cardSide)
+                            .overlay(alignment: .bottomLeading) { featuredCaption(album) }
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
-                    .buttonStyle(EnjoyPressStyle(compact: true))
-                    .frame(width: cardSide)
+                    .buttonStyle(EnjoyPressStyle())
+                    .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
+                    .accessibilityHint("打开专辑")
                 }
             }
             .scrollTargetLayout()
@@ -149,19 +104,31 @@ struct HomeView: View {
         onOpenCollection(.album(source: album.source, id: album.id, title: album.name))
     }
 
-    private func play(_ album: FeaturedAlbum) async {
-        defer { openingAlbum = nil }
-        do {
-            let page = try await APIClient.shared.fetchCatalog(kind: "album", source: album.source, id: album.id)
-            guard !Task.isCancelled, openingAlbum == album.id else { return }
-            guard !page.tracks.isEmpty else {
-                account.showToast("专辑暂无可播放歌曲")
-                return
+    private func featuredCaption(_ album: FeaturedAlbum) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(album.name)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+            if !album.artist.isEmpty {
+                Text(album.artist)
+                    .font(EnjoyType.row)
+                    .foregroundStyle(.white.opacity(0.86))
+                    .lineLimit(1)
             }
-            player.play(tracks: page.tracks, startIndex: 0, openPlayer: true)
-        } catch {
-            if openingAlbum == album.id { account.showToast(error.localizedDescription) }
         }
+        .multilineTextAlignment(.leading)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 13)
+        .background(LinearGradient(colors: [.black.opacity(0.32), .black.opacity(0.12)],
+                                   startPoint: .leading, endPoint: .trailing))
+        .enjoyGlass(cornerRadius: 0)
+        .overlay(alignment: .top) {
+            Rectangle().fill(.white.opacity(0.2)).frame(height: 0.5)
+        }
+        .environment(\.colorScheme, .dark)
     }
 
     private var recentSection: some View {
@@ -204,7 +171,7 @@ struct HomeView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "play.fill").enjoyIcon(.small)
-                        Text("全部播放").font(EnjoyType.caption)
+                        Text("播放").font(EnjoyType.caption)
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)

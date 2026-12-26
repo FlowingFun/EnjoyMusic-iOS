@@ -409,13 +409,7 @@ struct CollectionDetailView: View {
                     NavigationLink {
                         artistList(.allSongs, page: page)
                     } label: {
-                        HStack(spacing: 3) {
-                            Text("查看全部")
-                            Image(systemName: "chevron.right")
-                                .enjoyIcon(.small)
-                        }
-                        .font(EnjoyType.caption)
-                        .foregroundStyle(account.accentPreset.color(for: colorScheme))
+                        SeeAllLabel()
                     }
                     .buttonStyle(EnjoyPressStyle())
                 }
@@ -439,13 +433,7 @@ struct CollectionDetailView: View {
                     NavigationLink {
                         artistList(.allAlbums, page: page)
                     } label: {
-                        HStack(spacing: 3) {
-                            Text("查看全部")
-                            Image(systemName: "chevron.right")
-                                .enjoyIcon(.small)
-                        }
-                        .font(EnjoyType.caption)
-                        .foregroundStyle(account.accentPreset.color(for: colorScheme))
+                        SeeAllLabel()
                     }
                     .buttonStyle(EnjoyPressStyle())
                 }
