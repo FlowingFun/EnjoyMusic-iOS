@@ -17,8 +17,8 @@ struct PlaylistPickerSheet: View {
                         CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14)
                             .frame(width: 54, height: 54)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(track.title).font(.headline)
-                            Text(track.artist).font(.subheadline).foregroundStyle(.secondary)
+                            Text(track.title).font(EnjoyType.title)
+                            Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.secondary)
                         }
                         .lineLimit(1)
                     }
@@ -29,7 +29,7 @@ struct PlaylistPickerSheet: View {
                         showCreate = true
                     } label: {
                         Label("新建歌单并加入", systemImage: "plus.circle.fill")
-                            .font(.body.weight(.semibold))
+                            .font(EnjoyType.title)
                     }
                 }
 
@@ -50,7 +50,7 @@ struct PlaylistPickerSheet: View {
                                         .frame(width: 44, height: 44)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(list.name)
-                                            .font(.body.weight(.medium))
+                                            .font(EnjoyType.row)
                                             .foregroundStyle(.primary)
                                         Text("\(list.tracks.count) 首")
                                             .font(.caption)

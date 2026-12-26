@@ -45,10 +45,10 @@ struct ListeningReportView: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             Label("收听时长", systemImage: "waveform")
-                                .font(.subheadline.bold())
+                                .font(EnjoyType.title)
                                 .foregroundStyle(account.accentPreset.color(for: scheme))
                             Text(formatHoursAndMinutes(ms: report.totals.ms))
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .font(Font.title.weight(.medium).monospacedDigit())
                             HStack(spacing: 16) {
                                 Label("\(report.totals.plays) 次播放", systemImage: "play.circle")
                                 Label("\(report.totals.completed) 次完播", systemImage: "checkmark.circle")
@@ -82,16 +82,16 @@ struct ListeningReportView: View {
                                 ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
                                     HStack(spacing: 12) {
                                         Text("\(idx + 1)")
-                                            .font(.subheadline.monospacedDigit().weight(.bold))
+                                            .font(EnjoyType.counter)
                                             .foregroundStyle(idx < 3 ? account.accentPreset.color(for: scheme) : .secondary)
                                             .frame(width: 24, alignment: .center)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.name)
-                                                .font(.subheadline.weight(.semibold))
+                                                .font(EnjoyType.title)
                                                 .lineLimit(1)
                                             if !item.artist.isEmpty {
                                                 Text(item.artist)
-                                                    .font(.caption)
+                                                    .font(EnjoyType.metadata)
                                                     .foregroundStyle(.secondary)
                                                     .lineLimit(1)
                                             }
@@ -99,10 +99,10 @@ struct ListeningReportView: View {
                                         Spacer()
                                         VStack(alignment: .trailing, spacing: 2) {
                                             Label("收听时长", systemImage: "waveform")
-                                .font(.subheadline.bold())
+                                .font(EnjoyType.title)
                                 .foregroundStyle(account.accentPreset.color(for: scheme))
                             Text(formatHoursAndMinutes(ms: item.ms))
-                                                .font(.caption.monospacedDigit().weight(.semibold))
+                                                .font(EnjoyType.counter)
                                             Text("\(item.plays) 次")
                                                 .font(.caption2)
                                                 .foregroundStyle(.secondary)

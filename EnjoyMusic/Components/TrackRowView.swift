@@ -39,7 +39,7 @@ struct TrackRowView: View {
                                 AudioWaveView(color: onDarkSurface ? .white : account.accentPreset.color(for: scheme), height: 14)
                             } else {
                                 Text("\(num)")
-                                    .font(.subheadline.monospacedDigit().weight(isCurrent ? .bold : .medium))
+                                    .font(EnjoyType.counter.weight(isCurrent ? .semibold : .regular))
                                     .foregroundStyle(isCurrent ? primaryColor : secondaryColor)
                             }
                         }
@@ -62,11 +62,11 @@ struct TrackRowView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(track.title)
-                            .font(.body.weight(.medium))
+                            .font(EnjoyType.title)
                             .foregroundStyle(primaryColor)
                             .lineLimit(1)
                         Text(subtitle)
-                            .font(.footnote)
+                            .font(EnjoyType.metadata)
                             .foregroundStyle(secondaryColor)
                             .lineLimit(1)
                     }
@@ -74,7 +74,7 @@ struct TrackRowView: View {
 
                     if showDuration {
                         Text(track.formattedDuration)
-                            .font(.footnote.monospacedDigit())
+                            .font(EnjoyType.counter)
                             .foregroundStyle(secondaryColor)
                     }
                 }

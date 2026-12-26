@@ -152,10 +152,10 @@ struct SettingsView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(account.user?.displayName ?? "未登录")
-                            .font(.title3.bold())
+                            .font(EnjoyType.section)
                         Text("@\(account.user?.username ?? "")")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
+                            .font(EnjoyType.metadata)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                     }
 
                     Spacer()
@@ -170,7 +170,7 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(EnjoyType.caption)
                         .foregroundStyle(accentColor)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -205,14 +205,14 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text("生成 24 位邀请码")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(EnjoyType.row)
+                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
                         Spacer()
                         if isGeneratingInvite {
                             AudioWaveView(color: accentColor, height: 16)
                         } else {
                             Text("生成")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(EnjoyType.caption)
                                 .foregroundStyle(accentColor)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
@@ -235,7 +235,7 @@ struct SettingsView: View {
                             UIPasteboard.general.string = code
                             account.showToast("已复制邀请码")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(EnjoyType.caption)
                         .foregroundStyle(accentColor)
                     }
                     .padding(.horizontal, 16)
@@ -264,15 +264,15 @@ struct SettingsView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Text("主题色")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(.primary)
+                                .font(EnjoyType.row)
+                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                             Spacer()
                             Circle()
                                 .fill(account.accentPreset.swatchColor)
                                 .frame(width: 14, height: 14)
                             Text(account.accentPreset.label)
-                                .font(.system(size: 14))
-                                .foregroundStyle(.secondary)
+                                .font(EnjoyType.metadata)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.secondary.opacity(0.6))
@@ -285,8 +285,8 @@ struct SettingsView: View {
 
                     HStack {
                         Text("播放页样式")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(EnjoyType.row)
+                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
                         Spacer()
                         Picker("播放页样式", selection: Binding(
                             get: { account.playerAppearance },
@@ -316,11 +316,11 @@ struct SettingsView: View {
 
                 HStack {
                     Text("已占用空间")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(EnjoyType.row)
                     Spacer()
                     Text(ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .file))
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 52)
@@ -334,7 +334,7 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text("清除本地音频缓存")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(EnjoyType.row)
                             .foregroundStyle(cacheUsedBytes == 0 ? Color.secondary : Color.red)
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -357,11 +357,11 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("当前版本")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(EnjoyType.row)
                     Spacer()
                     Text("v\(AppUpdateChecker.currentVersion)")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 52)
@@ -371,15 +371,15 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text("检查新版本 IPA")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(EnjoyType.row)
+                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
                         Spacer()
                         if isCheckingUpdate {
                             AudioWaveView(color: accentColor, height: 16)
                         } else if !updateStatus.isEmpty {
                             Text(updateStatus)
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
+                                .font(EnjoyType.metadata)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         } else {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12, weight: .semibold))
@@ -414,7 +414,7 @@ struct SettingsView: View {
             showLogoutConfirm = true
         } label: {
             Text("退出登录")
-                .font(.system(size: 15, weight: .semibold))
+                .font(EnjoyType.row)
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 52)
@@ -430,9 +430,9 @@ struct SettingsView: View {
     private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.headline)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 24)
+                .font(EnjoyType.caption)
+                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                .padding(.horizontal, 20)
             content()
                 .padding(.horizontal, 16)
         }
@@ -445,13 +445,13 @@ struct SettingsView: View {
                     .foregroundStyle(accentColor)
                     .frame(width: 22)
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
+                    .font(EnjoyType.row)
+                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 Spacer()
                 if let value {
                     Text(value)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.right")
@@ -474,7 +474,7 @@ struct SettingsView: View {
                 Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max.fill" : "moon.stars.fill")
                     .font(.title2)
                     .symbolRenderingMode(.hierarchical)
-                Text(pref.label).font(.footnote.bold())
+                Text(pref.label).font(EnjoyType.caption)
             }
             .foregroundStyle(selected ? accentColor : Color.secondary)
             .frame(maxWidth: .infinity, minHeight: 78)
@@ -558,8 +558,8 @@ private struct AccentColorPickerView: View {
                                     .fill(preset.swatchColor)
                                     .frame(width: 22, height: 22)
                                 Text(preset.label)
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(.primary)
+                                    .font(EnjoyType.row)
+                                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                 Spacer()
                                 if account.accentPreset.id == preset.id {
                                     Image(systemName: "checkmark")

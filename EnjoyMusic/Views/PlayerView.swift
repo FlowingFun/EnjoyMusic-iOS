@@ -324,14 +324,14 @@ struct PlayerView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         MarqueeTitleText(
                             text: track.title,
-                            font: .system(size: 16, weight: .bold),
+                            font: EnjoyType.title,
                             color: inkColor,
-                            tracking: -0.2
+                            tracking: 0
                         )
-                        .frame(height: 21)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
                         Text(track.artist)
-                            .font(.system(size: 15))
+                            .font(EnjoyType.row)
                             .foregroundStyle(mutedInkColor)
                             .lineLimit(1)
                     }
@@ -355,11 +355,11 @@ struct PlayerView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     MarqueeTitleText(
                         text: track.title,
-                        font: .system(size: 26, weight: .bold),
+                        font: EnjoyType.page,
                         color: inkColor,
-                        tracking: -0.35
+                        tracking: 0
                     )
-                    .frame(height: 32)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
                     // Artist-only subtitle matching Web App `#now-artist` (tappable to open artist)
                     artistSubtitle(track, immersive: immersive)
@@ -406,14 +406,14 @@ struct PlayerView: View {
                 onNavigateCollection(.artist(source: track.catalogSource, id: aid, title: primaryArtist.name))
             } label: {
                 Text(track.artist)
-                    .font(.system(size: immersive ? 15 : 16))
+                    .font(EnjoyType.row)
                     .foregroundStyle(mutedInkColor)
                     .lineLimit(1)
             }
             .buttonStyle(.plain)
         } else {
             Text(track.artist)
-                .font(.system(size: immersive ? 15 : 16))
+                .font(EnjoyType.row)
                 .foregroundStyle(mutedInkColor)
                 .lineLimit(1)
         }
@@ -798,11 +798,11 @@ private struct PlaybackTimeline: View {
             ZStack {
                 HStack {
                     Text(Track.formatSeconds(displayedTime))
-                        .font(.system(size: 12).monospacedDigit())
+                        .font(EnjoyType.counter)
                         .foregroundStyle(mutedInkColor)
                     Spacer()
                     Text(player.duration > 0 ? "-\(Track.formatSeconds(max(0, player.duration - displayedTime)))" : "—")
-                        .font(.system(size: 12).monospacedDigit())
+                        .font(EnjoyType.counter)
                         .foregroundStyle(mutedInkColor)
                 }
 

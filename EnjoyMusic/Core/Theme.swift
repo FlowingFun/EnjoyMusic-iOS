@@ -16,6 +16,18 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
     }
 }
 
+// Use semantic styles so text roles scale together with the user's preferred size.
+enum EnjoyType {
+    static let page = Font.title2.weight(.semibold)
+    static let detail = Font.title3.weight(.semibold)
+    static let section = Font.headline
+    static let title = Font.callout.weight(.medium)
+    static let row = Font.subheadline
+    static let caption = Font.footnote.weight(.medium)
+    static let metadata = Font.footnote
+    static let counter = Font.caption.monospacedDigit()
+}
+
 enum EnjoyTheme {
     static let accentPresets: [AccentPreset] = [
         // The server stores the default accent under the shared "blue" key.
@@ -132,21 +144,19 @@ struct BrandMark: View {
             .resizable()
             .frame(width: side, height: side)
             .foregroundStyle(.tint)
-            .accessibilityHidden(true)
     }
 }
 
 struct PageHeading: View {
+    @Environment(\.colorScheme) private var scheme
     let title: String
 
     var body: some View {
-        HStack(spacing: 12) {
-            if title == "轻柠音乐" { BrandMark(side: 32) }
-            Text(title)
-                .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-        }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        Text(title)
+            .font(EnjoyType.page)
+            .foregroundStyle(EnjoyTheme.ink(scheme))
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -179,26 +179,32 @@ struct MarqueeTitleText: View {
     private var overflow: CGFloat { max(0, textWidth - containerWidth) }
 
     var body: some View {
-        GeometryReader { geo in
-            Text(text)
-                .font(font)
-                .tracking(tracking)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .background(
-                    GeometryReader { textGeo in
-                        Color.clear
-                            .onAppear { textWidth = textGeo.size.width }
-                            .onChange(of: textGeo.size.width) { _, w in textWidth = w }
-                    }
-                )
-                .offset(x: offsetX)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .onAppear { containerWidth = geo.size.width }
-                .onChange(of: geo.size.width) { _, w in containerWidth = w }
-        }
-        .frame(height: 32)
+        Text(text)
+            .font(font)
+            .lineLimit(1)
+            .hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay {
+                GeometryReader { geo in
+                    Text(text)
+                        .font(font)
+                        .tracking(tracking)
+                        .foregroundStyle(color)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .background(
+                            GeometryReader { textGeo in
+                                Color.clear
+                                    .onAppear { textWidth = textGeo.size.width }
+                                    .onChange(of: textGeo.size.width) { _, w in textWidth = w }
+                            }
+                        )
+                        .offset(x: offsetX)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .onAppear { containerWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { _, w in containerWidth = w }
+                }
+            }
         .clipped()
         .mask(
             HStack(spacing: 0) {
@@ -340,10 +346,10 @@ struct PlayerQueueSheet: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text("播放队列")
-                        .font(.system(size: 21, weight: .bold))
+                        .font(EnjoyType.section)
                         .foregroundStyle(.white)
                     Text("\(player.queue.count)")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(EnjoyType.counter)
                         .foregroundStyle(.white.opacity(0.58))
 
                     Button {
@@ -353,7 +359,7 @@ struct PlayerQueueSheet: View {
                             Image(systemName: player.playMode.symbolName)
                                 .font(.system(size: 13, weight: .semibold))
                             Text(player.playMode.label)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(EnjoyType.caption)
                         }
                         .foregroundStyle(.white.opacity(0.9))
                         .padding(.horizontal, 10)
@@ -388,11 +394,11 @@ struct PlayerQueueSheet: View {
                                             .frame(width: 40, height: 40)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.title)
-                                                .font(.system(size: 15, weight: isCurrent ? .bold : .semibold))
+                                                .font(EnjoyType.row.weight(isCurrent ? .semibold : .medium))
                                                 .foregroundStyle(.white)
                                                 .lineLimit(1)
                                             Text(item.artist)
-                                                .font(.system(size: 13))
+                                                .font(EnjoyType.metadata)
                                                 .foregroundStyle(.white.opacity(0.66))
                                                 .lineLimit(1)
                                         }
@@ -450,7 +456,7 @@ struct PlayerQualitySheet: View {
             VStack(spacing: 8) {
                 HStack {
                     Text("音乐品质")
-                        .font(.system(size: 21, weight: .bold))
+                        .font(EnjoyType.section)
                         .foregroundStyle(.white)
                     Spacer()
                     PlayerSheetCloseButton(action: onClose)
@@ -473,10 +479,10 @@ struct PlayerQualitySheet: View {
                                     .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(q.label)
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(EnjoyType.title)
                                         .foregroundStyle(.white)
                                     Text(q.detail)
-                                        .font(.system(size: 13))
+                                        .font(EnjoyType.metadata)
                                         .foregroundStyle(.white.opacity(0.68))
                                 }
                                 Spacer()
@@ -541,7 +547,7 @@ struct PlayerMoreSheet: View {
                         .buttonStyle(.plain)
                     }
                     Text(headerTitle)
-                        .font(.system(size: 19, weight: .bold))
+                        .font(EnjoyType.section)
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Spacer()
@@ -657,7 +663,7 @@ struct PlayerMoreSheet: View {
                 } label: {
                     HStack {
                         Text(style.label)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(EnjoyType.row)
                             .foregroundStyle(.white)
                         Spacer()
                         if selected {
@@ -692,12 +698,12 @@ struct PlayerMoreSheet: View {
                     .foregroundStyle(.white.opacity(0.9))
                     .frame(width: 22)
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(EnjoyType.row)
                     .foregroundStyle(.white)
                 Spacer()
                 if let detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.system(size: 13))
+                        .font(EnjoyType.metadata)
                         .foregroundStyle(.white.opacity(0.65))
                         .lineLimit(1)
                 }
@@ -717,11 +723,11 @@ struct PlayerMoreSheet: View {
     private func infoRow(label: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text(label)
-                .font(.system(size: 14))
+                .font(EnjoyType.metadata)
                 .foregroundStyle(.white.opacity(0.62))
                 .frame(width: 40, alignment: .leading)
             Text(value)
-                .font(.system(size: 14, weight: .medium))
+                .font(EnjoyType.row)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

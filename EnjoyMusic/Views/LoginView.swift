@@ -183,10 +183,10 @@ struct LoginView: View {
                 if isSubmitting {
                     AudioWaveView(color: accent, height: 16).frame(width: 25, height: 25)
                 } else {
-                    BrandMark(side: 25)
+                    BrandMark(side: 25).accessibilityHidden(true)
                 }
                 Text(isRegistering ? "注册并登录轻柠音乐" : "登录轻柠音乐")
-                    .font(.system(.headline, design: .rounded, weight: .bold))
+                    .font(EnjoyType.section)
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 18)
@@ -209,7 +209,7 @@ struct LoginView: View {
             }
         } label: {
             Text(isRegistering ? "已有账号？返回登录" : "使用邀请码注册")
-                .font(.subheadline.weight(.medium))
+                .font(EnjoyType.row)
                 .foregroundStyle(.primary.opacity(0.82))
                 .padding(.horizontal, 20)
                 .frame(minHeight: 44)

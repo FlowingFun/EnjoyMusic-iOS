@@ -50,6 +50,7 @@ struct SimulatorGallery: App {
                         .environment(player)
                 }
             }
+                .dynamicTypeSize(screen == "home-large" ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
                 .onAppear {
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)

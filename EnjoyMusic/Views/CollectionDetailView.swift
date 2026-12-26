@@ -143,7 +143,7 @@ struct CollectionDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Text(page?.name ?? route.initialTitle)
-                        .font(.headline)
+                        .font(EnjoyType.section)
                         .lineLimit(1)
                         .opacity(stickyProgress)
                 }
@@ -230,7 +230,7 @@ struct CollectionDetailView: View {
                 .font(.system(size: 30))
                 .foregroundStyle(isImmersive ? Color.white.opacity(0.75) : Color.secondary)
             Text("详情加载失败")
-                .font(.headline)
+                .font(EnjoyType.section)
                 .foregroundStyle(isImmersive ? .white : .primary)
             Text(message)
                 .font(.subheadline)
@@ -329,12 +329,12 @@ struct CollectionDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(page.name)的歌曲")
-                        .font(.system(size: 19, weight: .bold))
+                        .font(EnjoyType.section)
                         .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     Spacer()
                     Text("共 \(page.tracks.count) 首")
-                        .font(.system(size: 13))
+                        .font(EnjoyType.metadata)
                         .foregroundStyle(Color.secondary)
                 }
                 .padding(.horizontal, 18)
@@ -351,12 +351,12 @@ struct CollectionDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(page.name)的专辑")
-                        .font(.system(size: 19, weight: .bold))
+                        .font(EnjoyType.section)
                         .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     Spacer()
                     Text("共 \(albums.count) 张")
-                        .font(.system(size: 13))
+                        .font(EnjoyType.metadata)
                         .foregroundStyle(Color.secondary)
                 }
                 .padding(.horizontal, 18)
@@ -380,7 +380,7 @@ struct CollectionDetailView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(hasHotRanking ? "热门歌曲" : "曲库歌曲")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(EnjoyType.section)
                     .foregroundStyle(Color.primary)
                 Spacer()
                 if page.tracks.count > 0 {
@@ -392,7 +392,7 @@ struct CollectionDetailView: View {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11, weight: .semibold))
                         }
-                        .font(.system(size: 14, weight: .medium))
+                        .font(EnjoyType.caption)
                         .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     }
                     .buttonStyle(.plain)
@@ -434,7 +434,7 @@ struct CollectionDetailView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("发行作品")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(EnjoyType.section)
                     .foregroundStyle(Color.primary)
                 Spacer()
                 if albums.count > 4 {
@@ -446,7 +446,7 @@ struct CollectionDetailView: View {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11, weight: .semibold))
                         }
-                        .font(.system(size: 14, weight: .medium))
+                        .font(EnjoyType.caption)
                         .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     }
                     .buttonStyle(.plain)
@@ -490,7 +490,7 @@ struct CollectionDetailView: View {
                 }
                 Text("\(page.tracks.count) 首歌曲 · 约 \(albumMinutes) 分钟")
             }
-            .font(.system(size: 13))
+            .font(EnjoyType.metadata)
             .foregroundStyle(Color.secondary)
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -507,7 +507,7 @@ struct CollectionDetailView: View {
                     .frame(width: cardSize * 0.72, height: cardSize * 0.72)
                     .frame(maxWidth: .infinity)
                 HStack {
-                    Text(page.name).font(.title2.bold()).foregroundStyle(.primary).lineLimit(2)
+                    Text(page.name).font(EnjoyType.detail).foregroundStyle(.primary).lineLimit(2)
                     Spacer(minLength: 4)
                     if hasDescription(page) { aboutCircleButton(onDark: isImmersive) }
                     favoriteCircleButton(page: page, onDark: isImmersive)
@@ -520,7 +520,7 @@ struct CollectionDetailView: View {
             if !page.tracks.isEmpty {
                 HStack {
                     Text("共 \(page.tracks.count) 首")
-                        .font(.system(size: 14))
+                        .font(EnjoyType.metadata)
                         .foregroundStyle(Color.secondary)
 
                     Spacer()
@@ -529,7 +529,7 @@ struct CollectionDetailView: View {
                         player.play(tracks: page.tracks, startIndex: 0, openPlayer: true)
                     } label: {
                         Label("播放", systemImage: "play.fill")
-                            .font(.headline)
+                            .font(EnjoyType.title)
                             .foregroundStyle(account.accentPreset.color(for: colorScheme))
                             .padding(.horizontal, 20)
                             .frame(height: 44)
@@ -554,7 +554,7 @@ struct CollectionDetailView: View {
                 CoverImage(url: heroImageURL, cornerRadius: 20)
                     .frame(width: coverSide, height: coverSide)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(page.name).font(.title2.bold()).lineLimit(2)
+                    Text(page.name).font(EnjoyType.detail).lineLimit(2)
                     if let date = page.releaseDate, !date.isEmpty {
                         Text(date).font(.caption).foregroundStyle(.secondary)
                     }
@@ -632,7 +632,7 @@ struct CollectionDetailView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(page.name)
-                        .font(.system(size: route.kind == "artist" ? 28 : 26, weight: .bold))
+                        .font(EnjoyType.detail)
                         .foregroundStyle(Color.primary)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
@@ -649,12 +649,12 @@ struct CollectionDetailView: View {
                                         Button(artist.name) {
                                             onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
                                         }
-                                        .font(.system(size: 14, weight: .medium))
+                                        .font(EnjoyType.row)
                                         .foregroundStyle(Color.secondary)
                                         .buttonStyle(.plain)
                                     } else {
                                         Text(artist.name)
-                                            .font(.system(size: 14))
+                                            .font(EnjoyType.row)
                                             .foregroundStyle(Color.secondary)
                                     }
                                 }
@@ -665,7 +665,7 @@ struct CollectionDetailView: View {
                                         .foregroundStyle(Color.secondary)
                                 }
                                 Text(String(date.prefix(4)))
-                                    .font(.system(size: 14))
+                                    .font(EnjoyType.row)
                                     .foregroundStyle(Color.secondary)
                             }
                         }
@@ -792,13 +792,13 @@ struct CollectionDetailView: View {
                 CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 18)
                     .aspectRatio(1, contentMode: .fit)
                 Text(album.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(EnjoyType.caption)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .padding(.horizontal, 2)
                 if let date = album.releaseDate, !date.isEmpty {
                     Text(String(date.prefix(4)))
-                        .font(.system(size: 12))
+                        .font(EnjoyType.metadata)
                         .foregroundStyle(Color.secondary)
                         .lineLimit(1)
                         .padding(.horizontal, 2)
