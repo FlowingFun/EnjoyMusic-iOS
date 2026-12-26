@@ -210,6 +210,7 @@ enum EnjoyLayout {
     static let margin: CGFloat = 20
     static let sectionGap: CGFloat = 20
     static let buttonSide: CGFloat = 45
+    static let playSide: CGFloat = 68
     static let avatarSide: CGFloat = 36
     static let coverSide: CGFloat = 52
     static let coverRadius: CGFloat = 12
@@ -296,23 +297,45 @@ extension Color {
 struct EnjoyPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     var compact = false
+    var hasGlass = false
+    var pill = false
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = enabled && configuration.isPressed
-        let scale: CGFloat = compact ? 0.92 : 0.985
+        let radius: CGFloat = compact || pill ? 999 : 16
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return configuration.label
-            .opacity(enabled ? (pressed ? 0.70 : 1) : 0.45)
+            .padding(.horizontal, pill ? 16 : 0)
+            .frame(minHeight: pill ? EnjoyLayout.buttonSide : nil)
             .background {
-                if compact {
-                    Capsule()
-                        .fill(Color.primary.opacity(pressed ? 0.14 : 0))
+                // Resting list rows stay cheap. Only the tracked control needs
+                // refraction, and a permanent glass label already provides it.
+                if pill || (pressed && !hasGlass) {
+                    Color.clear
+                        .enjoyGlass(cornerRadius: radius, interactive: true)
                         .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
-            .scaleEffect(pressed && !reduceMotion ? scale : 1)
-            // Show feedback immediately, even for a quick tap. Only ease the release.
-            .animation(pressed || reduceMotion ? nil : .easeOut(duration: 0.18), value: pressed)
+            .overlay {
+                // The rim also reads on opaque artwork where a backdrop is hidden.
+                if pressed && !hasGlass && !pill {
+                    shape.fill(.primary.opacity(opaque ? 0.15 : 0.055))
+                        .overlay {
+                            shape.strokeBorder(
+                                LinearGradient(colors: [.white.opacity(0.58), .clear, .white.opacity(0.32)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 0.8)
+                        }
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .opacity(enabled ? (pressed ? 0.90 : 1) : 0.45)
+            .scaleEffect(pressed && !reduceMotion ? (compact ? 0.93 : 0.985) : 1)
+            .animation(pressed || reduceMotion ? nil : .snappy(duration: 0.22), value: pressed)
     }
 }
 
@@ -410,23 +433,15 @@ extension View {
 
     func enjoyGlassCircle(interactive: Bool = true) -> some View {
         modifier(EnjoyGlassCircle(interactive: interactive))
-            .clipShape(Circle())
-            .shadow(color: .black.opacity(0.09), radius: 8, y: 3)
             .contentShape(Circle())
     }
 
-    // Size the glyph and its glass independently. Even in a narrow HStack
-    // the visible disc, its mask and the hit region share one diameter.
-    func mediaDisc(_ diameter: CGFloat, scheme: ColorScheme, primary: Bool = false) -> some View {
+    // Let the native glass draw its own rim, refraction, and pressed state.
+    // Clipping the result or tinting the label obscures the lens on artwork.
+    func mediaDisc(_ diameter: CGFloat = EnjoyLayout.buttonSide) -> some View {
         frame(width: diameter, height: diameter)
-            .background(EnjoyTheme.pageBase(for: scheme).opacity(primary ? 0.38 : 0.08), in: Circle())
-            .enjoyGlassCircle()
             .fixedSize()
-            .overlay {
-                Circle().strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.08),
-                                      lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
+            .enjoyGlassCircle()
     }
 }
 

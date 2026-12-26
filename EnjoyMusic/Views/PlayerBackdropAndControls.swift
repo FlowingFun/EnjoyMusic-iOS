@@ -263,19 +263,20 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
     }
 }
 
-struct PlayerSheetCloseButton: View {
-    @Environment(\.colorScheme) private var scheme
+struct GlassDismissButton: View {
+    var symbol = "xmark"
+    var label = "关闭"
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark")
-                .enjoyIcon(.compact)
-                .foregroundStyle(EnjoyTheme.ink(scheme))
-                .mediaDisc(EnjoyLayout.buttonSide, scheme: scheme, primary: true)
+            Image(systemName: symbol)
+                .enjoyIcon(.action)
+                .foregroundStyle(.primary)
+                .mediaDisc()
         }
-        .buttonStyle(EnjoyPressStyle(compact: true))
-        .accessibilityLabel("关闭")
+        .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
+        .accessibilityLabel(label)
     }
 }
 
@@ -304,7 +305,7 @@ struct FrostedPanel<Content: View>: View {
                     heading
                 }
                 Spacer(minLength: 0)
-                PlayerSheetCloseButton(action: close).disabled(busy)
+                GlassDismissButton(action: close).disabled(busy)
             }
             .padding(.leading, EnjoyLayout.margin)
             .padding(.trailing, 10)
@@ -387,7 +388,7 @@ struct PanelAction: View {
             .enjoyGlass(cornerRadius: 24, interactive: true)
             .contentShape(Capsule())
         }
-        .buttonStyle(EnjoyPressStyle())
+        .buttonStyle(EnjoyPressStyle(hasGlass: true))
         .disabled(busy || !enabled)
         .accessibilityLabel(busy ? "正在处理" : title)
     }
@@ -458,7 +459,7 @@ struct PlayerQueueSheet: View {
 
                     Spacer()
 
-                    PlayerSheetCloseButton(action: onClose)
+                    GlassDismissButton(action: onClose)
                 }
                 .padding(.leading, EnjoyLayout.margin)
                 .padding(.trailing, 8)
@@ -559,7 +560,6 @@ struct PlayerQualitySheet: View {
 }
 
 struct PlayerMoreSheet: View {
-    @Environment(\.colorScheme) private var scheme
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
 
@@ -584,23 +584,16 @@ struct PlayerMoreSheet: View {
             VStack(spacing: 6) {
                 HStack(spacing: 8) {
                     if subPage != .root {
-                        Button {
-                            withAnimation(.easeOut(duration: 0.2)) { subPage = .root }
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .enjoyIcon(.compact)
-                                .foregroundStyle(.primary)
-                                .mediaDisc(EnjoyLayout.buttonSide, scheme: scheme, primary: true)
+                        GlassDismissButton(symbol: "chevron.left", label: "返回") {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { subPage = .root }
                         }
-                        .buttonStyle(EnjoyPressStyle(compact: true))
-                        .accessibilityLabel("返回")
                     }
                     Text(headerTitle)
                         .font(EnjoyType.section)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Spacer()
-                    PlayerSheetCloseButton(action: onClose)
+                    GlassDismissButton(action: onClose)
                 }
                 .padding(.leading, subPage == .root ? EnjoyLayout.margin : 8)
                 .padding(.trailing, 8)

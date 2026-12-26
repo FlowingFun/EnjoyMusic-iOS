@@ -43,7 +43,7 @@ struct HomeView: View {
                                 Text(errorMessage)
                             } actions: {
                                 Button("重试") { Task { await load() } }
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(EnjoyPressStyle(pill: true))
                             }
                             .padding(.top, 80)
                         } else if let home = page {
@@ -175,7 +175,7 @@ struct HomeView: View {
                     .frame(minHeight: EnjoyLayout.buttonSide)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(EnjoyPressStyle())
+                .buttonStyle(EnjoyPressStyle(hasGlass: true))
             }
             .padding(.horizontal, EnjoyLayout.margin)
 

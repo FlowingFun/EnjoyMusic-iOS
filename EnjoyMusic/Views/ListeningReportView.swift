@@ -114,14 +114,14 @@ struct ListeningReportView: View {
                         Button(report.config.enabled ? "暂停记录" : "恢复记录") {
                             Task { await mutate(action: report.config.enabled ? "pause" : "resume") }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(EnjoyPressStyle(pill: true))
 
                         Spacer()
 
                         Button("清空统计", role: .destructive) {
                             showClearConfirm = true
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(EnjoyPressStyle(pill: true))
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
                     .padding(.bottom, 24)

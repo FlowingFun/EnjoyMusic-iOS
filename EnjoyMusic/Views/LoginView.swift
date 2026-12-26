@@ -104,11 +104,9 @@ struct LoginView: View {
             Image(systemName: "gearshape")
                 .enjoyIcon(.action)
                 .foregroundStyle(.primary)
-                .frame(width: 42, height: 42)
-                .enjoyGlassCircle()
-                .enjoyButtonTarget()
+                .mediaDisc()
         }
-        .buttonStyle(EnjoyPressStyle(compact: true))
+        .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
         .accessibilityLabel("服务器设置")
     }
 
@@ -197,7 +195,7 @@ struct LoginView: View {
             .contentShape(Capsule())
             .modifier(LoginGlass(prominent: true))
         }
-        .buttonStyle(EnjoyPressStyle())
+        .buttonStyle(EnjoyPressStyle(hasGlass: true))
     }
 
     private var switchMode: some View {
@@ -218,7 +216,7 @@ struct LoginView: View {
                 .frame(minHeight: EnjoyLayout.buttonSide)
                 .modifier(LoginGlass())
         }
-        .buttonStyle(EnjoyPressStyle())
+        .buttonStyle(EnjoyPressStyle(hasGlass: true))
     }
 
     private func submit() {
