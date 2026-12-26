@@ -737,7 +737,6 @@ struct PlayerView: View {
 
 /// Keep AVPlayer time changes scoped to the controls that actually display time.
 private struct PlaybackTimeline: View {
-    @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     let inkColor: Color
     let mutedInkColor: Color
@@ -747,6 +746,8 @@ private struct PlaybackTimeline: View {
     @State private var scrubTime: Double = 0
 
     var body: some View {
+        // The rail follows the player surface, independent of the navigation accent.
+        let played = EnjoyTheme.ink(isLightTone ? .light : .dark)
         let displayedTime = isScrubbing ? scrubTime : player.currentTime
         let total = max(player.duration, 1)
         let progress = max(0, min(1, displayedTime / total))
@@ -758,13 +759,13 @@ private struct PlaybackTimeline: View {
                 let width = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(inkColor.opacity(isLightTone ? 0.14 : 0.24))
+                        .fill(played.opacity(isLightTone ? 0.14 : 0.24))
                         .frame(height: barHeight)
                     Capsule()
-                        .fill(account.accentPreset.color(for: isLightTone ? .light : .dark))
+                        .fill(played)
                         .frame(width: max(barHeight, width * progress), height: barHeight)
                     Circle()
-                        .fill(inkColor)
+                        .fill(played)
                         .frame(width: 10, height: 10)
                         .offset(x: max(0, (width - 10) * progress))
                 }
@@ -809,7 +810,7 @@ private struct PlaybackTimeline: View {
                 // While scrubbing, preview target lyric right between timestamps (`mobile.css` lines 1036-1048)
                 if let scrubLyric, !scrubLyric.isEmpty {
                     Text(scrubLyric)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(EnjoyType.caption)
                         .foregroundStyle(inkColor)
                         .lineLimit(1)
                         .padding(.horizontal, 52)

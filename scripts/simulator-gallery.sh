@@ -26,7 +26,12 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
         }""")
 seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task {
             guard ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "motion" else { return }
-            try? await Task.sleep(for: .seconds(3))
+            let marker = URL.documentsDirectory.appending(path: "record-motion")
+            for _ in 0..<180 {
+                if FileManager.default.fileExists(atPath: marker.path) { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            try? await Task.sleep(for: .seconds(1))
             for panel in 0..<3 {
                 if panel == 0 { showQueueSheet = true }
                 if panel == 1 { showQualitySheet = true }
@@ -53,7 +58,7 @@ container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
 if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic lyrics immersive library settings; fi
 for screen in "$@"; do
     ready="$container/Documents/ready-$screen"
-    rm -f "$ready"
+    rm -f "$ready" "$container/Documents/record-motion"
     SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
     # Under load the launch screen can still be visible after a fixed delay.
     for attempt in {1..90}; do
@@ -64,7 +69,10 @@ for screen in "$@"; do
     if [[ "$screen" == motion ]]; then
         xcrun simctl io "$udid" recordVideo --codec=h264 "screens/motion.mp4" &
         recorder=$!
-        sleep 12
+        # Wait for the recorder to warm up before triggering the panels.
+        sleep 9
+        touch "$container/Documents/record-motion"
+        sleep 15
         kill -INT "$recorder"
         wait "$recorder" || true
         xcrun simctl terminate "$udid" app.enjoymusic.ios
