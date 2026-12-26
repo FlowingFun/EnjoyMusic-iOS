@@ -59,12 +59,45 @@ enum EnjoyTheme {
 }
 
 struct EnjoyPageBackground: View {
+    @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        EnjoyTheme.pageBase(for: scheme)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
+        let tint = account.accentPreset.swatchColor
+        let dark = scheme == .dark
+        ZStack {
+            EnjoyTheme.pageBase(for: scheme)
+            RadialGradient(colors: [tint.opacity(dark ? 0.19 : 0.18), .clear],
+                           center: UnitPoint(x: 0.16, y: 0),
+                           startRadius: 0, endRadius: 460)
+            RadialGradient(colors: [tint.opacity(dark ? 0.10 : 0.085), .clear],
+                           center: .bottomTrailing, startRadius: 0, endRadius: 350)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
+struct AccountAvatar: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(\.colorScheme) private var scheme
+    let side: CGFloat
+
+    var body: some View {
+        let accent = account.accentPreset.color(for: scheme)
+        Group {
+            if let image = account.avatarImage {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Text(account.user?.initial ?? "乐")
+                    .font(.system(size: side / 3 + 2, weight: .bold))
+                    .foregroundStyle(accent)
+                    .frame(width: side, height: side)
+                    .background(accent.opacity(0.15))
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(Circle())
     }
 }
 

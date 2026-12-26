@@ -132,9 +132,6 @@ struct SettingsView: View {
     // MARK: - Sections
 
     private var accountSection: some View {
-        let avatar = account.avatarImage
-        let initial = account.user?.initial ?? "乐"
-        let accent = accentColor
         let uploading = isUploadingAvatar
 
         return Group {
@@ -142,19 +139,7 @@ struct SettingsView: View {
                 HStack(spacing: 12) {
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
                         ZStack {
-                            if let img = avatar {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 60, height: 60)
-                                    .clipShape(Circle())
-                            } else {
-                                Text(initial)
-                                    .font(.title3.weight(.bold))
-                                    .foregroundStyle(accent)
-                                    .frame(width: 60, height: 60)
-                                    .background(accent.opacity(0.15), in: Circle())
-                            }
+                            AccountAvatar(side: 60)
                             if uploading {
                                 ProgressView()
                                     .frame(width: 60, height: 60)
@@ -162,6 +147,7 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    .accessibilityLabel("更换头像")
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(account.user?.displayName ?? "未登录")

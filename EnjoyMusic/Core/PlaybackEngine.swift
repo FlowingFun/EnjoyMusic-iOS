@@ -54,6 +54,7 @@ final class PlaybackEngine {
     var isSwitchingQuality = false
 
     // Decoded artwork and lyrics
+    var coverStyle: CoverStyle?
     var currentCoverImage: UIImage?
     var currentCoverURL: URL?
     var lyrics: [LyricLine] = []
@@ -124,6 +125,7 @@ final class PlaybackEngine {
         lyrics = []
         currentCoverImage = nil
         currentCoverURL = nil
+        coverStyle = nil
         requestedArtworkURL = nil
         activeLyricIndex = -1
         statusMessage = nil
@@ -300,6 +302,7 @@ final class PlaybackEngine {
             requestedArtworkURL = nil
             currentCoverImage = nil
             currentCoverURL = nil
+            coverStyle = nil
             originalAvailable = false
             quality = .standard
             beginListeningSession(for: track)
@@ -545,6 +548,7 @@ final class PlaybackEngine {
         let (detail, loadedLyrics) = await (detailTask, lyricsTask)
         guard currentTrack?.id == track.id else { return }
 
+        coverStyle = detail?.coverStyle
         if let loadedLyrics {
             lyrics = filterDisplayLyrics(loadedLyrics, title: track.title, artist: track.artist)
             updateActiveLyric()

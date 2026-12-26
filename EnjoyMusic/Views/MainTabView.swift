@@ -128,7 +128,7 @@ struct MainTabView: View {
             NavigationStack(path: $homeRoutes) {
                 HomeView(
                     home: initialHome,
-                    onOpenSearch: { selectedTab = .explore },
+                    onOpenProfile: { selectedTab = .settings },
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { homeRoutes.append($0) }
                 )

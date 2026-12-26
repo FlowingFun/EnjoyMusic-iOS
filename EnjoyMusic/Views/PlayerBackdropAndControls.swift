@@ -1,6 +1,77 @@
 import SwiftUI
 import UIKit
 
+// MARK: - Cover atmosphere
+
+extension ArtworkStore {
+    /// Stretch a tiny color sample instead of blurring a full-screen image each frame.
+    func backdrop(texture: String?, cover: UIImage?) -> UIImage? {
+        if let image = decodeCSSDataURLImage(texture) { return image }
+        guard let source = cover?.cgImage,
+              let context = CGContext(data: nil, width: 4, height: 4,
+                                      bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(source, in: CGRect(x: 0, y: 0, width: 4, height: 4))
+        guard let sample = context.makeImage() else { return nil }
+        return UIImage(cgImage: sample)
+    }
+}
+
+struct PlayerBackdrop: View {
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    let immersive: Bool
+    let lyrics: Bool
+
+    private struct Source: Equatable {
+        let texture: String?
+        let cover: UIImage?
+    }
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        let dark = scheme == .dark
+        let classic = player.coverStyle?.classic
+        let texture = dark ? classic?.dark?.background : classic?.light?.background
+        let source = Source(texture: immersive ? nil : texture, cover: player.currentCoverImage)
+        let paper = EnjoyTheme.pageBase(for: scheme)
+        let extra = (lyrics ? 0.10 : 0) + (contrast == .increased ? 0.15 : 0)
+        let veil = (dark ? 0.54 : 0.59) + extra
+        ZStack {
+            EnjoyPageBackground()
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .saturation(1.25)
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
+                LinearGradient(colors: [
+                    paper.opacity(immersive && !lyrics ? 0.24 : veil - 0.12),
+                    paper.opacity(veil),
+                    paper.opacity(min(0.93, veil + 0.13))
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: source) {
+            let next = await ArtworkStore.shared.backdrop(texture: source.texture, cover: source.cover)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
+                image = next
+            }
+        }
+    }
+}
+
+
 // MARK: - 440ms Crossfading Cover Artwork (1:1 with frontend/artwork-motion.js)
 
 struct CrossfadeCoverArtwork: View {

@@ -44,10 +44,6 @@ struct PlayerView: View {
         isLightTone ? Color(hex: "#595961") : Color.white.opacity(0.76)
     }
 
-    private var backdrop: some View {
-        EnjoyTheme.pageBase(for: appColorScheme)
-    }
-
     private var lyricTransition: Animation {
         reduceMotion
             ? .linear(duration: 0.01)
@@ -97,7 +93,7 @@ struct PlayerView: View {
             }
             .frame(width: screen.size.width, height: screen.size.height)
             .background {
-                backdrop
+                PlayerBackdrop(immersive: isImmersive, lyrics: showFullLyrics)
                     .ignoresSafeArea()
             }
             .offset(y: max(0, dragOffset))

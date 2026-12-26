@@ -6,7 +6,7 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State var home: HomeResponse? = nil
-    var onOpenSearch: () -> Void
+    var onOpenProfile: () -> Void
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
@@ -32,14 +32,13 @@ struct HomeView: View {
                                 Text("乐己").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                             }
                             Spacer()
-                            Button(action: onOpenSearch) {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.title3)
+                            Button(action: onOpenProfile) {
+                                AccountAvatar(side: 40)
                                     .frame(width: 44, height: 44)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("搜索音乐")
+                            .accessibilityLabel("个人设置")
                         }
                         .padding(.horizontal, 20)
                         .padding(.top, 12)

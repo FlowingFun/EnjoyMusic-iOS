@@ -20,9 +20,18 @@ xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuratio
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData build
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
-for screen in classic home lyrics immersive library settings; do
+container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
+for screen in home classic lyrics immersive library settings; do
+    ready="$container/Documents/ready-$screen"
+    rm -f "$ready"
     SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
-    sleep 9
+    # Under load the launch screen can still be visible after a fixed delay.
+    for attempt in {1..90}; do
+        [[ -f "$ready" ]] && break
+        sleep 1
+    done
+    [[ -f "$ready" ]] || { echo "View did not appear: $screen"; exit 1; }
+    sleep 5
     xcrun simctl io "$udid" screenshot "screens/$screen.png"
     xcrun simctl terminate "$udid" app.enjoymusic.ios
 done

@@ -13,6 +13,9 @@ struct SimulatorGallery: App {
         account = AccountStore()
         player = PlaybackEngine()
         account.user = UserProfile(id: 1, username: "demo", role: "user", nickname: "小满")
+        if screen == "home" {
+            account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
+        }
         account.recent = Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
         player.currentTrack = screen == "home" ? nil : GalleryProtocol.tracks[0]
@@ -34,6 +37,10 @@ struct SimulatorGallery: App {
                 .environment(account)
                 .environment(player)
                 .preferredColorScheme(screen == "library" ? .dark : .light)
+                .onAppear {
+                    let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
+                    try? Data().write(to: ready, options: .atomic)
+                }
         }
     }
 }
