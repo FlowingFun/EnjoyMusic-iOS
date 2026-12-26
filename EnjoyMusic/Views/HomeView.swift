@@ -28,10 +28,7 @@ struct HomeView: View {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         HStack {
-                            BrandMark(side: 29)
-                                .accessibilityLabel("轻柠音乐")
-                                .accessibilityAddTraits(.isHeader)
-                            Spacer()
+                            PageHeading(title: MainTab.home.title)
                             Button(action: onOpenProfile) {
                                 AccountAvatar(side: 36)
                                     .frame(width: 44, height: 44)
