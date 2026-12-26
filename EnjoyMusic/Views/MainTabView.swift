@@ -30,6 +30,7 @@ struct MainTabView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: MainTab
     private let initialHome: HomeResponse?
 
@@ -76,11 +77,11 @@ struct MainTabView: View {
                 )
                 .environment(account)
                 .environment(player)
-                .transition(.move(edge: .bottom))
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom))
                 .zIndex(20)
             }
         }
-        .animation(.timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.34), value: player.isPlayerPresented)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.34), value: player.isPlayerPresented)
         .sheet(item: $playlistPickerTrack) { track in
             PlaylistPickerSheet(track: track)
                 .environment(account)

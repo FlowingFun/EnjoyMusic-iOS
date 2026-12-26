@@ -83,7 +83,7 @@ struct ListeningReportView: View {
                                     HStack(spacing: 12) {
                                         Text("\(idx + 1)")
                                             .font(.subheadline.monospacedDigit().weight(.bold))
-                                            .foregroundStyle(idx < 3 ? Color.accentColor : .secondary)
+                                            .foregroundStyle(idx < 3 ? account.accentPreset.color(for: scheme) : .secondary)
                                             .frame(width: 24, alignment: .center)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.name)
