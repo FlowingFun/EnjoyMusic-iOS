@@ -75,6 +75,49 @@ final class AccountStore {
         }
     }
 
+    // Only hold recommendations in memory for the current session. Startup
+    // and the first visible HomeView share the same network request.
+    private(set) var homePage: HomeResponse?
+    @ObservationIgnored private var homeRequest: Task<HomeResponse, Error>?
+    @ObservationIgnored private var profileTask: Task<Void, Never>?
+
+    private func prefetchHome() {
+        guard homeRequest == nil, let token = api.token else { return }
+        let server = api.baseURL
+        homeRequest = Task { [weak self, api] in
+            let page = try await api.fetchHome()
+            try Task.checkCancellation()
+            guard api.token == token, api.baseURL == server else { throw CancellationError() }
+            self?.homePage = page
+            self?.homeRequest = nil
+            if let first = page.featuredAlbums.first, let url = URL(string: first.coverUrl) {
+                Task { _ = await ArtworkStore.shared.image(url) }
+            }
+            return page
+        }
+    }
+
+    func loadHome() async throws {
+        prefetchHome()
+        guard let request = homeRequest else { throw CancellationError() }
+        do {
+            _ = try await request.value
+        } catch {
+            if homeRequest == request { homeRequest = nil }
+            throw error
+        }
+    }
+
+    private func loadProfileInBackground() {
+        profileTask?.cancel()
+        profileTask = Task { [weak self] in
+            guard let self else { return }
+            async let avatar: Void = self.loadAvatar()
+            async let config: Void = self.loadListeningConfig()
+            _ = await (avatar, config)
+        }
+    }
+
     // MARK: - Bootstrap & Auth
 
     func bootstrap() async {
@@ -87,10 +130,10 @@ final class AccountStore {
             self.user = cached
             loadSearchHistory(for: cached.id)
         }
+        prefetchHome()
         do {
             try await refreshState(force: true)
-            await loadAvatar()
-            await loadListeningConfig()
+            loadProfileInBackground()
         } catch let err as APIError where err.status == 401 {
             clearLocalSession()
         } catch {
@@ -102,8 +145,7 @@ final class AccountStore {
         let resp = try await api.login(username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
         applyAuthenticated(resp)
         try? await refreshState(force: true)
-        await loadAvatar()
-        await loadListeningConfig()
+        loadProfileInBackground()
     }
 
     func register(username: String, password: String, inviteCode: String) async throws {
@@ -114,7 +156,7 @@ final class AccountStore {
         )
         applyAuthenticated(resp)
         try? await refreshState(force: true)
-        await loadListeningConfig()
+        loadProfileInBackground()
     }
 
     func logout() async {
@@ -123,13 +165,25 @@ final class AccountStore {
     }
 
     private func applyAuthenticated(_ resp: AuthResponse) {
+        clearSessionTasks()
         api.token = resp.token
+        prefetchHome()
         KeychainStore.save(token: resp.token, user: resp.user)
         self.user = resp.user
         loadSearchHistory(for: resp.user.id)
     }
 
+    private func clearSessionTasks() {
+        profileTask?.cancel()
+        profileTask = nil
+        homeRequest?.cancel()
+        homeRequest = nil
+        homePage = nil
+        lastLoadedAt = .distantPast
+    }
+
     private func clearLocalSession() {
+        clearSessionTasks()
         api.token = nil
         KeychainStore.clear()
         user = nil
@@ -148,7 +202,7 @@ final class AccountStore {
 
     func refreshStateIfStale() async {
         guard isSignedIn else { return }
-        if Date().timeIntervalSince(lastLoadedAt) < 15 { return }
+        if isSyncing || Date().timeIntervalSince(lastLoadedAt) < 15 { return }
         try? await refreshState(force: true)
     }
 
@@ -158,9 +212,11 @@ final class AccountStore {
         isSyncing = true
         defer { isSyncing = false }
 
+        let session = api.token
         let response = try await api.fetchAccountState()
-        user = response.user
-        if let token = api.token {
+        guard let token = session, token == api.token else { throw CancellationError() }
+        if user != response.user {
+            user = response.user
             KeychainStore.save(token: token, user: response.user)
         }
         applySections(response.sections)
@@ -473,11 +529,11 @@ final class AccountStore {
     func loadAvatar() async {
         guard isSignedIn else { return }
         do {
-            if let data = try await api.fetchAvatarData(), let img = UIImage(data: data) {
-                avatarImage = img
-            } else {
-                avatarImage = nil
-            }
+            let session = api.token
+            let version = user?.avatarVersion
+            let data = try await api.fetchAvatarData()
+            guard !Task.isCancelled, api.token == session, user?.avatarVersion == version else { return }
+            avatarImage = data.flatMap { UIImage(data: $0) }
         } catch {
             // Keep existing initial fallback.
         }
@@ -511,7 +567,8 @@ final class AccountStore {
 
     func loadListeningConfig() async {
         guard isSignedIn else { return }
-        if let cfg = try? await api.fetchListeningConfig() {
+        let session = api.token
+        if let cfg = try? await api.fetchListeningConfig(), !Task.isCancelled, api.token == session {
             listeningConfig = cfg
         }
     }

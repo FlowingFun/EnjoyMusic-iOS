@@ -7,6 +7,7 @@ import SwiftUI
 actor ArtworkStore {
     static let shared = ArtworkStore()
     private let cache = NSCache<NSString, UIImage>()
+    private var downloads: [URL: Task<Data?, Never>] = [:]
     private var pending: [String: Task<UIImage?, Never>] = [:]
 
     private lazy var blurContext = CIContext(options: [.cacheIntermediates: false])
@@ -39,6 +40,20 @@ actor ArtworkStore {
         return nil
     }
 
+    // Different display sizes share the same transfer, but still decode
+    // their own thumbnails. Release the original bytes after the transfer.
+    private func download(_ url: URL) async -> Data? {
+        if let task = downloads[url] { return await task.value }
+        let task = Task<Data?, Never> {
+            guard let (data, response) = try? await URLSession.shared.data(from: url),
+                  let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return nil }
+            return data
+        }
+        downloads[url] = task
+        defer { downloads[url] = nil }
+        return await task.value
+    }
+
     func image(_ url: URL, pixels: Int = 1440) async -> UIImage? {
         let key = "\(pixels):\(url.absoluteString)"
         if let hit = cache.object(forKey: key as NSString) { return hit }
@@ -46,8 +61,7 @@ actor ArtworkStore {
         guard !Task.isCancelled else { return nil }
 
         let task = Task<UIImage?, Never> {
-            guard let (data, response) = try? await URLSession.shared.data(from: url),
-                  let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+            guard let data = await self.download(url),
                   let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
 
             let options: [CFString: Any] = [

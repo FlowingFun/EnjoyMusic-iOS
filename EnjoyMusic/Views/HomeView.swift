@@ -5,7 +5,8 @@ struct HomeView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
-    @State var home: HomeResponse? = nil
+    var home: HomeResponse? = nil
+    private var page: HomeResponse? { home ?? account.homePage }
     var onOpenProfile: () -> Void
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
@@ -28,14 +29,14 @@ struct HomeView: View {
                     LazyVStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                         PageHeading(tab: .home, onOpenProfile: onOpenProfile)
 
-                        if home == nil && errorMessage == nil {
+                        if page == nil && errorMessage == nil {
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .fill(Color.primary.opacity(0.07))
                                 .frame(width: featuredSide, height: featuredSide)
                                 .padding(.horizontal, EnjoyLayout.margin)
                                 .accessibilityHidden(true)
                             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
-                        } else if let errorMessage, home == nil {
+                        } else if let errorMessage, page == nil {
                             ContentUnavailableView {
                                 Label("首页加载失败", systemImage: "wifi.exclamationmark")
                             } description: {
@@ -45,7 +46,7 @@ struct HomeView: View {
                                     .buttonStyle(.borderedProminent)
                             }
                             .padding(.top, 80)
-                        } else if let home {
+                        } else if let home = page {
                             if !home.featuredAlbums.isEmpty {
                                 featuredSection(home.featuredAlbums, cardSide: featuredSide)
                             }
@@ -68,7 +69,7 @@ struct HomeView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {
-            if home == nil {
+            if page == nil {
                 await load()
             }
         }
@@ -217,7 +218,7 @@ struct HomeView: View {
         errorMessage = nil
         defer { isLoading = false }
         do {
-            home = try await APIClient.shared.fetchHome()
+            try await account.loadHome()
             recommendationPage = 0
         } catch {
             errorMessage = error.localizedDescription
