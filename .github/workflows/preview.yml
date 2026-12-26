@@ -36,7 +36,7 @@ jobs:
           if-no-files-found: error
 
   gallery:
-    runs-on: macos-26-intel
+    runs-on: macos-15
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v5

@@ -3,10 +3,8 @@ import SwiftUI
 struct FloatingMiniPlayer: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
-    @Environment(\.colorScheme) private var scheme
 
     var isDetailPage = false
-    var isImmersiveDetail = false
 
     var body: some View {
         if let track = player.currentTrack {
@@ -70,7 +68,6 @@ struct FloatingMiniPlayer: View {
             .padding(8)
             .frame(maxWidth: isDetailPage ? 660 : 420)
             .enjoyGlass(cornerRadius: 24)
-            .environment(\.colorScheme, isImmersiveDetail ? .dark : scheme)
             .padding(.horizontal, 16)
         }
     }

@@ -137,7 +137,7 @@ struct SettingsView: View {
         let accent = accentColor
         let uploading = isUploadingAvatar
 
-        return sectionBlock(title: "账号") {
+        return Group {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
@@ -165,7 +165,7 @@ struct SettingsView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(account.user?.displayName ?? "未登录")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.title3.bold())
                         Text("@\(account.user?.username ?? "")")
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
@@ -194,18 +194,19 @@ struct SettingsView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
 
-                settingsRow(title: "昵称", value: account.user?.displayName ?? "设置昵称") {
+                settingsRow(title: "昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
                     nicknameInput = account.user?.nickname ?? ""
                     showNicknameSheet = true
                 }
 
-                settingsRow(title: "修改密码") {
+                settingsRow(title: "修改密码", icon: "lock") {
                     currentPassword = ""
                     newPassword = ""
                     showPasswordSheet = true
                 }
             }
             .paperPanel(colorScheme)
+            .padding(.horizontal, 16)
         }
     }
 
@@ -266,6 +267,8 @@ struct SettingsView: View {
                         themePreviewCard(pref)
                     }
                 }
+                .padding(5)
+                .enjoyGlass(cornerRadius: 23)
 
                 VStack(spacing: 0) {
                     NavigationLink {
@@ -320,7 +323,7 @@ struct SettingsView: View {
     private var cacheSection: some View {
         sectionBlock(title: "音频缓存") {
             VStack(spacing: 0) {
-                settingsRow(title: "缓存上限", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
+                settingsRow(title: "缓存上限", icon: "internaldrive", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
                     showCacheSheet = true
                 }
 
@@ -448,9 +451,12 @@ struct SettingsView: View {
         }
     }
 
-    private func settingsRow(title: String, value: String? = nil, action: @escaping () -> Void) -> some View {
+    private func settingsRow(title: String, icon: String = "arrow.up.right", value: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .foregroundStyle(accentColor)
+                    .frame(width: 22)
                 Text(title)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.primary)
@@ -472,56 +478,25 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    /// Visual 3-column theme selector matching Web App `.theme-options` (`frontend/mobile.css` lines 644-654).
     private func themePreviewCard(_ pref: AppThemePreference) -> some View {
         let selected = account.themePreference == pref
         return Button {
             Task { await account.updateTheme(pref) }
         } label: {
-            VStack(spacing: 8) {
-                ZStack {
-                    switch pref {
-                    case .light:
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.white)
-                    case .dark:
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(hex: "#222222"))
-                    case .system:
-                        HStack(spacing: 0) {
-                            Color.white
-                            Color(hex: "#222222")
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    VStack(spacing: 4) {
-                        Capsule().fill(accentColor.opacity(0.75)).frame(width: 28, height: 2.2)
-                        Capsule().fill(accentColor.opacity(0.55)).frame(width: 28, height: 2.2)
-                        Capsule().fill(accentColor.opacity(0.40)).frame(width: 22, height: 2.2)
-                    }
-                }
-                .frame(width: 48, height: 28)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(pref == .dark ? Color(hex: "#4d505b") : Color(hex: "#d5d7df"), lineWidth: 1)
-                )
-
-                Text(pref.label)
-                    .font(.system(size: 12, weight: selected ? .bold : .medium))
-                    .foregroundStyle(selected ? accentColor : .primary)
+            VStack(spacing: 9) {
+                Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max.fill" : "moon.stars.fill")
+                    .font(.title2)
+                    .symbolRenderingMode(.hierarchical)
+                Text(pref.label).font(.footnote.bold())
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(
-                selected ? accentColor.opacity(0.12) : EnjoyTheme.cardSurface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(selected ? accentColor.opacity(0.55) : EnjoyTheme.cardBorder(for: colorScheme), lineWidth: selected ? 1.2 : 0.6)
-            )
+            .foregroundStyle(selected ? accentColor : Color.secondary)
+            .frame(maxWidth: .infinity, minHeight: 78)
+            .background(selected ? accentColor.opacity(0.11) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 18))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func handlePhotoPick(_ item: PhotosPickerItem) async {

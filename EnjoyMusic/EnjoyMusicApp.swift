@@ -63,17 +63,12 @@ private struct RootContainerView: View {
     }
 }
 
-/// Exact Web App launch screen (`frontend/index.html` `#launch-brand` 160x116pt),
-/// seamlessly matching `Info.plist` `UILaunchScreen` (`LaunchBackground` + `LaunchLogo`) with zero jump.
 private struct LaunchBrandView: View {
     var body: some View {
         ZStack {
             Color("LaunchBackground")
                 .ignoresSafeArea()
-            Image("LaunchLogo")
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 160, height: 116)
+            BrandMark(side: 96)
         }
         .ignoresSafeArea()
     }

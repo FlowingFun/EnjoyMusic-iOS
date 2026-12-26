@@ -19,20 +19,29 @@ struct HomeView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let featuredSide = min(max(1, geo.size.width - 56), 366)
+            let featuredSide = min(max(1, geo.size.width - 60), 390)
             ZStack {
                 EnjoyPageBackground(accent: accentColor)
 
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         HStack {
-                            PageHeading(title: "今日精选", accent: accentColor)
+                            HStack(spacing: 12) {
+                                BrandMark(side: 50)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("乐己").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                                    Text(Date.now, format: .dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN")))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
                             Button(action: onOpenSettings) {
                                 if let img = account.avatarImage {
                                     Image(uiImage: img)
                                         .resizable()
                                         .scaledToFill()
-                                        .frame(width: 34, height: 34)
+                                        .frame(width: 40, height: 40)
                                         .clipShape(Circle())
                                         .overlay(
                                             Circle().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.75)
@@ -41,7 +50,7 @@ struct HomeView: View {
                                     Text(account.user?.initial ?? "乐")
                                         .font(.subheadline.weight(.bold))
                                         .foregroundStyle(accentColor)
-                                        .frame(width: 34, height: 34)
+                                        .frame(width: 40, height: 40)
                                         .background(accentColor.opacity(0.16), in: Circle())
                                 }
                             }
@@ -106,22 +115,32 @@ struct HomeView: View {
                     Button {
                         onOpenCollection(.album(source: album.source, id: album.id, title: album.name))
                     } label: {
-                        CoverImage(url: URL(string: album.coverUrl), cornerRadius: 30)
-                            .frame(width: cardSide, height: cardSide)
-                            .overlay(alignment: .bottom) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(album.name).font(.title3.bold()).lineLimit(1)
-                                        Text(album.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    Spacer(minLength: 4)
-                                    Image(systemName: "arrow.up.right").font(.headline)
+                        VStack(alignment: .leading, spacing: 18) {
+                            RecordSleeve(url: URL(string: album.coverUrl), side: cardSide * 0.61, accent: accentColor)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 20)
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("精选专辑").font(.caption.bold()).foregroundStyle(accentColor)
+                                    Text(album.name).font(.title2.bold()).lineLimit(1)
+                                    Text(album.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                                 }
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 13)
-                                .enjoyGlass(cornerRadius: 21, interactive: true)
-                                .padding(11)
+                                Spacer(minLength: 6)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.headline)
+                                    .frame(width: 46, height: 46)
+                                    .enjoyGlassCircle()
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 18)
+                        }
+                        .frame(width: cardSide)
+                        .background {
+                            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                                .fill(LinearGradient(colors: [.mint.opacity(0.14), accentColor.opacity(0.05), .clear],
+                                                     startPoint: .topTrailing, endPoint: .bottomLeading))
+                                .background(EnjoyTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                        }
                     }
                     .buttonStyle(.plain)
                 }
@@ -145,7 +164,7 @@ struct HomeView: View {
                         .foregroundStyle(accentColor)
                         .padding(.horizontal, 14)
                         .frame(height: 44)
-                        .background(accentColor.opacity(0.09), in: Capsule())
+                        .enjoyGlass(cornerRadius: 22, interactive: true)
                 }
             }
             .padding(.horizontal, 20)

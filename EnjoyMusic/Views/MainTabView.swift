@@ -18,9 +18,9 @@ enum MainTab: String, CaseIterable, Hashable {
     var symbolName: String {
         switch self {
         case .home: return "music.note.house.fill"
-        case .explore: return "safari.fill"
-        case .library: return "square.stack.fill"
-        case .settings: return "gearshape.fill"
+        case .explore: return "safari"
+        case .library: return "music.note.list"
+        case .settings: return "gearshape"
         }
     }
 }
@@ -47,15 +47,6 @@ struct MainTabView: View {
     @State private var playlistPickerTrack: Track?
     @Namespace private var tabNS
 
-    private var activeCollectionRoute: CollectionRoute? {
-        switch selectedTab {
-        case .home: return homeRoutes.last
-        case .explore: return exploreRoutes.last
-        case .library: return libraryRoutes.last
-        case .settings: return nil
-        }
-    }
-
     private var isDetailActive: Bool {
         switch selectedTab {
         case .home: return !homeRoutes.isEmpty
@@ -63,11 +54,6 @@ struct MainTabView: View {
         case .library: return !libraryRoutes.isEmpty || libraryInSubpage
         case .settings: return false
         }
-    }
-
-    private var isImmersiveDetail: Bool {
-        guard let route = activeCollectionRoute else { return false }
-        return route.kind != "chart"
     }
 
     private var accentColor: Color {
@@ -84,11 +70,8 @@ struct MainTabView: View {
                 // Unified bottom dock: Mini Player stacked directly above Floating Tab Bar (zero overlap)
                 VStack(spacing: 8) {
                     if player.currentTrack != nil {
-                        FloatingMiniPlayer(
-                            isDetailPage: isDetailActive,
-                            isImmersiveDetail: isImmersiveDetail
-                        )
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        FloatingMiniPlayer(isDetailPage: isDetailActive)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
 
                     if !isDetailActive {

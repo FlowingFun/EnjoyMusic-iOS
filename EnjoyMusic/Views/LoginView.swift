@@ -75,10 +75,7 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeading(title: "乐己", accent: .accentColor)
                 VStack(spacing: 14) {
-                    CoverImage(url: currentPoster.coverURL, cornerRadius: 24)
-                        .frame(width: 172, height: 172)
-                        .rotationEffect(.degrees(-5))
-                        .shadow(color: tintColor.opacity(0.42), radius: 18, y: 10)
+                    RecordSleeve(url: currentPoster.coverURL, side: 164, accent: tintColor)
                         .padding(.vertical, 10)
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
@@ -101,7 +98,9 @@ struct LoginView: View {
                         }
                         .accessibilityLabel("下一张封面")
                     }
-                    .padding(.leading, 10)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .enjoyGlass(cornerRadius: 22)
                 }
                 credentialCard
                 if let errorMessage {
@@ -201,7 +200,7 @@ struct LoginView: View {
             }
         }
         .padding(.horizontal, 16)
-        .enjoyGlass(cornerRadius: 22)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
     }
 
     private var submitButton: some View {

@@ -17,9 +17,9 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
 }
 
 enum EnjoyTheme {
-    // Synced with frontend/appearance.js and miniprogram accent-color.js.
+    // Keep the cross-client keys, with a sea-glass treatment for the iOS default.
     static let accentPresets: [AccentPreset] = [
-        AccentPreset(id: "blue", label: "乐己蓝", swatchHex: "#2e51c3", lightHex: "#2e51c3", darkHex: "#b1c6ff"),
+        AccentPreset(id: "blue", label: "浅海蓝", swatchHex: "#19b8c1", lightHex: "#007985", darkHex: "#69e5d8"),
         AccentPreset(id: "iris", label: "鸢尾花紫", swatchHex: "#a25bff", lightHex: "#6e00ff", darkHex: "#d1adff"),
         AccentPreset(id: "matcha", label: "抹茶绿", swatchHex: "#b6d80b", lightHex: "#526105", darkHex: "#cfe55e"),
         AccentPreset(id: "avocado", label: "牛油果绿", swatchHex: "#92b21e", lightHex: "#506211", darkHex: "#b7cc6b"),
@@ -34,7 +34,7 @@ enum EnjoyTheme {
     static let favoriteRed = Color(hex: "#e34056")
 
     static func pageBase(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#10181F") : Color(hex: "#F5FAFA")
+        scheme == .dark ? Color(hex: "#10181F") : Color(hex: "#F8FBFB")
     }
 
     static func cardSurface(for scheme: ColorScheme) -> Color {
@@ -65,13 +65,25 @@ struct EnjoyPageBackground: View {
     var body: some View {
         EnjoyTheme.pageBase(for: scheme)
             .overlay {
-                RadialGradient(colors: [accent.opacity(0.14), .clear],
-                               center: .topTrailing, startRadius: 0, endRadius: 420)
-                RadialGradient(colors: [.mint.opacity(0.16), .clear],
+                RadialGradient(colors: [accent.opacity(0.075), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 320)
+                RadialGradient(colors: [.mint.opacity(0.11), .clear],
                                center: .topLeading, startRadius: 0, endRadius: 330)
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
+    }
+}
+
+struct BrandMark: View {
+    let side: CGFloat
+
+    var body: some View {
+        Image("LaunchLogo")
+            .resizable()
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * 0.25, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
@@ -80,19 +92,50 @@ struct PageHeading: View {
     let accent: Color
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 3) {
-                ForEach([12, 27, 18, 23], id: \.self) { height in
-                    Capsule().frame(width: 4, height: CGFloat(height))
-                }
-            }
-            .foregroundStyle(LinearGradient(colors: [accent, .mint], startPoint: .top, endPoint: .bottom))
-            .accessibilityHidden(true)
+        HStack(spacing: 12) {
+            if title == "乐己" { BrandMark(side: 50) }
             Text(title)
-                .font(.largeTitle.bold())
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
+            if title != "乐己" {
+                Circle().fill(accent).frame(width: 7, height: 7).offset(y: 9)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    }
+}
+
+/// An iridescent disc, drawn once at the size of its sleeve.
+struct RecordSleeve: View {
+    let url: URL?
+    let side: CGFloat
+    let accent: Color
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Circle()
+                    .fill(AngularGradient(colors: [
+                        .white, .mint.opacity(0.62), .cyan.opacity(0.3), .white,
+                        .indigo.opacity(0.32), .white, .mint.opacity(0.5), .white
+                    ], center: .center))
+                    .background(.white, in: Circle())
+                    .overlay {
+                        Circle().fill(accent).scaleEffect(0.4)
+                        Circle().fill(.white).scaleEffect(0.12)
+                        Circle().strokeBorder(.white.opacity(0.8), lineWidth: 2)
+                        Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1).scaleEffect(0.92)
+                        Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1).scaleEffect(0.90)
+                    }
+                    .frame(width: side * 0.94, height: side * 0.94)
+            }
+            CoverImage(url: url, cornerRadius: side * 0.085)
+                .frame(width: side, height: side)
+                .shadow(color: .black.opacity(0.13), radius: 9, x: 5, y: 6)
+        }
+        .frame(width: side * 1.38, height: side)
+        .accessibilityHidden(true)
     }
 }
 

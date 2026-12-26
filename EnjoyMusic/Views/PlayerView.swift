@@ -28,16 +28,8 @@ struct PlayerView: View {
         account.playerAppearance == .immersive
     }
 
-    /// Exact Web App tone rule (`frontend/app.js` line 167):
-    /// Light mode + classic cover + not in full lyrics + cover allows light classic backdrop -> light tone.
     private var isLightTone: Bool {
-        let appIsLight = (account.themePreference == .light)
-            || (account.themePreference == .system && appColorScheme == .light)
-        guard appIsLight, !showFullLyrics, !isImmersive else { return false }
-        if let style = player.coverStyle {
-            return style.classic?.light != nil
-        }
-        return true
+        appColorScheme == .light
     }
 
     private var inkColor: Color {
@@ -284,7 +276,7 @@ struct PlayerView: View {
         } label: {
             Image(systemName: "chevron.down")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(isLightTone ? inkColor : .white)
+                .foregroundStyle(inkColor)
                 .frame(width: 36, height: 36)
                 .modifier(PlayerGlassDisc(isLightTone: isLightTone))
                 .frame(width: 46, height: 46)
@@ -315,14 +307,14 @@ struct PlayerView: View {
                         MarqueeTitleText(
                             text: track.title,
                             font: .system(size: 16, weight: .bold),
-                            color: .white,
+                            color: inkColor,
                             tracking: -0.2
                         )
                         .frame(height: 21)
 
                         Text(track.artist)
                             .font(.system(size: 15))
-                            .foregroundStyle(.white.opacity(0.76))
+                            .foregroundStyle(mutedInkColor)
                             .lineLimit(1)
                     }
                 }
@@ -332,7 +324,7 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("返回大封面")
 
-            actionButtons(track, forceDarkGlass: true)
+            actionButtons(track, forceDarkGlass: !isLightTone)
         }
         .frame(height: 50)
     }
@@ -462,12 +454,12 @@ struct PlayerView: View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 if player.isLoadingLyrics && player.lyrics.isEmpty {
-                    AudioWaveView(color: .white, height: 22)
+                    AudioWaveView(color: inkColor, height: 22)
                         .padding(.top, 140)
                 } else if player.lyrics.isEmpty {
                     Text("暂无同步歌词")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(mutedInkColor)
                         .padding(.top, 140)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 18) {
@@ -483,7 +475,7 @@ struct PlayerView: View {
                                 Text(line.text)
                                     .font(.title.bold())
                                     .lineSpacing(6)
-                                    .foregroundStyle(isCurrent ? Color.white : Color(hex: "#f4f8ff"))
+                                    .foregroundStyle(isCurrent && isLightTone ? account.accentPreset.lightColor : inkColor)
                                     .opacity(lyricOpacity(index: idx, browsing: browsing))
                                     .scaleEffect((isCurrent || browsing || reduceMotion) ? 1.0 : 0.94, anchor: .leading)
                                     .multilineTextAlignment(.leading)
@@ -576,6 +568,7 @@ struct PlayerView: View {
                         }
                     }
                     .frame(width: 62, height: 62)
+                    .background(Color.accentColor.opacity(isLightTone ? 0.14 : 0.08), in: Circle())
                     .modifier(PlayerGlassDisc(isLightTone: isLightTone))
                 }
                 .buttonStyle(.plain)
@@ -733,7 +726,7 @@ private struct PlaybackTimeline: View {
                         .fill(inkColor.opacity(isLightTone ? 0.14 : 0.24))
                         .frame(height: barHeight)
                     Capsule()
-                        .fill(inkColor.opacity(isScrubbing ? 1.0 : 0.88))
+                        .fill(isLightTone ? Color.accentColor : inkColor)
                         .frame(width: max(barHeight, width * progress), height: barHeight)
                 }
                 .frame(height: 30, alignment: .center)

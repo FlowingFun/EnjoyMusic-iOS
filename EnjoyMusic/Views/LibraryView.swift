@@ -36,7 +36,7 @@ struct LibraryView: View {
                     PageHeading(title: "音乐库", accent: accentColor)
                         .padding(.horizontal, 20)
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 16) {
                         NavigationLink {
                             TrackCollectionListView(
                                 title: "收藏的歌曲",
@@ -48,7 +48,7 @@ struct LibraryView: View {
                             .onAppear { isInSubpage = true }
                             .onDisappear { isInSubpage = false }
                         } label: {
-                            categoryTile(icon: "heart.fill", tint: EnjoyTheme.favoriteRed, title: "收藏歌曲", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart.fill", tint: EnjoyTheme.favoriteRed, title: "收藏", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(.plain)
 
@@ -100,21 +100,28 @@ struct LibraryView: View {
                     }
                     .padding(.horizontal, 16)
 
-                    // Unified "最近播放" card matching `.overview #library-body`
+                    Button {
+                        showListeningReport = true
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "chart.bar.xaxis").font(.title2).foregroundStyle(accentColor)
+                            Text("听歌统计").font(.headline)
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }
+                        .padding(20)
+                        .enjoyGlass(cornerRadius: 24, interactive: true)
+                        .padding(.horizontal, 20)
+                    }
+                    .buttonStyle(.plain)
+
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
                             Text("最近播放")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(.primary)
                             Spacer()
-                            Button("听歌统计") {
-                                showListeningReport = true
-                            }
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(minHeight: 36)
-
-                            if account.recent.count > 3 {
+                            if account.recent.count > 6 {
                                 NavigationLink {
                                     TrackCollectionListView(
                                         title: "最近播放",
@@ -155,7 +162,7 @@ struct LibraryView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 16)
                         } else {
-                            let preview = Array(account.recent.prefix(3))
+                            let preview = Array(account.recent.prefix(6))
                             VStack(spacing: 0) {
                                 ForEach(Array(preview.enumerated()), id: \.element.id) { idx, track in
                                     TrackRowView(
@@ -173,8 +180,7 @@ struct LibraryView: View {
                             .padding(.bottom, 6)
                         }
                     }
-                    .paperPanel(colorScheme)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 6)
                 }
                 .padding(.top, 12)
                 .padding(.bottom, player.currentTrack != nil ? 152 : 86)
@@ -191,30 +197,17 @@ struct LibraryView: View {
     }
 
     private func categoryTile(icon: String, tint: Color, title: String, count: String) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.title2)
+                .font(.title2.weight(.medium))
                 .foregroundStyle(tint)
-                .frame(width: 42, height: 42)
-                .background(tint.opacity(0.12), in: Circle())
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    Text(title).font(.headline).fixedSize()
-                    Spacer()
-                    Text(count).font(.caption).foregroundStyle(.secondary).fixedSize()
-                }
-                VStack(alignment: .leading) {
-                    Text(title).font(.headline)
-                    Text(count).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+                .frame(width: 58, height: 58)
+                .background(tint.opacity(0.10), in: Circle())
+                .padding(.bottom, 4)
+            Text(title).font(.subheadline.bold())
+            Text(count).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(LinearGradient(colors: [tint.opacity(0.09), .clear],
-                                   startPoint: .topTrailing, endPoint: .bottomLeading),
-                    in: RoundedRectangle(cornerRadius: 24))
-        .paperPanel(colorScheme)
+        .frame(maxWidth: .infinity)
     }
 }
 

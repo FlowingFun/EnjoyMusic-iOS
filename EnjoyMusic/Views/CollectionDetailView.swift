@@ -27,7 +27,7 @@ struct CollectionDetailView: View {
     @State private var scrollOffset: CGFloat = 0
 
     private var isImmersive: Bool {
-        route.kind != "chart"
+        route.kind != "chart" && colorScheme == .dark
     }
 
     private var usesFullBleedPoster: Bool {
@@ -384,17 +384,17 @@ struct CollectionDetailView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(page.name)的歌曲")
                         .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(Color(hex: "#f3f6ff"))
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     Spacer()
                     Text("共 \(page.tracks.count) 首")
                         .font(.system(size: 13))
-                        .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.8))
+                        .foregroundStyle(Color.secondary)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, safeTop + 62)
 
-                verticalTrackList(tracks: page.tracks, numbered: false, showCover: true, onDark: true)
+                verticalTrackList(tracks: page.tracks, numbered: false, showCover: true, onDark: isImmersive)
             }
 
         case .allAlbums:
@@ -407,12 +407,12 @@ struct CollectionDetailView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(page.name)的专辑")
                         .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(Color(hex: "#f3f6ff"))
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     Spacer()
                     Text("共 \(albums.count) 张")
                         .font(.system(size: 13))
-                        .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.8))
+                        .foregroundStyle(Color.secondary)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, safeTop + 62)
@@ -437,7 +437,7 @@ struct CollectionDetailView: View {
             HStack {
                 Text(hasHotRanking ? "热门歌曲" : "曲库歌曲")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color(hex: "#f3f6ff"))
+                    .foregroundStyle(Color.primary)
                 Spacer()
                 if page.tracks.count > 0 {
                     Button {
@@ -449,7 +449,7 @@ struct CollectionDetailView: View {
                                 .font(.system(size: 11, weight: .semibold))
                         }
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Color(hex: "#c7daff"))
+                        .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     }
                     .buttonStyle(.plain)
                 }
@@ -468,7 +468,7 @@ struct CollectionDetailView: View {
                                     indexNumber: nil,
                                     showCover: true,
                                     showDuration: false,
-                                    onDarkSurface: true,
+                                    onDarkSurface: isImmersive,
                                     onTap: {
                                         player.play(tracks: hot, startIndex: idx, openPlayer: true)
                                     },
@@ -491,7 +491,7 @@ struct CollectionDetailView: View {
             HStack {
                 Text("发行作品")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color(hex: "#f3f6ff"))
+                    .foregroundStyle(Color.primary)
                 Spacer()
                 if albums.count > 4 {
                     Button {
@@ -503,7 +503,7 @@ struct CollectionDetailView: View {
                                 .font(.system(size: 11, weight: .semibold))
                         }
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Color(hex: "#c7daff"))
+                        .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     }
                     .buttonStyle(.plain)
                 }
@@ -538,7 +538,7 @@ struct CollectionDetailView: View {
                 showSubtitle: true
             )
 
-            verticalTrackList(tracks: page.tracks, numbered: true, showCover: false, onDark: true)
+            verticalTrackList(tracks: page.tracks, numbered: true, showCover: false, onDark: isImmersive)
 
             VStack(alignment: .leading, spacing: 3) {
                 if let date = page.releaseDate, !date.isEmpty {
@@ -547,7 +547,7 @@ struct CollectionDetailView: View {
                 Text("\(page.tracks.count) 首歌曲 · 约 \(albumMinutes) 分钟")
             }
             .font(.system(size: 13))
-            .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.72))
+            .foregroundStyle(Color.secondary)
             .padding(.horizontal, 20)
             .padding(.top, 4)
         }
@@ -563,10 +563,10 @@ struct CollectionDetailView: View {
                     .frame(width: cardSize * 0.72, height: cardSize * 0.72)
                     .frame(maxWidth: .infinity)
                 HStack {
-                    Text(page.name).font(.title2.bold()).foregroundStyle(.white).lineLimit(2)
+                    Text(page.name).font(.title2.bold()).foregroundStyle(.primary).lineLimit(2)
                     Spacer(minLength: 4)
-                    if hasDescription(page) { aboutCircleButton(onDark: true) }
-                    favoriteCircleButton(page: page, onDark: true)
+                    if hasDescription(page) { aboutCircleButton(onDark: isImmersive) }
+                    favoriteCircleButton(page: page, onDark: isImmersive)
                 }
                 .padding(.horizontal, 18)
             }
@@ -577,42 +577,27 @@ struct CollectionDetailView: View {
                 HStack {
                     Text("共 \(page.tracks.count) 首")
                         .font(.system(size: 14))
-                        .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.84))
+                        .foregroundStyle(Color.secondary)
 
                     Spacer()
 
                     Button {
                         player.play(tracks: page.tracks, startIndex: 0, openPlayer: true)
                     } label: {
-                        HStack(spacing: 6) {
-                            WebPlayGlyph()
-                                .fill(.white)
-                                .frame(width: 15, height: 15)
-                            Text("播放")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.horizontal, 15)
-                        .frame(height: 36)
-                        .background {
-                            Capsule()
-                                .fill(.ultraThinMaterial)
-                                .overlay(
-                                    Capsule().fill(Color(red: 19 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.34))
-                                )
-                                .overlay(
-                                    Capsule().strokeBorder(.white.opacity(0.34), lineWidth: 0.65)
-                                )
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Capsule())
+                        Label("播放", systemImage: "play.fill")
+                            .font(.headline)
+                            .foregroundStyle(account.accentPreset.color(for: colorScheme))
+                            .padding(.horizontal, 20)
+                            .frame(height: 44)
+                            .enjoyGlass(cornerRadius: 22, interactive: true)
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 18)
             }
 
-            verticalTrackList(tracks: page.tracks, numbered: false, showCover: true, onDark: true)
+            verticalTrackList(tracks: page.tracks, numbered: false, showCover: true, onDark: isImmersive)
         }
     }
 
@@ -672,7 +657,7 @@ struct CollectionDetailView: View {
                                 }
                                 .frame(width: fullWidth, height: stretchedHeight)
                             } else {
-                                Color(hex: page.coverStyle?.dark?.top ?? "#25293a")
+                                EnjoyTheme.pageBase(for: colorScheme)
                                     .overlay {
                                         if let hero = decodedHeroImage {
                                             Image(uiImage: hero)
@@ -704,7 +689,7 @@ struct CollectionDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(page.name)
                         .font(.system(size: route.kind == "artist" ? 28 : 26, weight: .bold))
-                        .foregroundStyle(Color(hex: "#f3f6ff"))
+                        .foregroundStyle(Color.primary)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
 
@@ -714,30 +699,30 @@ struct CollectionDetailView: View {
                                 ForEach(Array(artists.enumerated()), id: \.offset) { idx, artist in
                                     if idx > 0 {
                                         Text("/")
-                                            .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.75))
+                                            .foregroundStyle(Color.secondary)
                                     }
                                     if let aid = artist.id, !aid.isEmpty {
                                         Button(artist.name) {
                                             onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
                                         }
                                         .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(Color(hex: "#d4ddeb"))
+                                        .foregroundStyle(Color.secondary)
                                         .buttonStyle(.plain)
                                     } else {
                                         Text(artist.name)
                                             .font(.system(size: 14))
-                                            .foregroundStyle(Color(hex: "#d4ddeb"))
+                                            .foregroundStyle(Color.secondary)
                                     }
                                 }
                             }
                             if let date = page.releaseDate, !date.isEmpty {
                                 if !(page.artists ?? []).isEmpty {
                                     Text("·")
-                                        .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.75))
+                                        .foregroundStyle(Color.secondary)
                                 }
                                 Text(String(date.prefix(4)))
                                     .font(.system(size: 14))
-                                    .foregroundStyle(Color(hex: "#d4ddeb").opacity(0.86))
+                                    .foregroundStyle(Color.secondary)
                             }
                         }
                         .lineLimit(1)
@@ -746,7 +731,6 @@ struct CollectionDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
                 .enjoyGlass(cornerRadius: 24)
-                .environment(\.colorScheme, .dark)
                 .padding(.horizontal, 18)
             }
             .frame(width: fullWidth, height: posterHeight)
@@ -754,14 +738,14 @@ struct CollectionDetailView: View {
             // Centered 52 / 64 / 52 action row (`DESIGN.md` line 104 & `mobile.css` lines 412-414)
             HStack(spacing: 12) {
                 if hasDescription(page) {
-                    aboutCircleButton(onDark: true)
+                    aboutCircleButton(onDark: isImmersive)
                 } else {
                     Color.clear.frame(width: 52, height: 52)
                 }
 
-                playCircleButton(onDark: true)
+                playCircleButton(onDark: isImmersive)
 
-                favoriteCircleButton(page: page, onDark: true)
+                favoriteCircleButton(page: page, onDark: isImmersive)
             }
         }
     }
@@ -865,13 +849,13 @@ struct CollectionDetailView: View {
                     .aspectRatio(1, contentMode: .fit)
                 Text(album.name)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .padding(.horizontal, 2)
                 if let date = album.releaseDate, !date.isEmpty {
                     Text(String(date.prefix(4)))
                         .font(.system(size: 12))
-                        .foregroundStyle(Color(hex: "#e0e0e5").opacity(0.78))
+                        .foregroundStyle(Color.secondary)
                         .lineLimit(1)
                         .padding(.horizontal, 2)
                 }

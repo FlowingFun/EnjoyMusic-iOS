@@ -33,7 +33,7 @@ struct ExploreView: View {
             EnjoyPageBackground(accent: accentColor)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 18) {
                     PageHeading(title: "发现", accent: accentColor)
                         .padding(.horizontal, 20)
                     searchBar
@@ -239,12 +239,12 @@ struct ExploreView: View {
                                         .foregroundStyle(.secondary.opacity(0.65))
                                 }
 
-                                VStack(spacing: 6) {
+                                VStack(spacing: 8) {
                                     ForEach(Array(chart.tracks.prefix(3).enumerated()), id: \.offset) { idx, t in
                                         HStack(spacing: 8) {
                                             Text("\(idx + 1)")
-                                                .font(.system(size: 13, weight: .bold).monospacedDigit())
-                                                .foregroundStyle(idx < 3 ? accentColor : .secondary)
+                                                .font(.system(.subheadline, design: .rounded, weight: .bold).monospacedDigit())
+                                                .foregroundStyle(accentColor)
                                                 .frame(width: 18, alignment: .leading)
                                             Text(t.title)
                                                 .font(.system(size: 14, weight: .medium))
@@ -263,6 +263,11 @@ struct ExploreView: View {
                             }
                             .padding(15)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .background {
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .fill(LinearGradient(colors: [accentColor.opacity(0.09), .clear],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                            }
                             .paperPanel(colorScheme)
                         }
                         .buttonStyle(.plain)
