@@ -27,25 +27,34 @@ private struct RootContainerView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var showLoadingWave = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var minimumLaunchTimeElapsed = false
+
+    private var showingLaunch: Bool {
+        !minimumLaunchTimeElapsed || account.isBootstrapping
+    }
 
     var body: some View {
         ZStack {
-            if account.isBootstrapping {
+            if showingLaunch {
                 LaunchBrandView()
                     .ignoresSafeArea()
                     .overlay {
-                        if showLoadingWave {
-                            AudioWaveView(color: account.accentPreset.color(for: colorScheme), height: 18)
+                        if minimumLaunchTimeElapsed && account.isBootstrapping {
+                            AudioWaveView(color: account.accentPreset.color(for: colorScheme), height: 16)
                                 .accessibilityLabel("正在恢复登录状态")
-                                .offset(y: 58)
+                                .offset(y: 68)
                         }
                     }
+                    .transition(.opacity)
+                    .zIndex(2)
                     .task {
-                        // Don't flash a loader during an instant local session restore.
-                        try? await Task.sleep(for: .milliseconds(400))
-                        guard !Task.isCancelled, account.isBootstrapping else { return }
-                        withAnimation(.easeIn(duration: 0.16)) { showLoadingWave = true }
+                        // Restoration runs in parallel on the parent. Never restart on resume.
+                        guard !minimumLaunchTimeElapsed else { return }
+                        do {
+                            try await Task.sleep(for: .milliseconds(1_500))
+                            minimumLaunchTimeElapsed = true
+                        } catch { return }
                     }
             } else if account.isSignedIn {
                 MainTabView()
@@ -69,7 +78,8 @@ private struct RootContainerView: View {
                 .allowsHitTesting(false)
             }
         }
-        .animation(.snappy(duration: 0.22), value: account.toastMessage)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: showingLaunch)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: account.toastMessage)
         .onChange(of: account.isSignedIn) { _, signedIn in
             if signedIn {
                 player.restoreSavedQueueIfNeeded()

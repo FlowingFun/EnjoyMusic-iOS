@@ -1,7 +1,0 @@
-{
-  "images": [
-    {"idiom": "universal", "filename": "LaunchMist.jpg"},
-    {"idiom": "universal", "filename": "LaunchMist-dark.jpg", "appearances": [{"appearance": "luminosity", "value": "dark"}]}
-  ],
-  "info": {"author": "xcode", "version": 1}
-}

@@ -300,8 +300,10 @@ struct PlayerQueueSheet: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(Color.primary.opacity(0.07), in: Capsule())
+                        .frame(minHeight: EnjoyLayout.buttonSide)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EnjoyPressStyle())
 
                     Spacer()
 
@@ -324,19 +326,28 @@ struct PlayerQueueSheet: View {
                                     let item = player.queue[idx]
                                     let isCurrent = idx == player.currentIndex
                                     HStack(spacing: EnjoyLayout.rowGap) {
-                                        CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10)
-                                            .frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(item.title)
-                                                .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                            Text(item.artist)
-                                                .font(EnjoyType.metadata)
-                                                .foregroundStyle(.primary.opacity(0.74))
-                                                .lineLimit(1)
+                                        Button {
+                                            player.playFromQueue(index: idx)
+                                        } label: {
+                                            HStack(spacing: EnjoyLayout.rowGap) {
+                                                CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10)
+                                                    .frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
+                                                VStack(alignment: .leading, spacing: 3) {
+                                                    Text(item.title)
+                                                        .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))
+                                                        .foregroundStyle(.primary)
+                                                        .lineLimit(1)
+                                                    Text(item.artist)
+                                                        .font(EnjoyType.metadata)
+                                                        .foregroundStyle(.primary.opacity(0.74))
+                                                        .lineLimit(1)
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
+                                            .contentShape(Rectangle())
                                         }
-                                        Spacer()
+                                        .buttonStyle(EnjoyPressStyle())
+                                        .accessibilityAddTraits(isCurrent ? .isSelected : [])
                                         if isCurrent && (player.isPlaying || player.isLoading) {
                                             AudioWaveView(color: .primary, height: 14)
                                                 .frame(width: EnjoyLayout.buttonSide)
@@ -350,7 +361,7 @@ struct PlayerQueueSheet: View {
                                                     .enjoyButtonTarget()
                                                     .accessibilityLabel("从队列移除")
                                             }
-                                            .buttonStyle(.plain)
+                                            .buttonStyle(EnjoyPressStyle(compact: true))
                                         }
                                     }
                                     .padding(.leading, 10)
@@ -360,10 +371,6 @@ struct PlayerQueueSheet: View {
                                         RoundedRectangle(cornerRadius: 15, style: .continuous)
                                             .fill(isCurrent ? Color.primary.opacity(0.09) : .clear)
                                     )
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        player.playFromQueue(index: idx)
-                                    }
                                     .id(idx)
                                 }
                             }
@@ -435,7 +442,7 @@ struct PlayerQualitySheet: View {
                                     .fill(selected ? Color.primary.opacity(0.10) : Color.primary.opacity(0.035))
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(EnjoyPressStyle())
                     }
                 }
                 .padding(.horizontal, 14)
@@ -613,7 +620,7 @@ struct PlayerMoreSheet: View {
                             .fill(selected ? Color.primary.opacity(0.10) : Color.primary.opacity(0.035))
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(EnjoyPressStyle())
             }
         }
     }
@@ -651,7 +658,7 @@ struct PlayerMoreSheet: View {
             .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
     }
 
     private func infoRow(label: String, value: String) -> some View {

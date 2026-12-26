@@ -15,47 +15,39 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="LaunchMist" translatesAutoresizingMaskIntoConstraints="NO" id="n5X-dZ-2ox">
-                                <rect key="frame" x="0" y="0" width="393" height="852"/>
-                            </imageView>
-                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchSignature" translatesAutoresizingMaskIntoConstraints="NO" id="y3E-f7-slg">
-                                <rect key="frame" x="98.25" y="378" width="196.5" height="53.5"/>
-                                <constraints>
-                                    <constraint firstAttribute="width" secondItem="y3E-f7-slg" secondAttribute="height" multiplier="103:28" id="H1z-DF-4wO"/>
-                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="272" id="r8b-Oq-eZ1"/>
-                                </constraints>
-                            </imageView>
                             <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchBadge" translatesAutoresizingMaskIntoConstraints="NO" id="NRm-zH-u1A">
-                                <rect key="frame" x="134.5" y="742" width="34" height="34"/>
+                                <rect key="frame" x="118" y="386.5" width="45" height="45"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="34" id="Xuj-Bg-tUo"/>
-                                    <constraint firstAttribute="height" constant="34" id="NB5-r2-5jW"/>
+                                    <constraint firstAttribute="width" constant="45" id="Xuj-Bg-tUo"/>
+                                    <constraint firstAttribute="height" constant="45" id="NB5-r2-5jW"/>
                                 </constraints>
                             </imageView>
-                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchName" translatesAutoresizingMaskIntoConstraints="NO" id="brd-mN-8Bv">
-                                <rect key="frame" x="176.5" y="747.5" width="82" height="23"/>
-                                <constraints>
-                                    <constraint firstAttribute="width" constant="82" id="ohp-R7-x3a"/>
-                                    <constraint firstAttribute="height" constant="23" id="rhx-CJ-Us3"/>
-                                </constraints>
-                            </imageView>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="轻柠音乐" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="brd-mN-8Bv">
+                                <rect key="frame" x="173" y="392" width="102" height="34"/>
+                                <fontDescription key="fontDescription" type="system" weight="medium" pointSize="24"/>
+                                <color key="textColor" name="LaunchInk"/>
+                                <nil key="highlightedColor"/>
+                            </label>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="听见自己" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="y3E-f7-slg">
+                                <rect key="frame" x="106.5" y="445.5" width="180" height="20"/>
+                                <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                                <color key="textColor" name="LaunchSubtitle"/>
+                                <nil key="highlightedColor"/>
+                            </label>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
                         <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
-                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="xOz-9U-pSs"/>
-                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="jgJ-RH-n75"/>
-                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="AYh-NB-2lG"/>
-                            <constraint firstItem="n5X-dZ-2ox" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="n4p-JV-J4t"/>
-                            <constraint firstItem="y3E-f7-slg" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="4zA-OI-x2t"/>
-                            <constraint firstItem="y3E-f7-slg" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" multiplier="0.95" id="RHq-QN-jQr"/>
-                            <constraint firstItem="y3E-f7-slg" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="0.5" priority="850" id="p1e-M4-A3Z"/>
-                            <constraint firstItem="y3E-f7-slg" firstAttribute="width" relation="lessThanOrEqual" secondItem="Ze5-6b-2t3" secondAttribute="height" multiplier="0.56" id="5jn-SQ-RJP"/>
-                            <constraint firstItem="NRm-zH-u1A" firstAttribute="top" relation="greaterThanOrEqual" secondItem="y3E-f7-slg" secondAttribute="bottom" constant="10" id="OVW-7L-oX8"/>
-                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" constant="-45" id="VgX-Id-kvj"/>
-                            <constraint firstItem="6Tk-OE-BBY" firstAttribute="bottom" secondItem="NRm-zH-u1A" secondAttribute="bottom" priority="950" constant="42" id="ut5-nx-W2E"/>
-                            <constraint firstItem="brd-mN-8Bv" firstAttribute="centerY" secondItem="NRm-zH-u1A" secondAttribute="centerY" id="hZG-3y-Gzw"/>
-                            <constraint firstItem="brd-mN-8Bv" firstAttribute="leading" secondItem="NRm-zH-u1A" secondAttribute="trailing" constant="8" id="RNe-dZ-Xbb"/>
+                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" constant="-56" id="VgX-Id-kvj"/>
+                            <constraint firstItem="NRm-zH-u1A" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" constant="-17" id="hZG-3y-Gzw"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="centerY" secondItem="NRm-zH-u1A" secondAttribute="centerY" id="NUk-8B-xp2"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="leading" secondItem="NRm-zH-u1A" secondAttribute="trailing" constant="10" id="RNe-dZ-Xbb"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="width" constant="102" id="xhD-L6-Rjt"/>
+                            <constraint firstItem="brd-mN-8Bv" firstAttribute="height" constant="34" id="3ng-Ln-F2e"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="LB1-Ju-Tqw"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="top" secondItem="NRm-zH-u1A" secondAttribute="bottom" constant="14" id="Dmo-y8-Nvy"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="width" constant="180" id="e1Z-Y1-Sa5"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="height" constant="20" id="QUf-i4-cW8"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -65,11 +57,14 @@
     </scenes>
     <resources>
         <image name="LaunchBadge" width="40" height="40"/>
-        <image name="LaunchMist" width="852" height="1846"/>
-        <image name="LaunchSignature" width="206" height="56"/>
         <namedColor name="LaunchBackground">
             <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
         </namedColor>
-        <image name="LaunchName" width="82" height="23"/>
+        <namedColor name="LaunchInk">
+            <color red="0.1255" green="0.1294" blue="0.1490" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="LaunchSubtitle">
+            <color red="0.3922" green="0.3961" blue="0.4314" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
     </resources>
 </document>

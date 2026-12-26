@@ -10,6 +10,12 @@ Native SwiftUI iOS client for EnjoyMusic (iOS 17+, with native Liquid Glass on i
 - Favorites, custom playlists, recent history, and listening statistics sync
 - Zero third-party dependencies, single app target (no extensions, no paid entitlements)
 
+## 启动与界面
+
+冷启动时，音符与「轻柠音乐」并排居中，下方显示「听见自己」。应用接手系统启动页后至少展示 1.5 秒，同时恢复账号。恢复时间超过 1.5 秒时才显示加载波形。从后台回到前台不会重新计时。
+
+界面使用 iOS 系统字体与动态字号。iOS 26 使用原生液态玻璃，旧系统使用系统材质。开启「降低透明度」时，玻璃控件采用实色底。
+
 ## 播放与锁屏
 
 在播放页点封面或预览歌词进入完整歌词，点顶部封面返回。点歌手旁的音质文字切换可用音质。沿屏幕左边缘向右滑动可收起播放页，封面中间横滑切歌。拖动进度条时，两端时间之间会显示目标位置的歌词。

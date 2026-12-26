@@ -85,7 +85,7 @@ struct TrackRowView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle())
 
             Button {
                 showingOptions = true
@@ -95,7 +95,7 @@ struct TrackRowView: View {
                     .foregroundStyle(secondaryColor)
                     .enjoyButtonTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle(compact: true))
             .accessibilityLabel("更多操作")
             .sheet(isPresented: $showingOptions, onDismiss: {
                 // Let the first sheet finish closing before opening a second one or navigating.
@@ -180,7 +180,7 @@ struct TrackRowView: View {
             .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EnjoyPressStyle())
     }
 
     private var subtitle: String {

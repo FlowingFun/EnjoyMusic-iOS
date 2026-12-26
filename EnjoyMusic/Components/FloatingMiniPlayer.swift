@@ -40,6 +40,7 @@ struct FloatingMiniPlayer: View {
                 }
                 .accessibilityLabel("\(track.title)，\(player.statusMessage ?? track.artist)")
                 .accessibilityHint("打开播放页")
+                .buttonStyle(EnjoyPressStyle())
 
                 Button {
                     Task { await account.toggleFavorite(track) }
@@ -66,7 +67,7 @@ struct FloatingMiniPlayer: View {
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             }
             .foregroundStyle(EnjoyTheme.ink(scheme))
-            .buttonStyle(.plain)
+            .buttonStyle(EnjoyPressStyle(compact: true))
         }
     }
 }
