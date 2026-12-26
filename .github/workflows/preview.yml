@@ -27,7 +27,7 @@ jobs:
           swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/FavoriteBenchmark.swift -o "$RUNNER_TEMP/benchmark"
           "$RUNNER_TEMP/benchmark"
       - name: Build unsigned preview without server configuration
-        run: bash scripts/build-ipa.sh 1.1.12 "$GITHUB_RUN_NUMBER"
+        run: bash scripts/build-ipa.sh 1.1.13 "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         with:
           name: EnjoyMusic-preview-${{ github.run_number }}
