@@ -33,7 +33,8 @@ for screen in "$@"; do
         sleep 1
     done
     [[ -f "$ready" ]] || { echo "View did not appear: $screen"; exit 1; }
-    sleep 5
+    # Allow the production artwork loader to finish on cold simulator launches.
+    if [[ "$screen" == login* ]]; then sleep 12; else sleep 5; fi
     xcrun simctl io "$udid" screenshot "screens/$screen.png"
     xcrun simctl terminate "$udid" app.enjoymusic.ios
 done

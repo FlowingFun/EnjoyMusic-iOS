@@ -37,7 +37,7 @@ struct SimulatorGallery: App {
                 if screen.hasPrefix("launch") {
                     LaunchBrandView().ignoresSafeArea()
                 } else if screen.hasPrefix("login") {
-                    LoginView().environment(account)
+                    LoginView(initialAlbum: screen == "login-jj" ? .jj : nil).environment(account)
                 } else {
                     MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
                                 initialHome: GalleryProtocol.home)

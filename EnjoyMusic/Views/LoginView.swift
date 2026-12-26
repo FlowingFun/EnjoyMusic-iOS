@@ -1,6 +1,32 @@
 import SwiftUI
 
+enum LoginAlbum: String, CaseIterable {
+    case lover = "002MRY88057AhY"
+    case jj = "004G4ZWA180RuH"
+    case thirty = "004gAmZG1Gg2YD"
+    case jasmine = "003DFRzD192KKD"
+    case childrenOfTheSun = "0041WVfh2vtlJE"
+
+    var caption: String {
+        switch self {
+        case .lover: "Taylor Swift · Lover"
+        case .jj: "林俊杰 · 光阴副本"
+        case .thirty: "Adele · 30"
+        case .jasmine: "周杰伦 · 七里香"
+        case .childrenOfTheSun: "周杰伦 · 太阳之子"
+        }
+    }
+
+    func advanced(by distance: Int) -> Self {
+        let albums = Self.allCases
+        let current = albums.firstIndex(of: self) ?? 0
+        return albums[(current + distance + albums.count) % albums.count]
+    }
+}
+
 struct LoginView: View {
+    var initialAlbum: LoginAlbum?
+
     @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,7 +53,7 @@ struct LoginView: View {
             let hero = max(top + 64, min(available * 0.51, available - formHeight, geo.size.width * 1.1))
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    LoginArtwork(topInset: top)
+                    LoginArtwork(topInset: top, initialAlbum: initialAlbum)
                         .frame(height: hero)
                         .overlay(alignment: .topTrailing) {
                             serverButton
@@ -239,19 +265,16 @@ struct LoginView: View {
 private struct LoginArtwork: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var selection: Int?
+    @State private var selection: LoginAlbum?
     @State private var artwork: UIImage?
     @State private var caption = "海边"
     let topInset: CGFloat
 
-    private static let albums = [
-        (name: "Taylor Swift · Lover", id: "002MRY88057AhY"),
-        (name: "Adele · 30", id: "004gAmZG1Gg2YD"),
-        (name: "周杰伦 · 七里香", id: "003DFRzD192KKD"),
-        (name: "周杰伦 · 太阳之子", id: "0041WVfh2vtlJE")
-    ]
+    let initialAlbum: LoginAlbum?
+    private var album: LoginAlbum {
+        selection ?? initialAlbum ?? (scheme == .dark ? .thirty : .lover)
+    }
 
-    private var index: Int { selection ?? (scheme == .dark ? 1 : 0) }
     private var cover: Image {
         if let artwork { return Image(uiImage: artwork) }
         return Image("LoginCoast")
@@ -297,20 +320,19 @@ private struct LoginArtwork: View {
         .accessibilityAdjustableAction { direction in
             advance(direction == .increment ? 1 : -1)
         }
-        .task(id: index) {
-            let album = Self.albums[index]
-            guard let url = URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000\(album.id).jpg"),
+        .task(id: album) { [album] in
+            guard let url = URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000\(album.rawValue).jpg"),
                   let image = await ArtworkStore.shared.image(url, pixels: 1200),
                   !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
                 artwork = image
-                caption = album.name
+                caption = album.caption
             }
         }
     }
 
     private func advance(_ offset: Int) {
-        selection = (index + offset + Self.albums.count) % Self.albums.count
+        selection = album.advanced(by: offset)
     }
 }
 

@@ -45,7 +45,7 @@ jobs:
       - name: Capture simulator gallery
         run: |
           if [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
-            bash scripts/simulator-gallery.sh login login-dark
+            bash scripts/simulator-gallery.sh login login-jj login-dark
           else
             bash scripts/simulator-gallery.sh
           fi
