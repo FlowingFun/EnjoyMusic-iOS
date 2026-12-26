@@ -25,7 +25,7 @@ struct SimulatorGallery: App {
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
         player.currentTrack = GalleryProtocol.tracks[0]
         player.isLoading = screen == "recommend-dark"
-        player.isPlaying = screen == "recommend" || screen == "immersive" || screen == "immersive-saved"
+        player.isPlaying = screen == "recommend" || screen == "immersive" || screen == "press" || screen == "immersive-saved"
         player.queue = GalleryProtocol.tracks
         player.currentTime = 83
         player.duration = 215
@@ -36,7 +36,7 @@ struct SimulatorGallery: App {
         player.activeLyricIndex = 2
         let previewCount = screen == "five-dark" ? 5 : (screen == "hidden" ? 0 : PlayerPreview.defaultCount)
         UserDefaults.standard.set(previewCount, forKey: PlayerPreview.key)
-        if screen == "five-dark" || screen == "immersive" { player.originalAvailable = true }
+        if screen == "five-dark" || screen == "immersive" || screen == "press" { player.originalAvailable = true }
         if screen == "instrumental" {
             player.lyrics = []
             player.activeLyricIndex = -1
@@ -52,7 +52,7 @@ struct SimulatorGallery: App {
             player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[1])
             player.originalAvailable = true
         }
-        player.isPlayerPresented = ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
+        player.isPlayerPresented = ["press", "five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
     }
 
     private var previewHome: HomeResponse {

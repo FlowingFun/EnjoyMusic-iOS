@@ -18,6 +18,14 @@ def seed(file, old, new):
     source = path.read_text()
     assert source.count(old) == 1, file
     path.write_text(source.replace(old, new))
+# Only the gallery copy forces the queue button into its pressed visual state.
+seed("Core/Theme.swift", "struct EnjoyPressStyle: ButtonStyle {", """struct EnjoyPressStyle: ButtonStyle {
+    var galleryQueue = false""")
+seed("Core/Theme.swift", "enabled && configuration.isPressed",
+     'enabled && (configuration.isPressed || (galleryQueue && ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "press"))')
+seed("Views/PlayerView.swift", """.buttonStyle(EnjoyPressStyle(compact: true))
+        .accessibilityLabel(label)""", """.buttonStyle(EnjoyPressStyle(galleryQueue: symbol == "list.bullet", compact: true))
+        .accessibilityLabel(label)""")
 seed("Core/AccountStore.swift", "private(set) var favorites:", "var favorites:")
 seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
      "config.protocolClasses = [GalleryProtocol.self]")
