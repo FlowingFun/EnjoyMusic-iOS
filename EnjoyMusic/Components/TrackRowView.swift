@@ -190,3 +190,70 @@ struct TrackRowView: View {
         return track.artist
     }
 }
+
+/// A four-song page with the same margins and snapping on Home and artist profiles.
+struct TrackPages: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var scheme
+
+    let tracks: [Track]
+    @Binding var position: Int?
+    var recommendation: Bool
+    var onDarkSurface = false
+    let onAddToPlaylist: (Track) -> Void
+    let onOpenCollection: (CollectionRoute) -> Void
+
+    var body: some View {
+        let rows = 4
+        let pages = (tracks.count + rows - 1) / rows
+        let coverSide = recommendation ? TrackRowView.recommendationSide : EnjoyLayout.coverSide
+        VStack(spacing: 4) {
+            // Each page owns its margins, so no sliver of the next cover is visible at rest.
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 0) {
+                    ForEach(0..<pages, id: \.self) { group in
+                        let start = group * rows
+                        let end = min(start + rows, tracks.count)
+                        VStack(spacing: 0) {
+                            ForEach(start..<end, id: \.self) { index in
+                                if index != start {
+                                    Divider().opacity(0.5).padding(.leading, coverSide + EnjoyLayout.rowGap)
+                                }
+                                TrackRowView(track: tracks[index], showDuration: false,
+                                             onDarkSurface: onDarkSurface, recommendation: recommendation, onTap: {
+                                    player.play(tracks: tracks, startIndex: index, openPlayer: true)
+                                }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                            }
+                        }
+                        .padding(.horizontal, EnjoyLayout.margin)
+                        .containerRelativeFrame(.horizontal)
+                        .id(group)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollPosition(id: $position)
+            .scrollTargetBehavior(.paging)
+            .scrollDisabled(pages <= 1)
+
+            if pages > 1 {
+                let index = min(pages - 1, position ?? 0)
+                HStack(spacing: 5) {
+                    if pages <= 8 {
+                        ForEach(0..<pages, id: \.self) { page in
+                            Capsule()
+                                .fill(page == index ? account.accentPreset.color(for: scheme) : Color.primary.opacity(0.16))
+                                .frame(width: page == index ? 15 : 5, height: 5)
+                        }
+                    } else {
+                        Text("\(index + 1) / \(pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 4)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("第 \(index + 1) 页，共 \(pages) 页")
+            }
+        }
+    }
+}

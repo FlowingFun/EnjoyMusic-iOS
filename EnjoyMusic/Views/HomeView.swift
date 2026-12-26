@@ -195,8 +195,6 @@ struct HomeView: View {
     }
 
     private func recommendedTracksSection(_ tracks: [Track]) -> some View {
-        let rows = 4
-        let pages = (tracks.count + rows - 1) / rows
         return VStack(spacing: 4) {
             HStack {
                 shelfTitle("为你推荐")
@@ -218,50 +216,8 @@ struct HomeView: View {
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
-            // Each page owns its margins, so no sliver of the next cover is visible at rest.
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 0) {
-                    ForEach(0..<pages, id: \.self) { group in
-                        let start = group * rows
-                        let end = min(start + rows, tracks.count)
-                        VStack(spacing: 0) {
-                            ForEach(start..<end, id: \.self) { index in
-                                if index != start {
-                                    Divider().opacity(0.5).padding(.leading, TrackRowView.recommendationSide + EnjoyLayout.rowGap)
-                                }
-                                TrackRowView(track: tracks[index], showDuration: false, recommendation: true, onTap: {
-                                    player.play(tracks: tracks, startIndex: index, openPlayer: true)
-                                }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
-                            }
-                        }
-                        .padding(.horizontal, EnjoyLayout.margin)
-                        .containerRelativeFrame(.horizontal)
-                        .id(group)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollPosition(id: $recommendationPage)
-            .scrollTargetBehavior(.paging)
-            .scrollDisabled(pages <= 1)
-
-            if pages > 1 {
-                let index = min(pages - 1, recommendationPage ?? 0)
-                HStack(spacing: 5) {
-                    if pages <= 8 {
-                        ForEach(0..<pages, id: \.self) { page in
-                            Capsule()
-                                .fill(page == index ? accentColor : Color.primary.opacity(0.16))
-                                .frame(width: page == index ? 15 : 5, height: 5)
-                        }
-                    } else {
-                        Text("\(index + 1) / \(pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.top, 4)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("第 \(index + 1) 页，共 \(pages) 页")
-            }
+            TrackPages(tracks: tracks, position: $recommendationPage, recommendation: true,
+                       onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
         }
     }
 

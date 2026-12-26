@@ -65,6 +65,7 @@ struct CollectionDetailView: View {
         page?.coverUrl.flatMap(URL.init)
     }
 
+    @State private var artistTrackPage: Int? = 0
     @State private var hotArtistTracks: [Track] = []
     @State private var albumMinutes = 0
 
@@ -322,7 +323,7 @@ struct CollectionDetailView: View {
 
             // Horizontal 4-row multi-column hot tracks (`mobile.css` lines 416-427)
             if !hotArtistTracks.isEmpty {
-                artistHotTracksSection(page: page, fullWidth: fullWidth)
+                artistHotTracksSection(page: page)
             }
 
             // Horizontal single-row releases rail ("发行作品")
@@ -392,12 +393,7 @@ struct CollectionDetailView: View {
         }
     }
 
-    private func artistHotTracksSection(page: CatalogPage, fullWidth: CGFloat) -> some View {
-        let hot = hotArtistTracks
-        let rowCount = min(4, max(1, hot.count))
-        let colCount = (hot.count + rowCount - 1) / rowCount
-        let colWidth = min(fullWidth * 0.84, 356)
-
+    private func artistHotTracksSection(page: CatalogPage) -> some View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(hasHotRanking ? "热门歌曲" : "曲库歌曲")
@@ -421,32 +417,8 @@ struct CollectionDetailView: View {
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(0..<colCount, id: \.self) { col in
-                        let start = col * rowCount
-                        let end = min(hot.count, start + rowCount)
-                        VStack(spacing: 0) {
-                            ForEach(start..<end, id: \.self) { idx in
-                                TrackRowView(
-                                    track: hot[idx],
-                                    indexNumber: nil,
-                                    showCover: true,
-                                    showDuration: false,
-                                    onDarkSurface: isImmersive,
-                                    onTap: {
-                                        player.play(tracks: hot, startIndex: idx, openPlayer: true)
-                                    },
-                                    onAddToPlaylist: onAddToPlaylist,
-                                    onOpenCollection: onOpenCollection
-                                )
-                            }
-                        }
-                        .frame(width: colWidth, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, EnjoyLayout.margin)
-            }
+            TrackPages(tracks: hotArtistTracks, position: $artistTrackPage, recommendation: false, onDarkSurface: isImmersive,
+                       onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
         }
     }
 
@@ -501,10 +473,9 @@ struct CollectionDetailView: View {
                 posterHeight: posterHeight, pullStretch: pullStretch
             )
 
-            if let owned, page.tracks.isEmpty {
+            if owned != nil, page.tracks.isEmpty {
                 ContentUnavailableView("歌单为空", systemImage: "music.note",
                                        description: Text("在任意歌曲的更多菜单中选择「加入歌单」"))
-                    .accessibilityLabel(owned.playlist.name + "，歌单为空")
             } else {
                 verticalTrackList(tracks: page.tracks, numbered: album, showCover: !album, onDark: isImmersive)
             }
@@ -841,7 +812,6 @@ private struct CollectionScrollOffsetKey: PreferenceKey {
         value = nextValue()
     }
 }
-
 
 private extension View {
     @ViewBuilder

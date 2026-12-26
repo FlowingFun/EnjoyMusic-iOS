@@ -389,7 +389,6 @@ struct EnjoyGlassCircle: ViewModifier {
                 Circle()
                     .strokeBorder(.white.opacity(0.28), lineWidth: 0.75)
             )
-            .shadow(color: .black.opacity(scheme == .dark ? 0.16 : 0.08), radius: 7, y: 3)
     }
 }
 
@@ -401,6 +400,7 @@ extension View {
     func enjoyGlassCircle(interactive: Bool = true) -> some View {
         modifier(EnjoyGlassCircle(interactive: interactive))
             .clipShape(Circle())
+            .shadow(color: .black.opacity(0.09), radius: 8, y: 3)
             .contentShape(Circle())
     }
 
@@ -412,7 +412,8 @@ extension View {
             .enjoyGlassCircle()
             .fixedSize()
             .overlay {
-                Circle().strokeBorder(.white.opacity(scheme == .dark ? 0.18 : 0.38), lineWidth: 0.5)
+                Circle().strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.08),
+                                      lineWidth: 0.5)
                     .allowsHitTesting(false)
             }
     }
