@@ -19,7 +19,7 @@ enum MainTab: String, CaseIterable, Hashable {
         switch self {
         case .home: Label(title, image: "EnjoyNote")
         case .explore: Label(title, systemImage: "safari")
-        case .library: Label(title, systemImage: "music.note.list")
+        case .library: Label(title, systemImage: "square.stack.fill")
         case .settings: Label(title, systemImage: "gearshape")
         }
     }
