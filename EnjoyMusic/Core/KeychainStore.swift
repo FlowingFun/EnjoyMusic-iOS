@@ -27,6 +27,17 @@ enum KeychainStore {
         return try? JSONDecoder().decode(UserProfile.self, from: data)
     }
 
+    static func inviteCodes(scope: String) -> [String: String] {
+        guard let data = read(account: "invites." + scope) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    static func saveInviteCodes(_ codes: [String: String], scope: String) {
+        let key = "invites." + scope
+        if codes.isEmpty { delete(account: key) }
+        else if let data = try? JSONEncoder().encode(codes) { write(data, account: key) }
+    }
+
     static func clear() {
         delete(account: tokenAccount)
         delete(account: userAccount)
