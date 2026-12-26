@@ -5,11 +5,11 @@ struct HomeView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
+    @State var home: HomeResponse? = nil
     var onOpenSettings: () -> Void
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
-    @State private var home: HomeResponse?
     @State private var isLoading = false
     @State private var errorMessage: String?
 

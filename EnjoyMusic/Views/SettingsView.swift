@@ -132,25 +132,30 @@ struct SettingsView: View {
     // MARK: - Sections
 
     private var accountSection: some View {
-        sectionBlock(title: "账号") {
+        let avatar = account.avatarImage
+        let initial = account.user?.initial ?? "乐"
+        let accent = accentColor
+        let uploading = isUploadingAvatar
+
+        return sectionBlock(title: "账号") {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
                         ZStack {
-                            if let img = account.avatarImage {
+                            if let img = avatar {
                                 Image(uiImage: img)
                                     .resizable()
                                     .scaledToFill()
                                     .frame(width: 60, height: 60)
                                     .clipShape(Circle())
                             } else {
-                                Text(account.user?.initial ?? "乐")
+                                Text(initial)
                                     .font(.title3.weight(.bold))
-                                    .foregroundStyle(accentColor)
+                                    .foregroundStyle(accent)
                                     .frame(width: 60, height: 60)
-                                    .background(accentColor.opacity(0.15), in: Circle())
+                                    .background(accent.opacity(0.15), in: Circle())
                             }
-                            if isUploadingAvatar {
+                            if uploading {
                                 ProgressView()
                                     .frame(width: 60, height: 60)
                                     .background(.ultraThinMaterial, in: Circle())

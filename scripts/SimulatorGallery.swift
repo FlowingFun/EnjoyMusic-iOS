@@ -10,7 +10,6 @@ struct SimulatorGallery: App {
 
     init() {
         URLProtocol.registerClass(GalleryProtocol.self)
-        APIClient.shared.baseURL = "https://gallery.invalid"
         account = AccountStore()
         player = PlaybackEngine()
         account.user = UserProfile(id: 1, username: "demo", role: "user", nickname: "小满")
@@ -21,25 +20,20 @@ struct SimulatorGallery: App {
         player.currentTime = 83
         player.duration = 215
         player.currentCoverImage = UIImage(data: GalleryProtocol.artwork)
+        player.lyrics = ["风经过窗台", "海面铺满了光", "一朵云在远方"].enumerated().map {
+            LyricLine(timeMs: Int64(82000 + 3000 * $0.offset), text: $0.element)
+        }
+        player.activeLyricIndex = 0
         player.isPlayerPresented = ["classic", "immersive"].contains(screen)
     }
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                switch screen {
-                case "library":
-                    NavigationStack {
-                        LibraryView(isInSubpage: .constant(false), onAddToPlaylist: { _ in }, onOpenCollection: { _ in })
-                    }
-                case "settings":
-                    NavigationStack { SettingsView() }
-                default: MainTabView()
-                }
-            }
-            .environment(account)
-            .environment(player)
-            .preferredColorScheme(screen == "library" ? .dark : .light)
+            MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
+                        initialHome: GalleryProtocol.home)
+                .environment(account)
+                .environment(player)
+                .preferredColorScheme(screen == "library" ? .dark : .light)
         }
     }
 }
@@ -72,13 +66,16 @@ private final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "gallery.invalid" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
-    override func startLoading() {
-        guard let url = request.url else { return }
+    static let home: HomeResponse = {
         let albums = ["晴空", "山色"].map {
             FeaturedAlbum(source: "demo", id: $0, name: $0, artist: "六月来信", coverUrl: "https://gallery.invalid/art")
         }
-        let home = HomeResponse(tracks: Self.tracks, featuredAlbums: albums, playlists: [])
-        let data = url.path == "/art" ? Self.artwork : (try! JSONEncoder().encode(home))
+        return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: albums, playlists: [])
+    }()
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let data = Self.artwork
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)

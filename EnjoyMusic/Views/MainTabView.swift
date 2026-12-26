@@ -30,8 +30,16 @@ struct MainTabView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var mounted: Set<MainTab> = [.home]
-    @State private var selectedTab: MainTab = .home
+    @State private var mounted: Set<MainTab>
+    @State private var selectedTab: MainTab
+    private let initialHome: HomeResponse?
+
+    init(initialTab: MainTab = .home, initialHome: HomeResponse? = nil) {
+        _selectedTab = State(initialValue: initialTab)
+        _mounted = State(initialValue: [.home, initialTab])
+        self.initialHome = initialHome
+    }
+
     @State private var homeRoutes: [CollectionRoute] = []
     @State private var exploreRoutes: [CollectionRoute] = []
     @State private var libraryRoutes: [CollectionRoute] = []
@@ -144,6 +152,7 @@ struct MainTabView: View {
         ZStack {
             NavigationStack(path: $homeRoutes) {
                 HomeView(
+                    home: initialHome,
                     onOpenSettings: { selectedTab = .settings },
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { homeRoutes.append($0) }

@@ -7,14 +7,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: preview-${{ github.ref }}-intel
+  group: preview-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   preview:
     runs-on: macos-26-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Select Xcode
@@ -28,15 +28,23 @@ jobs:
           "$RUNNER_TEMP/benchmark"
       - name: Build unsigned preview without server configuration
         run: bash scripts/build-ipa.sh 1.1.0 "$GITHUB_RUN_NUMBER"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: EnjoyMusic-preview-${{ github.run_number }}
           path: build/EnjoyMusic.ipa
           retention-days: 7
           if-no-files-found: error
+
+  gallery:
+    runs-on: macos-26-intel
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Capture simulator gallery
         run: bash scripts/simulator-gallery.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Simulator-gallery
           path: build/gallery/screens
