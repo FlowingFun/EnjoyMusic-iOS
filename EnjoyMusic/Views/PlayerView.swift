@@ -518,10 +518,10 @@ struct PlayerView: View {
 
     private func skipButton(direction: Int) -> some View {
         Button { player.step(direction) } label: {
-            Image(systemName: direction < 0 ? "backward.fill" : "forward.fill")
+            Image(systemName: direction < 0 ? "backward.end.fill" : "forward.end.fill")
                 .enjoyIcon(.skip)
                 .foregroundStyle(inkColor)
-                .frame(maxWidth: .infinity, minHeight: 58)
+                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 58)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

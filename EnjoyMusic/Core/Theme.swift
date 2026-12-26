@@ -148,11 +148,21 @@ enum EnjoyIcon: CGFloat {
 }
 
 extension Image {
+    @ViewBuilder
     func enjoyIcon(_ role: EnjoyIcon = .action) -> some View {
-        self.symbolRenderingMode(.monochrome)
-            .font(.system(size: role.rawValue, weight: .medium))
-            .imageScale(.medium)
-            .fixedSize()
+        switch role {
+        case .skip, .play:
+            self.resizable()
+                .symbolRenderingMode(.monochrome)
+                .scaledToFit()
+                .frame(width: role.rawValue, height: role.rawValue)
+                .fixedSize()
+        default:
+            self.symbolRenderingMode(.monochrome)
+                .font(.system(size: role.rawValue, weight: .medium))
+                .imageScale(.medium)
+                .fixedSize()
+        }
     }
 }
 

@@ -24,7 +24,7 @@ struct SimulatorGallery: App {
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
         player.currentTrack = GalleryProtocol.tracks[0]
         player.isLoading = screen == "recommend-dark"
-        player.isPlaying = screen == "recommend"
+        player.isPlaying = screen == "recommend" || screen == "immersive"
         player.queue = GalleryProtocol.tracks
         player.currentTime = 83
         player.duration = 215
