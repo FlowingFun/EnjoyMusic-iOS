@@ -5,6 +5,7 @@ struct ListeningReportView: View {
     @Environment(\.dismiss) private var dismiss
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(PlaybackEngine.self) private var player
     @State private var period = "month"
     @State private var group = 0 // 0: tracks, 1: artists, 2: albums
     @State private var report: ListeningReportResponse?
@@ -98,10 +99,7 @@ struct ListeningReportView: View {
                                         }
                                         Spacer()
                                         VStack(alignment: .trailing, spacing: 2) {
-                                            Label("收听时长", systemImage: "waveform")
-                                .font(EnjoyType.title)
-                                .foregroundStyle(account.accentPreset.color(for: scheme))
-                            Text(formatHoursAndMinutes(ms: item.ms))
+                                            Text(formatHoursAndMinutes(ms: item.ms))
                                                 .font(EnjoyType.counter)
                                             Text("\(item.plays) 次")
                                                 .font(.caption2)
@@ -139,7 +137,13 @@ struct ListeningReportView: View {
                 }
                 .padding(.top, 12)
             }
-            .background(EnjoyPageBackground())
+            .background {
+                if let cover = player.currentCoverImage {
+                    PosterBackground(cover: cover).ignoresSafeArea()
+                } else {
+                    EnjoyPageBackground()
+                }
+            }
             .navigationTitle("听歌统计")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -162,6 +166,7 @@ struct ListeningReportView: View {
                 Text("最近播放和续播进度会保留。")
             }
         }
+        .presentationDragIndicator(.visible)
     }
 
     private func currentRanks(_ r: ListeningReportResponse) -> [ListeningRank] {

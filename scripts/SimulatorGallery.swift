@@ -36,6 +36,13 @@ struct SimulatorGallery: App {
         player.isPlayerPresented = ["classic", "immersive", "immersive-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
     }
 
+    private var previewHome: HomeResponse {
+        if screen == "recommend-options" {
+            return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: [], playlists: [])
+        }
+        return screen.hasPrefix("recommend") ? GalleryProtocol.recommendations : GalleryProtocol.home
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -44,8 +51,8 @@ struct SimulatorGallery: App {
                 } else if screen.hasPrefix("login") {
                     LoginView(initialAlbum: screen == "login-jj" ? .jj : nil).environment(account)
                 } else {
-                    MainTabView(initialTab: MainTab(rawValue: screen) ?? .home,
-                                initialHome: screen.hasPrefix("recommend") ? GalleryProtocol.recommendations : GalleryProtocol.home)
+                    MainTabView(initialTab: ["password", "nickname"].contains(screen) ? .settings : (MainTab(rawValue: screen) ?? .home),
+                                initialHome: previewHome)
                         .environment(account)
                         .environment(player)
                 }

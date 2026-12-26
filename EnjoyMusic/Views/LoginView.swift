@@ -34,6 +34,7 @@ struct LoginView: View {
     private enum Field: Hashable { case username, password, invite }
     @FocusState private var focus: Field?
     @State private var showServerSettings = false
+    @State private var loginCover: UIImage?
     @State private var username = ""
     @State private var password = ""
     @State private var inviteCode = ""
@@ -56,7 +57,7 @@ struct LoginView: View {
             let hero = max(top + 64, available - formHeight)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    LoginArtwork(statusHeight: top, formDepth: formHeight + bottom, initialAlbum: initialAlbum)
+                    LoginArtwork(artwork: $loginCover, statusHeight: top, formDepth: formHeight + bottom, initialAlbum: initialAlbum)
                         .frame(height: hero)
                         .overlay(alignment: .topTrailing) {
                             serverButton
@@ -90,7 +91,7 @@ struct LoginView: View {
         .background(paper.ignoresSafeArea())
         .tint(accent)
         .sheet(isPresented: $showServerSettings) {
-            ServerSettingsView { errorMessage = nil }
+            ServerSettingsView(cover: loginCover) { errorMessage = nil }
         }
     }
 
@@ -263,7 +264,7 @@ private struct LoginArtwork: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: LoginAlbum?
-    @State private var artwork: UIImage?
+    @Binding var artwork: UIImage?
     @State private var displayedAlbum: LoginAlbum?
     let statusHeight: CGFloat
     let formDepth: CGFloat
@@ -417,6 +418,7 @@ private struct ServerSettingsView: View {
     @State private var address = APIClient.shared.baseURL
     @State private var invalidAddress = false
     @FocusState private var editing: Bool
+    let cover: UIImage?
     let onSave: () -> Void
 
     var body: some View {
@@ -425,6 +427,8 @@ private struct ServerSettingsView: View {
                 Section {
                     TextField("https://…", text: $address)
                         .accessibilityLabel("服务器地址")
+                        .font(EnjoyType.row)
+                        .listRowBackground(Color.primary.opacity(0.05))
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -444,8 +448,11 @@ private struct ServerSettingsView: View {
 
                 if !APIClient.bundledBaseURL.isEmpty {
                     Button("使用默认地址") { address = APIClient.bundledBaseURL }
+                        .listRowBackground(Color.primary.opacity(0.05))
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background { PosterBackground(cover: cover ?? UIImage(named: "LoginCoast")).ignoresSafeArea() }
             .navigationTitle("服务器设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

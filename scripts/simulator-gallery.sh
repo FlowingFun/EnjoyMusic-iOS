@@ -24,6 +24,30 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
         if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "album" {
             _homeRoutes = State(initialValue: [.album(source: "demo", id: "0", title: "风停以前")])
         }""")
+seed("Views/SettingsView.swift", "cacheLimitMB = await AudioCacheManager.shared.limitMB", """let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
+            if screen == "password" { showPasswordSheet = true }
+            if screen == "nickname" { showNicknameSheet = true }
+            cacheLimitMB = await AudioCacheManager.shared.limitMB""")
+seed("Views/LoginView.swift", ".sheet(isPresented: $showServerSettings)", """.task {
+            if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "login-server" {
+                try? await Task.sleep(for: .seconds(2))
+                showServerSettings = true
+            }
+        }
+        .sheet(isPresented: $showServerSettings)""")
+seed("Components/TrackRowView.swift", ".accessibilityLabel(\"更多操作\")", """.accessibilityLabel("更多操作")
+            .task {
+                if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "recommend-options",
+                   recommendation, track.trackId == "1", track.title == "红色日记" {
+                    showingOptions = true
+                }
+            }""")
+seed("Views/MainTabView.swift", ".sheet(item: $playlistPickerTrack)", """.task {
+            if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "picker" {
+                playlistPickerTrack = GalleryProtocol.tracks.first
+            }
+        }
+        .sheet(item: $playlistPickerTrack)""")
 seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task {
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
             if scene == "queue" { showQueueSheet = true }

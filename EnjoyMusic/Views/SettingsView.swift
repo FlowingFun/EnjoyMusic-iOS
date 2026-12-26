@@ -11,8 +11,6 @@ struct SettingsView: View {
     @State private var nicknameInput = ""
     @State private var showNicknameSheet = false
 
-    @State private var currentPassword = ""
-    @State private var newPassword = ""
     @State private var showPasswordSheet = false
 
     @State private var selectedPhoto: PhotosPickerItem?
@@ -79,47 +77,13 @@ struct SettingsView: View {
             }
             Button("取消", role: .cancel) {}
         }
-        .alert("修改昵称", isPresented: $showNicknameSheet) {
-            TextField("最多 24 个字符", text: $nicknameInput)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
-                Task {
-                    do {
-                        try await account.updateNickname(nicknameInput)
-                    } catch {
-                        account.showToast(error.localizedDescription)
-                    }
-                }
+        .sheet(isPresented: $showNicknameSheet) {
+            NameEditorSheet(title: "修改昵称", value: $nicknameInput, nickname: true) { name in
+                try await account.updateNickname(name)
             }
         }
         .sheet(isPresented: $showPasswordSheet) {
-            NavigationStack {
-                Form {
-                    SecureField("当前密码", text: $currentPassword)
-                    SecureField("新密码（至少 8 位）", text: $newPassword)
-                }
-                .navigationTitle("修改密码")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showPasswordSheet = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("保存") {
-                            Task {
-                                do {
-                                    try await account.changePassword(current: currentPassword, next: newPassword)
-                                    showPasswordSheet = false
-                                } catch {
-                                    account.showToast(error.localizedDescription)
-                                }
-                            }
-                        }
-                        .disabled(currentPassword.isEmpty || newPassword.count < 8)
-                    }
-                }
-            }
-            .presentationDetents([.medium])
+            PasswordSheet()
         }
         .confirmationDialog("确定退出当前账号？", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) {
@@ -187,8 +151,6 @@ struct SettingsView: View {
                 }
 
                 settingsRow(title: "修改密码", icon: "lock") {
-                    currentPassword = ""
-                    newPassword = ""
                     showPasswordSheet = true
                 }
             }
@@ -581,5 +543,77 @@ private struct AccentColorPickerView: View {
         .navigationTitle("主题色")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+private struct PasswordSheet: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(\.dismiss) private var dismiss
+    @State private var current = ""
+    @State private var next = ""
+    @State private var saving = false
+    @State private var errorText: String?
+    private enum Field { case current, next }
+    @FocusState private var focus: Field?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(spacing: 0) {
+                        SecureField("当前密码", text: $current)
+                            .textContentType(.password)
+                            .focused($focus, equals: .current)
+                            .submitLabel(.next)
+                            .onSubmit { focus = .next }
+                            .frame(minHeight: 54)
+                        Divider()
+                        SecureField("新密码", text: $next)
+                            .textContentType(.newPassword)
+                            .focused($focus, equals: .next)
+                            .frame(minHeight: 54)
+                    }
+                    .font(EnjoyType.row)
+                    .padding(.horizontal, 18)
+                    .enjoyGlass(cornerRadius: 22)
+                    .disabled(saving)
+                    Text(errorText ?? "新密码至少 8 个字符，不能与当前密码相同。")
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(errorText == nil ? Color.secondary : Color.red)
+                        .padding(.horizontal, 6)
+                }
+                .padding(20)
+            }
+            .background(EnjoyPageBackground())
+            .onChange(of: current) { _, _ in errorText = nil }
+            .onChange(of: next) { _, _ in errorText = nil }
+            .navigationTitle("修改密码")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            do {
+                                try await account.changePassword(current: current, next: next)
+                                dismiss()
+                            } catch {
+                                errorText = error.localizedDescription
+                            }
+                        }
+                    } label: {
+                        if saving { AudioWaveView() } else { Text("保存") }
+                    }
+                    .disabled(saving || current.isEmpty || next.count < 8 || current == next)
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

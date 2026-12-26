@@ -368,17 +368,9 @@ private struct PlaylistsDirectoryView: View {
         .navigationTitle("歌单")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .alert("新建歌单", isPresented: $showCreate) {
-            TextField("歌单名称", text: $newName)
-            Button("取消", role: .cancel) {}
-            Button("创建") {
-                Task {
-                    do {
-                        try await account.createPlaylist(name: newName)
-                    } catch {
-                        account.showToast(error.localizedDescription)
-                    }
-                }
+        .sheet(isPresented: $showCreate) {
+            NameEditorSheet(title: "新建歌单", value: $newName, submitLabel: "创建") { name in
+                try await account.createPlaylist(name: name)
             }
         }
     }
@@ -511,21 +503,13 @@ private struct UserPlaylistDetailView: View {
                         Label("删除歌单", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").accessibilityLabel("管理歌单")
                 }
             }
         }
-        .alert("重命名歌单", isPresented: $showRename) {
-            TextField("新名称", text: $renameText)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
-                Task {
-                    do {
-                        try await account.renamePlaylist(id: playlistId, name: renameText)
-                    } catch {
-                        account.showToast(error.localizedDescription)
-                    }
-                }
+        .sheet(isPresented: $showRename) {
+            NameEditorSheet(title: "重命名歌单", value: $renameText, coverURL: playlist?.tracks.first?.thumbnailCoverURL) { name in
+                try await account.renamePlaylist(id: playlistId, name: name)
             }
         }
         .confirmationDialog("确定删除此歌单？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
@@ -537,7 +521,7 @@ private struct UserPlaylistDetailView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("删除后不可恢复，但不会移除已收藏的歌曲。")
+            Text("删除「\(playlist?.name ?? "此歌单")」后无法恢复，已收藏的歌曲会保留。")
         }
     }
 }
