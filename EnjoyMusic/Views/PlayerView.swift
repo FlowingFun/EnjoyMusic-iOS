@@ -687,6 +687,15 @@ private struct PlaybackTimeline: View {
     @GestureState private var touchingRail = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    // Move the visible controls towards the seam, not their hit areas.
+    // The two 45 pt rows remain adjacent, with no competing drag and tap zones.
+    private var inwardShift: CGFloat {
+        if typeSize >= .xxLarge { return 3 }
+        return typeSize == .xLarge ? 5 : 7
+    }
+
     var body: some View {
         // The rail follows the player surface, independent of the navigation accent.
         let played = EnjoyTheme.ink(isLightTone ? .light : .dark)
@@ -712,6 +721,7 @@ private struct PlaybackTimeline: View {
                         .frame(width: thumb, height: thumb)
                         .offset(x: max(0, (width - thumb) * progress))
                 }
+                .offset(y: inwardShift)
                 .frame(height: EnjoyLayout.buttonSide, alignment: .center)
                 .contentShape(Rectangle())
                 .gesture(
@@ -765,6 +775,7 @@ private struct PlaybackTimeline: View {
         Text(text)
             .lineLimit(1)
             .minimumScaleFactor(0.70)
+            .offset(y: -inwardShift)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: alignment)
     }
 
@@ -777,11 +788,13 @@ private struct PlaybackTimeline: View {
                 .lineLimit(1)
                 .frame(maxWidth: 150)
                 .layoutPriority(0.5)
+                .offset(y: -inwardShift)
         } else if let message = hint, !message.isEmpty {
             Text(message)
                 .font(EnjoyType.metadata)
                 .lineLimit(1)
                 .frame(maxWidth: 156)
+                .offset(y: -inwardShift)
         } else {
             let available = player.originalAvailable && !player.isSwitchingQuality
             Button(action: showQuality) {
@@ -792,6 +805,7 @@ private struct PlaybackTimeline: View {
                     .padding(.horizontal, 11)
                     .padding(.vertical, 5)
                     .background(inkColor.opacity(0.075), in: Capsule())
+                    .offset(y: -inwardShift)
                     .frame(minHeight: EnjoyLayout.buttonSide)
                     .contentShape(Rectangle())
             }
