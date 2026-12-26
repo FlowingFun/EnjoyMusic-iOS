@@ -10,23 +10,24 @@ struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var nicknameInput = ""
-    @State private var showNicknameSheet = false
-
-    @State private var showPasswordSheet = false
+    private enum Panel: String, Identifiable {
+        case nickname, password, accent, appearance, lyrics, cache, logout
+        var id: String { rawValue }
+    }
+    @State private var panel: Panel?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var isUploadingAvatar = false
 
     @State private var cacheLimitMB = 50
     @State private var cacheUsedBytes: Int64 = 0
-    @State private var showCacheSheet = false
 
     @State private var availableUpdate: AvailableUpdate?
     @State private var updateStatus = ""
     @State private var isCheckingUpdate = false
 
     @AppStorage(PlayerPreview.key) private var previewLines = PlayerPreview.defaultCount
-    @State private var showLogoutConfirm = false
 
     private let cacheOptions = [0, 50, 100, 150]
 
@@ -59,32 +60,78 @@ struct SettingsView: View {
             guard let item else { return }
             Task { await handlePhotoPick(item) }
         }
-        .confirmationDialog("标准 MP3 缓存上限", isPresented: $showCacheSheet, titleVisibility: .visible) {
-            ForEach(cacheOptions, id: \.self) { mb in
-                Button(mb == 0 ? "关闭缓存" : "\(mb) MB") {
-                    cacheLimitMB = mb
-                    Task {
-                        await AudioCacheManager.shared.setLimitMB(mb)
-                        cacheUsedBytes = await AudioCacheManager.shared.totalBytes()
-                    }
-                }
-            }
-            Button("取消", role: .cancel) {}
+        .sheet(item: $panel) { selection in
+            settingsPanel(selection)
         }
-        .sheet(isPresented: $showNicknameSheet) {
+    }
+
+    @ViewBuilder
+    private func settingsPanel(_ selection: Panel) -> some View {
+        switch selection {
+        case .nickname:
             NameEditorSheet(title: "修改昵称", value: $nicknameInput, nickname: true) { name in
                 try await account.updateNickname(name)
             }
-        }
-        .sheet(isPresented: $showPasswordSheet) {
+        case .password:
             PasswordSheet()
-        }
-        .confirmationDialog("确定退出当前账号？", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
-            Button("退出登录") {
+        case .accent:
+            FrostedPanel(title: "主题色") {
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 8),
+                                    count: typeSize > .large ? 1 : 2)
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(EnjoyTheme.accentPresets) { preset in
+                        PanelChoice(title: preset.label, swatch: preset.swatchColor,
+                                    selected: account.accentPreset.id == preset.id) {
+                            panel = nil
+                            if account.accentPreset.id != preset.id {
+                                Task { await account.updateAccentColor(preset.id) }
+                            }
+                        }
+                    }
+                }
+            }
+        case .appearance:
+            FrostedPanel(title: "播放页样式") {
+                ForEach(PlayerAppearance.allCases, id: \.rawValue) { style in
+                    PanelChoice(title: style.label, selected: account.playerAppearance == style) {
+                        panel = nil
+                        if account.playerAppearance != style {
+                            Task { await account.updatePlayerAppearance(style) }
+                        }
+                    }
+                }
+            }
+        case .lyrics:
+            FrostedPanel(title: "播放页歌词") {
+                ForEach(PlayerPreview.choices, id: \.self) { count in
+                    PanelChoice(title: lyricLabel(count), selected: previewLines == count) {
+                        previewLines = count
+                        panel = nil
+                    }
+                }
+            }
+        case .cache:
+            FrostedPanel(title: "标准 MP3 缓存上限") {
+                ForEach(cacheOptions, id: \.self) { mb in
+                    PanelChoice(title: mb == 0 ? "关闭缓存" : "\(mb) MB", selected: cacheLimitMB == mb) {
+                        panel = nil
+                        cacheLimitMB = mb
+                        Task {
+                            await AudioCacheManager.shared.setLimitMB(mb)
+                            cacheUsedBytes = await AudioCacheManager.shared.totalBytes()
+                        }
+                    }
+                }
+            }
+        case .logout:
+            PanelConfirmation(title: "退出登录？", message: "下次使用轻柠音乐时需要重新登录。", confirm: "退出登录") {
                 Task { await account.logout() }
             }
-            Button("取消", role: .cancel) {}
         }
+    }
+
+    private func lyricLabel(_ count: Int) -> String {
+        count == 0 ? "不显示" : "\(count) 行"
     }
 
     // MARK: - Sections
@@ -141,11 +188,11 @@ struct SettingsView: View {
 
                 settingsRow(title: "昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
                     nicknameInput = account.user?.nickname ?? ""
-                    showNicknameSheet = true
+                    panel = .nickname
                 }
 
                 settingsRow(title: "修改密码", icon: "lock") {
-                    showPasswordSheet = true
+                    panel = .password
                 }
                 if let user = account.user, user.isSuperAdmin {
                     Divider().padding(.leading, 50)
@@ -175,65 +222,9 @@ struct SettingsView: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: account.themePreference.rawValue)
 
                 VStack(spacing: 0) {
-                    NavigationLink {
-                        AccentColorPickerView()
-                            .environment(account)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text("主题色")
-                                .font(EnjoyType.row)
-                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                            Spacer()
-                            Circle()
-                                .fill(account.accentPreset.swatchColor)
-                                .frame(width: 14, height: 14)
-                            Text(account.accentPreset.label)
-                                .font(EnjoyType.metadata)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                            Image(systemName: "chevron.right")
-                                .enjoyIcon(.small)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: EnjoyLayout.actionHeight)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(EnjoyPressStyle())
-
-                    HStack {
-                        Text("播放页样式")
-                            .font(EnjoyType.row)
-                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                        Spacer()
-                        Picker("播放页样式", selection: Binding(
-                            get: { account.playerAppearance },
-                            set: { val in Task { await account.updatePlayerAppearance(val) } }
-                        )) {
-                            ForEach(PlayerAppearance.allCases, id: \.rawValue) { style in
-                                Text(style.label).tag(style)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(accentColor)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: EnjoyLayout.actionHeight)
-
-                    HStack {
-                        Text("播放页歌词")
-                            .font(EnjoyType.row)
-                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                        Spacer()
-                        Picker("播放页歌词", selection: $previewLines) {
-                            ForEach(PlayerPreview.choices, id: \.self) { count in
-                                Text(count == 0 ? "不显示" : "\(count) 行").tag(count)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(accentColor)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: EnjoyLayout.actionHeight)
+                    selectionRow("主题色", value: account.accentPreset.label, panel: .accent)
+                    selectionRow("播放页样式", value: account.playerAppearance.label, panel: .appearance)
+                    selectionRow("播放页歌词", value: lyricLabel(previewLines), panel: .lyrics)
 
                     Toggle(isOn: Binding(
                         get: { player.showsLockScreenLyrics },
@@ -256,11 +247,32 @@ struct SettingsView: View {
         }
     }
 
+    private func selectionRow(_ title: String, value: String, panel selection: Panel) -> some View {
+        Button {
+            panel = selection
+        } label: {
+            HStack(spacing: 8) {
+                Text(title).font(EnjoyType.row).foregroundStyle(EnjoyTheme.ink(colorScheme))
+                Spacer()
+                if selection == .accent {
+                    Circle().fill(account.accentPreset.swatchColor).frame(width: 14, height: 14)
+                }
+                Text(value).font(EnjoyType.metadata)
+                Image(systemName: "chevron.up.chevron.down").enjoyIcon(.small)
+            }
+            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+            .padding(.horizontal, 16)
+            .frame(minHeight: EnjoyLayout.actionHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle())
+    }
+
     private var cacheSection: some View {
         sectionBlock(title: "音频缓存") {
             VStack(spacing: 0) {
                 settingsRow(title: "缓存上限", icon: "internaldrive", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
-                    showCacheSheet = true
+                    panel = .cache
                 }
 
                 HStack {
@@ -360,7 +372,7 @@ struct SettingsView: View {
 
     private var logoutSection: some View {
         Button {
-            showLogoutConfirm = true
+            panel = .logout
         } label: {
             Text("退出登录")
                 .font(EnjoyType.row)
@@ -481,54 +493,6 @@ struct SettingsView: View {
     }
 }
 
-private struct AccentColorPickerView: View {
-    @Environment(AccountStore.self) private var account
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        ZStack {
-            EnjoyPageBackground()
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(EnjoyTheme.accentPresets) { preset in
-                        Button {
-                            Task {
-                                await account.updateAccentColor(preset.id)
-                                dismiss()
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Circle()
-                                    .fill(preset.swatchColor)
-                                    .frame(width: 22, height: 22)
-                                Text(preset.label)
-                                    .font(EnjoyType.row)
-                                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                                Spacer()
-                                if account.accentPreset.id == preset.id {
-                                    Image(systemName: "checkmark")
-                                        .enjoyIcon(.compact)
-                                        .foregroundStyle(account.accentPreset.color(for: colorScheme))
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: EnjoyLayout.actionHeight)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(EnjoyPressStyle())
-                    }
-                }
-                .paperPanel(colorScheme)
-                .padding(16)
-            }
-        }
-        .navigationTitle("主题色")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-    }
-}
-
 private struct PasswordSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AccountStore.self) private var account
@@ -541,64 +505,51 @@ private struct PasswordSheet: View {
     @FocusState private var focus: Field?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(spacing: 0) {
-                        SecureField("当前密码", text: $current)
-                            .textContentType(.password)
-                            .focused($focus, equals: .current)
-                            .submitLabel(.next)
-                            .onSubmit { focus = .next }
-                            .frame(minHeight: 54)
-                        Divider()
-                        SecureField("新密码", text: $next)
-                            .textContentType(.newPassword)
-                            .focused($focus, equals: .next)
-                            .frame(minHeight: 54)
-                    }
-                    .font(EnjoyType.row)
-                    .padding(.horizontal, 18)
-                    .enjoyGlass(cornerRadius: 22)
-                    .disabled(saving)
-                    Text(errorText ?? "新密码至少 8 个字符，不能与当前密码相同。")
-                        .font(EnjoyType.metadata)
-                        .foregroundStyle(errorText == nil ? Color.secondary : EnjoyTheme.ink(colorScheme))
-                        .padding(.horizontal, 6)
-                }
-                .padding(20)
+        FrostedPanel(title: "修改密码", busy: saving) {
+            VStack(spacing: 0) {
+                SecureField("当前密码", text: $current)
+                    .textContentType(.password)
+                    .focused($focus, equals: .current)
+                    .submitLabel(.next)
+                    .onSubmit { focus = .next }
+                    .frame(minHeight: 54)
+                Divider()
+                SecureField("新密码", text: $next)
+                    .textContentType(.newPassword)
+                    .focused($focus, equals: .next)
+                    .submitLabel(.done)
+                    .onSubmit(save)
+                    .frame(minHeight: 54)
             }
-            .background(EnjoyPageBackground())
-            .onChange(of: current) { _, _ in errorText = nil }
-            .onChange(of: next) { _, _ in errorText = nil }
-            .navigationTitle("修改密码")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }.disabled(saving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        saving = true
-                        Task {
-                            defer { saving = false }
-                            do {
-                                try await account.changePassword(current: current, next: next)
-                                dismiss()
-                            } catch {
-                                errorText = error.localizedDescription
-                            }
-                        }
-                    } label: {
-                        if saving { AudioWaveView() } else { Text("保存") }
-                    }
-                    .disabled(saving || current.isEmpty || next.count < 8 || current == next)
-                }
+            .font(EnjoyType.row)
+            .padding(.horizontal, 18)
+            .enjoyGlass(cornerRadius: 22)
+            .disabled(saving)
+            Text(errorText ?? "新密码至少 8 个字符，不能与当前密码相同。")
+                .font(EnjoyType.metadata)
+                .foregroundStyle(errorText == nil ? Color.secondary : EnjoyTheme.ink(colorScheme))
+                .padding(.horizontal, 6)
+                .padding(.bottom, 8)
+            PanelAction(title: "保存", busy: saving, enabled: valid, action: save)
+        }
+        .onChange(of: current) { _, _ in errorText = nil }
+        .onChange(of: next) { _, _ in errorText = nil }
+    }
+
+    private var valid: Bool { !current.isEmpty && next.count >= 8 && current != next }
+
+    private func save() {
+        guard valid, !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await account.changePassword(current: current, next: next)
+                dismiss()
+            } catch {
+                errorText = error.localizedDescription
             }
         }
-        .interactiveDismissDisabled(saving)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 }
 
@@ -689,13 +640,12 @@ struct InviteManagementView: View {
         .onChange(of: phase) { _, next in
             if next == .active { Task { await refresh() } }
         }
-        .alert("撤销邀请码？", isPresented: Binding(
-            get: { pending != nil }, set: { if !$0 { pending = nil } }
-        ), presenting: pending) { item in
-            Button("取消", role: .cancel) {}
-            Button("确认撤销") { Task { await revoke(item) } }
-        } message: { item in
-            Text("撤销后，编号 \(reference(item)) 的邀请码将无法再用于注册。")
+        .sheet(item: $pending) { item in
+            PanelConfirmation(title: "撤销邀请码？",
+                              message: "撤销后，编号 \(reference(item)) 的邀请码将无法再用于注册。",
+                              confirm: "确认撤销") {
+                Task { await revoke(item) }
+            }
         }
     }
 

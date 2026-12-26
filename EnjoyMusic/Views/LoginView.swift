@@ -409,51 +409,35 @@ private struct ServerSettingsView: View {
     let onSave: () -> Void
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("https://…", text: $address)
-                        .accessibilityLabel("服务器地址")
-                        .font(EnjoyType.row)
-                        .listRowBackground(Color.primary.opacity(0.05))
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($editing)
-                        .submitLabel(.done)
-                        .onSubmit { save() }
-                        .onChange(of: address) { _, _ in invalidAddress = false }
-                } header: {
-                    Text("服务器地址")
-                } footer: {
-                    if invalidAddress {
-                        Text("请填写完整的服务器地址，例如 https://example.com/music").foregroundStyle(.red)
-                    } else {
-                        Text("请使用你信任的服务器地址。")
-                    }
+        FrostedPanel(title: "服务器设置", cover: cover ?? UIImage(named: "LoginCoast")) {
+            TextField("https://…", text: $address)
+                .accessibilityLabel("服务器地址")
+                .font(EnjoyType.row)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($editing)
+                .submitLabel(.done)
+                .onSubmit(save)
+                .onChange(of: address) { _, _ in invalidAddress = false }
+                .padding(.horizontal, 18)
+                .frame(minHeight: 54)
+                .enjoyGlass(cornerRadius: 22)
+            Text(invalidAddress ? "请填写完整的服务器地址，例如 https://example.com/music" : "请使用你信任的服务器地址。")
+                .font(EnjoyType.metadata)
+                .foregroundStyle(invalidAddress ? Color.primary : Color.secondary)
+                .padding(.horizontal, 6)
+            if !APIClient.bundledBaseURL.isEmpty {
+                Button {
+                    address = APIClient.bundledBaseURL
+                } label: {
+                    Text("使用默认地址").font(EnjoyType.row).frame(minHeight: EnjoyLayout.buttonSide)
                 }
-
-                if !APIClient.bundledBaseURL.isEmpty {
-                    Button("使用默认地址") { address = APIClient.bundledBaseURL }
-                        .listRowBackground(Color.primary.opacity(0.05))
-                }
+                .buttonStyle(EnjoyPressStyle())
             }
-            .scrollContentBackground(.hidden)
-            .background { PosterBackground(cover: cover ?? UIImage(named: "LoginCoast")).ignoresSafeArea() }
-            .navigationTitle("服务器设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save)
-                }
-            }
-            .onAppear { editing = address.isEmpty }
+            PanelAction(title: "保存", action: save).padding(.top, 8)
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .onAppear { editing = address.isEmpty }
     }
 
     private func save() {

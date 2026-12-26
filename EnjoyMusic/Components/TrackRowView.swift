@@ -110,56 +110,39 @@ struct TrackRowView: View {
     }
 
     private var optionsSheet: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    HStack(spacing: EnjoyLayout.rowGap) {
-                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius)
-                            .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(track.title).font(EnjoyType.title).lineLimit(2)
-                            Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.primary.opacity(0.74)).lineLimit(1)
+        FrostedPanel(title: track.title, subtitle: track.artist, coverURL: track.thumbnailCoverURL) {
+            VStack(spacing: 0) {
+                Divider()
+                if !isCurrent {
+                    option("下一首播放", icon: "text.insert") { player.addNext(track) }
+                }
+                let favorite = account.isFavorite(track)
+                option(favorite ? "取消收藏" : "收藏歌曲", icon: favorite ? "heart.slash" : "heart") {
+                    Task { await account.toggleFavorite(track) }
+                }
+                if let onAddToPlaylist {
+                    option("加入歌单", icon: "text.badge.plus") { onAddToPlaylist(track) }
+                }
+                if let onOpenCollection {
+                    if let albumId = track.resolvedAlbumId {
+                        option("查看专辑", icon: "square.stack", detail: track.album) {
+                            onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album, cover: track.coverUrlLarge ?? track.coverUrl))
                         }
-                        Spacer(minLength: 0)
-                        PlayerSheetCloseButton { showingOptions = false }
                     }
-                    .padding(.bottom, 16)
-                    Divider()
-                    if !isCurrent {
-                        option("下一首播放", icon: "text.insert") { player.addNext(track) }
-                    }
-                    let favorite = account.isFavorite(track)
-                    option(favorite ? "取消收藏" : "收藏歌曲", icon: favorite ? "heart.slash" : "heart") {
-                        Task { await account.toggleFavorite(track) }
-                    }
-                    if let onAddToPlaylist {
-                        option("加入歌单", icon: "text.badge.plus") { onAddToPlaylist(track) }
-                    }
-                    if let onOpenCollection {
-                        if let albumId = track.resolvedAlbumId {
-                            option("查看专辑", icon: "square.stack", detail: track.album) {
-                                onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album, cover: track.coverUrlLarge ?? track.coverUrl))
+                    ForEach(track.resolvedArtists, id: \.self) { artist in
+                        if let id = artist.id, !id.isEmpty {
+                            option("查看歌手", icon: "person", detail: artist.name) {
+                                onOpenCollection(.artist(source: track.catalogSource, id: id, title: artist.name))
                             }
                         }
-                        ForEach(track.resolvedArtists, id: \.self) { artist in
-                            if let id = artist.id, !id.isEmpty {
-                                option("查看歌手", icon: "person", detail: artist.name) {
-                                    onOpenCollection(.artist(source: track.catalogSource, id: id, title: artist.name))
-                                }
-                            }
-                        }
-                    }
-                    if let onRemoveFromPlaylist {
-                        Divider()
-                        option("移出此歌单", icon: "minus.circle", destructive: true, action: onRemoveFromPlaylist)
                     }
                 }
-                .padding(EnjoyLayout.margin)
+                if let onRemoveFromPlaylist {
+                    Divider()
+                    option("移出此歌单", icon: "minus.circle", destructive: true, action: onRemoveFromPlaylist)
+                }
             }
-            .background { PosterBackground(url: track.thumbnailCoverURL).ignoresSafeArea() }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 
     private func option(_ title: String, icon: String, detail: String? = nil, destructive: Bool = false,

@@ -9,7 +9,6 @@ struct LibraryView: View {
     var onOpenCollection: (CollectionRoute) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var showListeningReport = false
 
     private var accentColor: Color {
         account.accentPreset.color(for: colorScheme)
@@ -98,8 +97,8 @@ struct LibraryView: View {
                     .enjoyGlassGroup()
                     .padding(.horizontal, EnjoyLayout.margin)
 
-                    Button {
-                        showListeningReport = true
+                    NavigationLink {
+                        ListeningReportView()
                     } label: {
                         HStack(spacing: EnjoyLayout.rowGap) {
                             Image(systemName: "chart.bar.xaxis").enjoyIcon(.action).foregroundStyle(accentColor)
@@ -172,10 +171,6 @@ struct LibraryView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $showListeningReport) {
-            ListeningReportView()
-                .environment(account)
-        }
     }
 
     private func categoryTile(icon: String, title: String, count: String) -> some View {
@@ -412,6 +407,7 @@ private struct UserPlaylistDetailView: View {
     @State private var showRename = false
     @State private var renameText = ""
     @State private var showDeleteConfirm = false
+    @State private var deleteAfterDismiss = false
 
     private var playlist: UserPlaylist? {
         account.library.playlists.first { $0.id == playlistId }
@@ -436,16 +432,19 @@ private struct UserPlaylistDetailView: View {
                 try await account.renamePlaylist(id: playlistId, name: name)
             }
         }
-        .confirmationDialog("确定删除此歌单？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button("删除歌单", role: .destructive) {
-                Task {
-                    await account.deletePlaylist(id: playlistId)
-                    dismiss()
-                }
+        .sheet(isPresented: $showDeleteConfirm, onDismiss: {
+            guard deleteAfterDismiss else { return }
+            deleteAfterDismiss = false
+            Task {
+                await account.deletePlaylist(id: playlistId)
+                if playlist == nil { dismiss() }
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除「\(playlist?.name ?? "此歌单")」后无法恢复，已收藏的歌曲会保留。")
+        }) {
+            PanelConfirmation(title: "删除歌单？",
+                              message: "删除「\(playlist?.name ?? "此歌单")」后无法恢复，已收藏的歌曲会保留。",
+                              confirm: "删除歌单", coverURL: playlist?.tracks.first?.thumbnailCoverURL) {
+                deleteAfterDismiss = true
+            }
         }
     }
 }

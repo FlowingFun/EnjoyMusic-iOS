@@ -19,9 +19,12 @@ struct PlayerView: View {
     #endif
     @AppStorage(PlayerPreview.key) private var previewLines = PlayerPreview.defaultCount
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var showQueueSheet = false
-    @State private var showQualitySheet = false
-    @State private var showMoreSheet = false
+    private enum Panel: String, Identifiable {
+        case queue, quality, more
+        var id: String { rawValue }
+    }
+    @State private var panel: Panel?
+    @State private var pendingAction: (() -> Void)?
     @State private var isScrubbing = false
     private enum DragIntent { case edgeBack, pullDown, skip, ignore }
     @State private var dragIntent: DragIntent?
@@ -81,57 +84,40 @@ struct PlayerView: View {
                         .transition(.opacity)
                 }
 
-                if anySheetOpen {
-                    Color.black.opacity(0.32)
-                        .ignoresSafeArea()
-                        .onTapGesture { closeSheet() }
-                        .transition(.opacity)
-                        .zIndex(29)
-                }
-                if showQueueSheet {
-                    PlayerQueueSheet {
-                        closeSheet()
-                    }
-                    .environment(player)
-                    .transition(sheetTransition)
-                    .zIndex(30)
-                }
-
-                if showQualitySheet {
-                    PlayerQualitySheet {
-                        closeSheet()
-                    }
-                    .environment(player)
-                    .transition(sheetTransition)
-                    .zIndex(31)
-                }
-
-                if showMoreSheet, let track {
-                    PlayerMoreSheet(
-                        track: track,
-                        onAddToPlaylist: onAddToPlaylist,
-                        onNavigateCollection: onNavigateCollection,
-                        onClose: {
-                            closeSheet()
-                        }
-                    )
-                    .environment(account)
-                    .environment(player)
-                    .transition(sheetTransition)
-                    .zIndex(32)
-                }
             }
             .frame(width: screen.size.width, height: screen.size.height)
             .background {
                 PlayerBackdrop(immersive: isImmersive, lyrics: showFullLyrics)
                     .ignoresSafeArea()
             }
-            .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.32), value: anySheetOpen)
             .offset(dragOffset)
             .simultaneousGesture(dismissGesture(screen: screen))
             .onChange(of: dragging) { _, active in
                 // GestureState also resets when a scroll view or the system cancels a drag.
                 if !active && !finishingDismissal { resetDrag() }
+            }
+        }
+        .sheet(item: $panel, onDismiss: {
+            // Wait for UIKit to finish dismissing before presenting a playlist
+            // picker or popping the player and pushing a collection.
+            let action = pendingAction
+            pendingAction = nil
+            action?()
+        }) { selection in
+            switch selection {
+            case .queue:
+                PlayerQueueSheet { panel = nil }
+            case .quality:
+                PlayerQualitySheet { panel = nil }
+            case .more:
+                if let track {
+                    PlayerMoreSheet(
+                        track: track,
+                        onAddToPlaylist: { item in pendingAction = { onAddToPlaylist(item) } },
+                        onNavigateCollection: { route in pendingAction = { onNavigateCollection(route) } },
+                        onClose: { panel = nil }
+                    )
+                }
             }
         }
         .onChange(of: player.lyrics.isEmpty) { _, empty in
@@ -141,19 +127,7 @@ struct PlayerView: View {
         }
     }
 
-    private var anySheetOpen: Bool {
-        showQueueSheet || showQualitySheet || showMoreSheet
-    }
-
-    private var sheetTransition: AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
-    }
-
-    private func closeSheet() {
-        showQueueSheet = false
-        showQualitySheet = false
-        showMoreSheet = false
-    }
+    private var anySheetOpen: Bool { panel != nil }
 
     // MARK: - Main Stage
 
@@ -218,7 +192,7 @@ struct PlayerView: View {
                 }
                 PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
                                  isLightTone: isLightTone, hint: modeHintText,
-                                 showQuality: { showQualitySheet = true },
+                                 showQuality: { panel = .quality },
                                  isScrubbing: $isScrubbing)
                     .id(track.id)
                     .padding(.top, showFullLyrics || landscape ? 0 : (count > 0 ? 8 : 26))
@@ -312,11 +286,7 @@ struct PlayerView: View {
             Image(systemName: "chevron.down")
                 .enjoyIcon(.compact)
                 .foregroundStyle(inkColor)
-                .frame(width: 36, height: 36)
-                .background(EnjoyTheme.pageBase(for: appColorScheme).opacity(0.64), in: Circle())
-                .modifier(PlayerGlassDisc(isLightTone: isLightTone))
-                .frame(width: 46, height: 46)
-                .contentShape(Circle())
+                .mediaDisc(EnjoyLayout.buttonSide, scheme: appColorScheme, primary: true)
         }
         .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel("收起播放页")
@@ -456,7 +426,7 @@ struct PlayerView: View {
             .accessibilityLabel(account.isFavorite(track) ? "取消收藏" : "收藏歌曲")
 
             Button {
-                showMoreSheet = true
+                panel = .more
             } label: {
                 Image(systemName: "ellipsis")
                     .enjoyIcon(.action)
@@ -601,7 +571,7 @@ struct PlayerView: View {
             .opacity(player.canGoForward ? 1 : 0.4)
             Spacer(minLength: 0)
             transportKey("list.bullet", diameter: 45, size: 21, weight: .heavy, label: "播放队列") {
-                showQueueSheet = true
+                panel = .queue
             }
         }
     }

@@ -166,25 +166,14 @@ struct CollectionDetailView: View {
             }
         }
         .sheet(isPresented: $showDescription) {
-            NavigationStack {
-                ScrollView {
-                    Text(descriptionText)
-                        .font(EnjoyType.row)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .lineSpacing(6)
-                        .padding(22)
-                }
-                .background { PosterBackground(cover: decodedHeroImage, url: heroImageURL ?? avatarFallbackURL).ignoresSafeArea() }
-                .navigationTitle(displayTitle.isEmpty ? "简介" : displayTitle)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { showDescription = false }
-                    }
-                }
+            FrostedPanel(title: displayTitle.isEmpty ? "简介" : displayTitle,
+                         cover: decodedHeroImage, coverURL: heroImageURL ?? avatarFallbackURL) {
+                Text(descriptionText)
+                    .font(EnjoyType.row)
+                    .lineSpacing(6)
+                    .padding(.horizontal, 4)
+                    .textSelection(.enabled)
             }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
         }
         .task {
             if page == nil { await load() } else { isLoading = false }

@@ -209,23 +209,23 @@ struct MarqueeTitleText: View {
     }
 }
 
-// MARK: - Player controls
+// MARK: - Shared frosted sheets
 
-/// 36pt optical glass disc matching `frontend/mobile.css` lines 1363-1449.
-struct PlayerGlassDisc: ViewModifier {
-    var isLightTone: Bool = false
-
-    func body(content: Content) -> some View {
-        content.enjoyGlassCircle().environment(\.colorScheme, isLightTone ? .light : .dark)
+// The system recomputes the detent on rotation and in split view. When
+// height is scarce (e.g. iPhone landscape), only the large detent remains.
+private struct PanelHeight: CustomPresentationDetent {
+    static func height(in context: Context) -> CGFloat? {
+        guard context.maxDetentValue >= 500 else { return nil }
+        return context.maxDetentValue * 0.56
     }
 }
 
 struct PlayerFrostedSheetContainer<Content: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(PlaybackEngine.self) private var player
+    @Environment(PlaybackEngine.self) private var player: PlaybackEngine?
     @Environment(\.colorScheme) private var scheme
-    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.24)))
-    private var pull: CGFloat = 0
+    @Environment(\.verticalSizeClass) private var verticalSize
+    var cover: UIImage? = nil
+    var coverURL: URL? = nil
     let onClose: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -234,54 +234,189 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
             Capsule()
                 .fill(.primary.opacity(0.26))
                 .frame(width: 36, height: 5)
-                .frame(maxWidth: .infinity, minHeight: 28)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 4, coordinateSpace: .global)
-                        .updating($pull) { value, state, _ in
-                            state = max(0, value.translation.height)
-                        }
-                        .onEnded { value in
-                            if value.translation.height > 72 ||
-                                (value.translation.height > 14 && value.predictedEndTranslation.height > 145) {
-                                onClose()
-                            }
-                        }
-                )
+                .frame(maxWidth: .infinity, minHeight: verticalSize == .compact ? 18 : 28)
                 .accessibilityHidden(true)
             content()
         }
-        .frame(maxWidth: 580)
+        .frame(maxWidth: 580, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(EnjoyTheme.ink(scheme))
         .background {
-            PosterBackground(cover: player.currentCoverImage, url: player.currentTrack?.thumbnailCoverURL)
+            PosterBackground(
+                cover: cover ?? (coverURL == nil ? player?.currentCoverImage : nil),
+                url: coverURL ?? (cover == nil ? player?.currentTrack?.thumbnailCoverURL : nil)
+            )
                 .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
                 .opacity(0.94)
                 .padding(1)
         }
         .enjoyGlass(cornerRadius: 30)
         .padding(.horizontal, 10)
-        .padding(.bottom, 10)
-        .offset(y: reduceMotion ? 0 : pull)
+        .padding(.bottom, verticalSize == .compact ? 4 : 10)
+        .presentationDetents([.custom(PanelHeight.self), .large])
+        .presentationContentInteraction(.scrolls)
+        .presentationCompactAdaptation(.sheet)
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(0)
+        .presentationBackground(.clear)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onClose)
     }
 }
 
 struct PlayerSheetCloseButton: View {
+    @Environment(\.colorScheme) private var scheme
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .enjoyIcon(.small)
-                .foregroundStyle(.primary)
-                .frame(width: 34, height: 34)
-                .enjoyGlassCircle()
-                .enjoyButtonTarget()
+                .enjoyIcon(.compact)
+                .foregroundStyle(EnjoyTheme.ink(scheme))
+                .mediaDisc(EnjoyLayout.buttonSide, scheme: scheme, primary: true)
         }
         .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel("关闭")
+    }
+}
+
+struct FrostedPanel<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSize
+    let title: String
+    var subtitle: String? = nil
+    var cover: UIImage? = nil
+    var coverURL: URL? = nil
+    var busy = false
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        PlayerFrostedSheetContainer(cover: cover, coverURL: coverURL, onClose: close) {
+            HStack(spacing: 12) {
+                if let subtitle {
+                    CoverImage(url: coverURL, cornerRadius: 10)
+                        .frame(width: 45, height: 45)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        heading
+                        Text(subtitle).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                } else {
+                    heading
+                }
+                Spacer(minLength: 0)
+                PlayerSheetCloseButton(action: close).disabled(busy)
+            }
+            .padding(.leading, EnjoyLayout.margin)
+            .padding(.trailing, 10)
+            .padding(.bottom, verticalSize == .compact ? 5 : 12)
+            .fixedSize(horizontal: false, vertical: true)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    content()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 18)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .interactiveDismissDisabled(busy)
+    }
+
+    private var heading: some View {
+        Text(title).font(EnjoyType.section).lineLimit(verticalSize == .compact ? 1 : 2).accessibilityAddTraits(.isHeader)
+    }
+
+    private func close() {
+        if !busy { dismiss() }
+    }
+}
+
+struct PanelChoice: View {
+    let title: String
+    var detail: String? = nil
+    var icon: String? = nil
+    var swatch: Color? = nil
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if let swatch {
+                    Circle().fill(swatch).frame(width: 22, height: 22)
+                        .overlay(Circle().strokeBorder(.primary.opacity(0.09), lineWidth: 0.5))
+                } else if let icon {
+                    Image(systemName: icon).enjoyIcon(.action).frame(width: 24)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(EnjoyType.row.weight(.medium))
+                    if let detail {
+                        Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if selected { Image(systemName: "checkmark").enjoyIcon(.compact) }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(minHeight: detail == nil ? 50 : 60)
+            .background(Color.primary.opacity(selected ? 0.10 : 0.035), in: RoundedRectangle(cornerRadius: 17))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct PanelAction: View {
+    let title: String
+    var busy = false
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Text(title).font(EnjoyType.title).opacity(busy ? 0 : 1)
+                if busy { AudioWaveView() }
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .enjoyGlass(cornerRadius: 24, interactive: true)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .disabled(busy || !enabled)
+        .accessibilityLabel(busy ? "正在处理" : title)
+    }
+}
+
+struct PanelConfirmation: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let message: String
+    let confirm: String
+    var coverURL: URL? = nil
+    let action: () -> Void
+
+    var body: some View {
+        FrostedPanel(title: title, coverURL: coverURL) {
+            Text(message)
+                .font(EnjoyType.row)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .padding(.bottom, 12)
+            HStack(spacing: 12) {
+                PanelAction(title: "取消") { dismiss() }
+                PanelAction(title: confirm) {
+                    dismiss()
+                    action()
+                }
+            }
+        }
     }
 }
 
@@ -393,7 +528,6 @@ struct PlayerQueueSheet: View {
                             .padding(.horizontal, 10)
                             .padding(.bottom, 14)
                         }
-                        .frame(maxHeight: min(380, CGFloat(player.queue.count) * (rowHeight + 2) + 14))
                         .scrollBounceBehavior(.basedOnSize)
                         .onChange(of: player.queueIndices, initial: true) {
                             if player.queue.indices.contains(player.currentIndex) {
@@ -412,63 +546,20 @@ struct PlayerQualitySheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        PlayerFrostedSheetContainer(onClose: onClose) {
-            VStack(spacing: 8) {
-                HStack {
-                    Text("音乐品质")
-                        .font(EnjoyType.section)
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    PlayerSheetCloseButton(action: onClose)
+        FrostedPanel(title: "音乐品质") {
+            ForEach(AudioQuality.allCases, id: \.rawValue) { q in
+                PanelChoice(title: q.label, detail: q.detail,
+                            icon: q == .original ? "waveform" : "music.note", selected: player.quality == q) {
+                    player.switchQuality(to: q)
+                    onClose()
                 }
-                .padding(.leading, EnjoyLayout.margin)
-                .padding(.trailing, 8)
-
-                VStack(spacing: 8) {
-                    ForEach(AudioQuality.allCases, id: \.rawValue) { q in
-                        let selected = player.quality == q
-                        Button {
-                            player.switchQuality(to: q)
-                            onClose()
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: q == .original ? "waveform" : "music.note")
-                                    .enjoyIcon(.action)
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 24)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(q.label)
-                                        .font(EnjoyType.title)
-                                        .foregroundStyle(.primary)
-                                    Text(q.detail)
-                                        .font(EnjoyType.metadata)
-                                        .foregroundStyle(.primary.opacity(0.74))
-                                }
-                                Spacer()
-                                if selected {
-                                    Image(systemName: "checkmark")
-                                        .enjoyIcon(.compact)
-                                        .foregroundStyle(.primary)
-                                }
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 60)
-                            .background(
-                                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                    .fill(selected ? Color.primary.opacity(0.10) : Color.primary.opacity(0.035))
-                            )
-                        }
-                        .buttonStyle(EnjoyPressStyle())
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 16)
             }
         }
     }
 }
 
 struct PlayerMoreSheet: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
 
@@ -499,11 +590,10 @@ struct PlayerMoreSheet: View {
                             Image(systemName: "chevron.left")
                                 .enjoyIcon(.compact)
                                 .foregroundStyle(.primary)
-                                .frame(width: 34, height: 34)
-                                .enjoyGlassCircle()
-                                .enjoyButtonTarget()
+                                .mediaDisc(EnjoyLayout.buttonSide, scheme: scheme, primary: true)
                         }
                         .buttonStyle(EnjoyPressStyle(compact: true))
+                        .accessibilityLabel("返回")
                     }
                     Text(headerTitle)
                         .font(EnjoyType.section)
@@ -515,18 +605,21 @@ struct PlayerMoreSheet: View {
                 .padding(.leading, subPage == .root ? EnjoyLayout.margin : 8)
                 .padding(.trailing, 8)
 
-                Group {
-                    switch subPage {
-                    case .root: rootOptions
-                    case .artists: artistOptions
-                    case .info: infoContent
-                    case .appearance: appearanceOptions
+                ScrollView {
+                    Group {
+                        switch subPage {
+                        case .root: rootOptions
+                        case .artists: artistOptions
+                        case .info: infoContent
+                        case .appearance: appearanceOptions
+                        }
                     }
+                    .id(subPage)
+                    .transition(reduceMotion ? .opacity : .push(from: subPage == .root ? .leading : .trailing))
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 16)
                 }
-                .id(subPage)
-                .transition(reduceMotion ? .opacity : .push(from: subPage == .root ? .leading : .trailing))
-                .padding(.horizontal, 14)
-                .padding(.bottom, 16)
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
     }
@@ -613,30 +706,10 @@ struct PlayerMoreSheet: View {
     private var appearanceOptions: some View {
         VStack(spacing: 8) {
             ForEach(PlayerAppearance.allCases, id: \.rawValue) { style in
-                let selected = account.playerAppearance == style
-                Button {
+                PanelChoice(title: style.label, selected: account.playerAppearance == style) {
                     Task { await account.updatePlayerAppearance(style) }
                     onClose()
-                } label: {
-                    HStack {
-                        Text(style.label)
-                            .font(EnjoyType.row)
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        if selected {
-                            Image(systemName: "checkmark")
-                                .enjoyIcon(.compact)
-                                .foregroundStyle(.primary)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 54)
-                    .background(
-                        RoundedRectangle(cornerRadius: 17, style: .continuous)
-                            .fill(selected ? Color.primary.opacity(0.10) : Color.primary.opacity(0.035))
-                    )
                 }
-                .buttonStyle(EnjoyPressStyle())
             }
         }
     }

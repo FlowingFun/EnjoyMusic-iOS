@@ -34,9 +34,17 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
         } else if screen.hasPrefix("album") {
             _homeRoutes = State(initialValue: [.album(source: "demo", id: "0", title: "风停以前")])
         }""")
+seed("Views/LibraryView.swift", "struct LibraryView: View {", """struct LibraryView: View {
+    @State private var previewReport = false
+""")
+seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)', """        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $previewReport) { ListeningReportView() }
+        .task { previewReport = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "report" }""")
 seed("Views/SettingsView.swift", "cacheLimitMB = await AudioCacheManager.shared.limitMB", """let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
-            if screen == "password" { showPasswordSheet = true }
-            if screen == "nickname" { showNicknameSheet = true }
+            if let screen {
+                if screen.hasSuffix("-wide") { try? await Task.sleep(for: .seconds(1)) }
+                panel = Panel(rawValue: screen.components(separatedBy: "-").first ?? "")
+            }
             cacheLimitMB = await AudioCacheManager.shared.limitMB""")
 seed("Views/LoginView.swift", ".sheet(isPresented: $showServerSettings)", """.task {
             if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "login-server" {
@@ -60,9 +68,9 @@ seed("Views/MainTabView.swift", ".sheet(item: $playlistPickerTrack)", """.task {
         .sheet(item: $playlistPickerTrack)""")
 seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task {
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
-            if scene == "queue" { showQueueSheet = true }
-            if scene == "quality-dark" { showQualitySheet = true }
-            if scene == "more" { showMoreSheet = true }
+            if scene == "queue" { panel = .queue }
+            if scene == "quality-dark" { panel = .quality }
+            if scene == "more" { panel = .more }
             guard scene == "motion" else { return }
             let marker = URL.documentsDirectory.appending(path: "record-motion")
             for _ in 0..<180 {
@@ -70,12 +78,12 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
                 try? await Task.sleep(for: .milliseconds(250))
             }
             try? await Task.sleep(for: .seconds(1))
-            for panel in 0..<3 {
-                if panel == 0 { showQueueSheet = true }
-                if panel == 1 { showQualitySheet = true }
-                if panel == 2 { showMoreSheet = true }
+            for index in 0..<3 {
+                if index == 0 { panel = .queue }
+                if index == 1 { panel = .quality }
+                if index == 2 { panel = .more }
                 try? await Task.sleep(for: .seconds(1.7))
-                closeSheet()
+                panel = nil
                 try? await Task.sleep(for: .seconds(1))
             }
         }

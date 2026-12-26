@@ -65,6 +65,15 @@ struct SimulatorGallery: App {
         return screen.hasPrefix("recommend") ? GalleryProtocol.recommendations : GalleryProtocol.home
     }
 
+    private var initialTab: MainTab {
+        if screen == "report" { return .library }
+        let panel = screen.components(separatedBy: "-").first ?? ""
+        if ["password", "nickname", "accent", "appearance", "cache", "logout", "settings"].contains(panel) {
+            return .settings
+        }
+        return MainTab(rawValue: screen) ?? .home
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -75,8 +84,7 @@ struct SimulatorGallery: App {
                 } else if screen.hasPrefix("login") {
                     LoginView(initialAlbum: screen == "login-jj" ? .jj : nil).environment(account)
                 } else {
-                    MainTabView(initialTab: ["password", "nickname", "settings-dark"].contains(screen) ? .settings : (MainTab(rawValue: screen) ?? .home),
-                                initialHome: previewHome)
+                    MainTabView(initialTab: initialTab, initialHome: previewHome)
                         .environment(account)
                         .environment(player)
                 }
@@ -84,6 +92,9 @@ struct SimulatorGallery: App {
                 .dynamicTypeSize(screen.hasSuffix("-large") ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
                 .onAppear {
+                    if screen.hasSuffix("-wide"), let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                    }
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
                     try? Data().write(to: ready, options: .atomic)
                 }
@@ -145,6 +156,15 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         let data: Data
         let type: String
         switch url.path {
+        case "/api/account/listening":
+            let ranks = Self.tracks.map { track in
+                ListeningRank(name: track.title, artist: track.artist, ms: 900000, plays: 5, completed: 4, skipped: 1)
+            }
+            data = try! JSONEncoder().encode(ListeningReportResponse(
+                config: ListeningConfig(revision: 1, enabled: true),
+                totals: ListeningTotals(ms: 3600000, plays: 20, completed: 16, skipped: 4),
+                days: 4, tracks: ranks, artists: [], albums: [], months: []))
+            type = "application/json"
         case "/api/account/invites":
             let now = Int64(Date().timeIntervalSince1970)
             let records = [InviteRecord.Status.active, .used, .revoked, .expired].enumerated().map { i, state in
