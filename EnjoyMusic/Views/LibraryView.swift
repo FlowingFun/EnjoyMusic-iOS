@@ -16,15 +16,15 @@ struct LibraryView: View {
     }
 
     private var savedAlbums: [SavedCollection] {
-        account.library.collections.filter { $0.kind == "album" }
+        account.collectionIndex["album"]
     }
 
     private var savedArtists: [SavedCollection] {
-        account.library.collections.filter { $0.kind == "artist" }
+        account.collectionIndex["artist"]
     }
 
     private var savedPlaylists: [SavedCollection] {
-        account.library.collections.filter { $0.kind == "playlist" }
+        account.collectionIndex["playlist"]
     }
 
     var body: some View {

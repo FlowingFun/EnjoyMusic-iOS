@@ -213,8 +213,12 @@ final class APIClient: @unchecked Sendable {
         try await sendNoContent(path: "/api/account/logout", method: "POST")
     }
 
-    func fetchAccountState() async throws -> AccountStateResponse {
-        try await send(path: "/api/account/state")
+    func fetchAccountState(known: [String: Int64]) async throws -> AccountStateResponse {
+        let query = known.keys.sorted().compactMap { key -> URLQueryItem? in
+            guard let revision = known[key], revision > 0 else { return nil }
+            return URLQueryItem(name: key, value: String(revision))
+        }
+        return try await send(path: "/api/account/state", query: query)
     }
 
     func putSection<T: Encodable>(key: String, revision: Int64, data: T) async throws -> RevisionResponse {

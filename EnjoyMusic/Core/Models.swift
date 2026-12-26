@@ -361,6 +361,29 @@ struct UserPlaylist: Codable, Identifiable, Equatable, Hashable, Sendable {
     var tracks: [Track]
 }
 
+/// Preserve server order in each library tab. Rebuild only on library writes.
+struct CollectionIndex: Sendable {
+    private struct Key: Hashable {
+        let kind: String
+        let source: String
+        let id: String
+    }
+
+    private let groups: [String: [SavedCollection]]
+    private let keys: Set<Key>
+
+    init(_ items: [SavedCollection] = []) {
+        groups = Dictionary(grouping: items, by: \.kind)
+        keys = Set(items.lazy.map { Key(kind: $0.kind, source: $0.source, id: $0.id) })
+    }
+
+    subscript(kind: String) -> [SavedCollection] { groups[kind] ?? [] }
+
+    func contains(kind: String, source: String, id: String) -> Bool {
+        keys.contains(Key(kind: kind, source: source, id: id))
+    }
+}
+
 struct LibrarySectionData: Codable, Equatable, Sendable {
     var collections: [SavedCollection]
     var playlists: [UserPlaylist]

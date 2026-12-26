@@ -21,7 +21,10 @@ final class AccountStore {
         }
     }
     var recent: [Track] = []
-    var library = LibrarySectionData()
+    private(set) var collectionIndex = CollectionIndex()
+    var library = LibrarySectionData() {
+        didSet { collectionIndex = CollectionIndex(library.collections) }
+    }
     var savedQueue: QueueSectionData?
     var settings = SettingsSectionData()
 
@@ -217,34 +220,41 @@ final class AccountStore {
         defer { isSyncing = false }
 
         let session = api.token
-        let response = try await api.fetchAccountState()
+        let known = revisions
+        let response = try await api.fetchAccountState(known: known)
         guard let token = session, token == api.token else { throw CancellationError() }
         if user != response.user {
             user = response.user
             KeychainStore.save(token: token, user: response.user)
         }
-        applySections(response.sections)
+        applySections(response.sections, requested: known)
         lastLoadedAt = Date()
     }
 
-    private func applySections(_ sections: AccountSectionsResponse) {
-        if let env = sections.favorites {
+    private func applySections(_ sections: AccountSectionsResponse, requested: [String: Int64]) {
+        // An omitted section is unchanged. A late response must not undo a local
+        // write or a newer refresh that finished while this request was in flight.
+        func shouldApply(_ key: String, _ revision: Int64) -> Bool {
+            let current = revisions[key] ?? 0
+            return revision > current || (revision != current && revisions[key] == requested[key])
+        }
+        if let env = sections.favorites, shouldApply("favorites", env.revision) {
             revisions["favorites"] = env.revision
             favorites = env.data ?? []
         }
-        if let env = sections.recent {
+        if let env = sections.recent, shouldApply("recent", env.revision) {
             revisions["recent"] = env.revision
             recent = env.data ?? []
         }
-        if let env = sections.library {
+        if let env = sections.library, shouldApply("library", env.revision) {
             revisions["library"] = env.revision
             library = env.data ?? LibrarySectionData()
         }
-        if let env = sections.queue, env.revision >= (revisions["queue"] ?? 0) {
+        if let env = sections.queue, shouldApply("queue", env.revision) {
             revisions["queue"] = env.revision
             savedQueue = env.data
         }
-        if let env = sections.settings {
+        if let env = sections.settings, shouldApply("settings", env.revision) {
             revisions["settings"] = env.revision
             settings = env.data ?? SettingsSectionData()
         }
@@ -324,7 +334,7 @@ final class AccountStore {
     // MARK: - Library (Playlists & Saved Collections)
 
     func isCollectionSaved(kind: String, source: String, id: String) -> Bool {
-        library.collections.contains { $0.kind == kind && $0.source == source && $0.id == id }
+        collectionIndex.contains(kind: kind, source: source, id: id)
     }
 
     func toggleSavedCollection(_ item: SavedCollection) async {
