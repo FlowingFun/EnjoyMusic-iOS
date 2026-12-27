@@ -19,6 +19,7 @@
 		6272A0BF4F6C70B2C96D364F /* AudioCacheManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D52F1A43EEEBC3FBDBDB856 /* AudioCacheManager.swift */; };
 		4E28F23F0826851A7CF85F2A /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69C91650B3CEFE7736B95BB3 /* KeychainStore.swift */; };
 		BF7B4851C78089F26A554C14 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6881274486C692B0AD50738 /* Models.swift */; };
+		92A8E5B13327759698F00F02 /* ArtworkSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1BEA6C8C992DC4BA13DE224 /* ArtworkSizing.swift */; };
 		3A9B474D1A55D63DFCE719AE /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183B62CC0A4785046987D428 /* PlaybackEngine.swift */; };
 		F653685A33C23EF27AEFE48C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A34B794553868C370D6A03 /* Theme.swift */; };
 		A6F48989E4692D05A89E6E3E /* EnjoyMusicApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7510B3DD86BCCB59F2A6F993 /* EnjoyMusicApp.swift */; };
@@ -49,6 +50,7 @@
 		6D52F1A43EEEBC3FBDBDB856 /* AudioCacheManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioCacheManager.swift"; sourceTree = "<group>"; };
 		69C91650B3CEFE7736B95BB3 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeychainStore.swift"; sourceTree = "<group>"; };
 		B6881274486C692B0AD50738 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models.swift"; sourceTree = "<group>"; };
+		E1BEA6C8C992DC4BA13DE224 /* ArtworkSizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ArtworkSizing.swift"; sourceTree = "<group>"; };
 		183B62CC0A4785046987D428 /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackEngine.swift"; sourceTree = "<group>"; };
 		96A34B794553868C370D6A03 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
 		7510B3DD86BCCB59F2A6F993 /* EnjoyMusicApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EnjoyMusicApp.swift"; sourceTree = "<group>"; };
@@ -110,6 +112,7 @@
 				6D52F1A43EEEBC3FBDBDB856 /* AudioCacheManager.swift */,
 				69C91650B3CEFE7736B95BB3 /* KeychainStore.swift */,
 				B6881274486C692B0AD50738 /* Models.swift */,
+				E1BEA6C8C992DC4BA13DE224 /* ArtworkSizing.swift */,
 				183B62CC0A4785046987D428 /* PlaybackEngine.swift */,
 				96A34B794553868C370D6A03 /* Theme.swift */,
 			);
@@ -236,6 +239,7 @@
 				6272A0BF4F6C70B2C96D364F /* AudioCacheManager.swift in Sources */,
 				4E28F23F0826851A7CF85F2A /* KeychainStore.swift in Sources */,
 				BF7B4851C78089F26A554C14 /* Models.swift in Sources */,
+				92A8E5B13327759698F00F02 /* ArtworkSizing.swift in Sources */,
 				3A9B474D1A55D63DFCE719AE /* PlaybackEngine.swift in Sources */,
 				F653685A33C23EF27AEFE48C /* Theme.swift in Sources */,
 				A6F48989E4692D05A89E6E3E /* EnjoyMusicApp.swift in Sources */,
@@ -305,7 +309,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.31;
+				MARKETING_VERSION = 1.1.32;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;
@@ -327,7 +331,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.31;
+				MARKETING_VERSION = 1.1.32;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;

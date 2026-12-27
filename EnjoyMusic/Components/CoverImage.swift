@@ -1,14 +1,37 @@
 import CoreImage
-import ImageIO
 import SwiftUI
 
-/// Decode only the pixels the view can display. Sharing tasks avoids duplicate
-/// downloads when the player, detail page and lock screen need the same image.
+// NSCache synchronizes lookup and insertion. Only immutable UIImages cross
+// this boundary. No download, decoding or image processing in a view body.
+private final class ArtworkMemory: @unchecked Sendable {
+    private let tiles = NSCache<NSString, UIImage>()
+    private let posters = NSCache<NSString, UIImage>()
+
+    init() {
+        // Paging through a few full-size posters must not evict the song list.
+        tiles.totalCostLimit = 18 * 1024 * 1024
+        tiles.countLimit = 192
+        posters.totalCostLimit = 30 * 1024 * 1024
+        posters.countLimit = 8
+    }
+
+    private func cache(_ pixels: Int) -> NSCache<NSString, UIImage> {
+        pixels <= 576 ? tiles : posters
+    }
+
+    func image(_ url: URL, pixels: Int) -> UIImage? {
+        cache(pixels).object(forKey: "\(pixels):\(url.absoluteString)" as NSString)
+    }
+
+    func insert(_ image: UIImage, url: URL, pixels: Int, cost: Int) {
+        cache(pixels).setObject(image, forKey: "\(pixels):\(url.absoluteString)" as NSString, cost: cost)
+    }
+}
+
 actor ArtworkStore {
     static let shared = ArtworkStore()
-    private let cache = NSCache<NSString, UIImage>()
+    private nonisolated let memory = ArtworkMemory()
     private var downloads: [URL: Task<Data?, Never>] = [:]
-    private var pending: [String: Task<UIImage?, Never>] = [:]
 
     private lazy var blurContext = CIContext(options: [.cacheIntermediates: false])
     private weak var posterSource: UIImage?
@@ -28,14 +51,15 @@ actor ArtworkStore {
         return image
     }
 
-    private init() {
-        cache.totalCostLimit = 48 * 1024 * 1024
-        cache.countLimit = 200
+    private init() {}
+
+    nonisolated func cachedImage(_ url: URL, pixels: Int) -> UIImage? {
+        memory.image(url, pixels: pixels)
     }
 
-    func cachedImage(_ url: URL) -> UIImage? {
-        for pixels in [1440, 576, 192] {
-            if let hit = cache.object(forKey: "\(pixels):\(url.absoluteString)" as NSString) { return hit }
+    nonisolated func cachedImage(_ url: URL) -> UIImage? {
+        for pixels in [1440, 1200, 576, 384, 192] {
+            if let hit = cachedImage(url, pixels: pixels) { return hit }
         }
         return nil
     }
@@ -55,31 +79,17 @@ actor ArtworkStore {
     }
 
     func image(_ url: URL, pixels: Int = 1440) async -> UIImage? {
-        let key = "\(pixels):\(url.absoluteString)"
-        if let hit = cache.object(forKey: key as NSString) { return hit }
-        if let task = pending[key] { return await task.value }
         guard !Task.isCancelled else { return nil }
+        if let hit = cachedImage(url, pixels: pixels) { return hit }
+        guard let data = await download(url), !Task.isCancelled else { return nil }
 
-        let task = Task<UIImage?, Never> {
-            guard let data = await self.download(url),
-                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: pixels,
-            ]
-            guard let bitmap = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-            else { return nil }
-            return UIImage(cgImage: bitmap)
-        }
-        pending[key] = task
-        let image = await task.value
-        pending[key] = nil
-        if let image, let bitmap = image.cgImage {
-            cache.setObject(image, forKey: key as NSString, cost: bitmap.bytesPerRow * bitmap.height)
-        }
+        // Every visible consumer awaits the shared transfer in its own task.
+        // Skip stale cells after a fling. The check, decode and insert run as
+        // one actor turn so two remaining consumers decode only once.
+        if let hit = cachedImage(url, pixels: pixels) { return hit }
+        guard let bitmap = ArtworkSizing.thumbnail(data, pixels: pixels) else { return nil }
+        let image = UIImage(cgImage: bitmap)
+        memory.insert(image, url: url, pixels: pixels, cost: bitmap.bytesPerRow * bitmap.height)
         return image
     }
 }
@@ -89,6 +99,7 @@ struct CoverImage: View {
     let url: URL?
     var cornerRadius: CGFloat = 11
     var isCircle = false
+    var side: CGFloat? = nil
 
     private struct Request: Hashable {
         let url: URL?
@@ -98,36 +109,55 @@ struct CoverImage: View {
     @State private var loaded: (request: Request, image: UIImage)?
 
     var body: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
+        Group {
+            if cornerRadius == 0 && !isCircle {
+                content // Parent clips the artwork and caption together.
+            } else {
+                content.clipShape(RoundedRectangle(cornerRadius: isCircle ? 999 : cornerRadius,
+                                                  style: isCircle ? .circular : .continuous))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let side {
+            bitmap(side).frame(width: side, height: side)
+        } else {
+            // Only adaptive grids need a layout probe.
+            Color.clear.aspectRatio(1, contentMode: .fit).overlay {
                 GeometryReader { geometry in
-                    let width = geometry.size.width * scale
-                    let request = Request(url: width > 0 ? url : nil, pixels: width <= 192 ? 192 : width <= 576 ? 576 : 1440)
-                    ZStack {
-                        if let loaded, loaded.request == request {
-                            Image(uiImage: loaded.image).resizable().scaledToFill()
-                        } else {
-                            LinearGradient(colors: [.primary.opacity(0.04), .primary.opacity(0.09)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                            Image(systemName: "opticaldisc")
-                                .resizable().scaledToFit()
-                                .foregroundStyle(.secondary.opacity(0.4))
-                                .frame(width: geometry.size.width * 0.42)
-                        }
-                    }
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .task(id: request) {
-                        guard let url, width > 0, loaded?.request != request,
-                              let image = await ArtworkStore.shared.image(url, pixels: request.pixels),
-                              !Task.isCancelled else { return }
-                        loaded = (request, image)
-                    }
+                    bitmap(geometry.size.width)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: isCircle ? 999 : cornerRadius,
-                                        style: isCircle ? .circular : .continuous))
-            .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func bitmap(_ width: CGFloat) -> some View {
+        let request = Request(url: width > 0 ? url : nil, pixels: ArtworkSizing.pixels(for: width, scale: scale))
+        if let loaded, loaded.request == request {
+            Image(uiImage: loaded.image).resizable().scaledToFill()
+        } else if let url = request.url, let hit = ArtworkStore.shared.cachedImage(url, pixels: request.pixels) {
+            Image(uiImage: hit).resizable().scaledToFill()
+        } else {
+            LinearGradient(colors: [.primary.opacity(0.04), .primary.opacity(0.09)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay {
+                    Image(systemName: "opticaldisc")
+                        .resizable().scaledToFit()
+                        .foregroundStyle(.secondary.opacity(0.4))
+                        .frame(width: max(0, width) * 0.42)
+                }
+                .task(id: request) {
+                    guard let url = request.url,
+                          let image = await ArtworkStore.shared.image(url, pixels: request.pixels),
+                          !Task.isCancelled else { return }
+                    loaded = (request, image)
+                }
+        }
     }
 }
 

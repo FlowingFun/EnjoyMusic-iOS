@@ -7,21 +7,23 @@ struct AudioWaveView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let width = min(height * 3 / 14, 4)
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
             let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
-            let width = min(height * 3 / 14, 4)
-            HStack(spacing: width) {
-                ForEach(0..<4, id: \.self) { index in
+            // Keep layout constant while the four bars animate.
+            Canvas { graphics, size in
+                for index in 0..<4 {
                     let phase = cycle - Double(index) * 0.25
                     let rest = index == 1 || index == 2 ? 0.8 : 0.45
                     let scale = reduceMotion ? rest : 0.675 - 0.325 * cos(phase * 2 * .pi)
-                    Capsule()
-                        .fill(color)
-                        .frame(width: width, height: height * CGFloat(scale))
+                    let bar = size.height * CGFloat(scale)
+                    let rect = CGRect(x: CGFloat(2 * index) * width, y: (size.height - bar) / 2,
+                                      width: width, height: bar)
+                    graphics.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(color))
                 }
             }
-            .frame(height: height)
         }
+        .frame(width: width * 7, height: height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("音频动态")
     }
@@ -146,8 +148,13 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
 
         // Observe the existing pan. Do not add a recognizer or send refresh events.
         @objc private func updateWave() {
-            guard let scroll, let control = scroll.refreshControl,
-                  control.isDescendant(of: scroll) else {
+            guard let scroll, let control = scroll.refreshControl else {
+                resetControl()
+                return
+            }
+            let pull = -scroll.contentOffset.y - scroll.adjustedContentInset.top
+            if pull <= 4, !refreshing, wave == nil, styledControl === control { return }
+            guard control.isDescendant(of: scroll) else {
                 resetControl()
                 return
             }
@@ -157,7 +164,6 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
                 previousMask = control.layer.mask
                 control.layer.mask = spinnerMask
             }
-            let pull = -scroll.contentOffset.y - scroll.adjustedContentInset.top
             let dragging = scroll.panGestureRecognizer.state == .changed
             guard refreshing || (dragging && pull > 4) else {
                 wave?.removeFromSuperview()

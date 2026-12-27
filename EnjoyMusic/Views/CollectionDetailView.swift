@@ -40,7 +40,8 @@ struct CollectionDetailView: View {
     @State private var showDescription = false
     @State private var showManagement = false
     @State private var pendingManagement: (() -> Void)?
-    @State private var stickyProgress: Double = 0
+    @State private var showsNavigationTitle = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isImmersive: Bool {
         route.kind != "chart" && colorScheme == .dark
@@ -66,7 +67,6 @@ struct CollectionDetailView: View {
         page?.coverUrl.flatMap(URL.init)
     }
 
-    @State private var artistTrackPage: Int? = 0
     @State private var hotArtistTracks: [Track] = []
     @State private var albumMinutes = 0
 
@@ -105,6 +105,7 @@ struct CollectionDetailView: View {
             let fullWidth = max(proxy.size.width, 320)
             let safeTop = proxy.safeAreaInsets.top
             let posterHeight = min(fullWidth, 430)
+            let titleOffset: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) + 36 : 176
 
             ZStack(alignment: .top) {
                 pageBackdrop
@@ -115,14 +116,12 @@ struct CollectionDetailView: View {
                         // Top scroll tracker
                         Color.clear
                             .frame(height: 0)
-                            .background(
-                                GeometryReader { geo in
-                                    Color.clear.preference(
-                                        key: CollectionScrollOffsetKey.self,
-                                        value: geo.frame(in: .named("collectionScroll")).minY
-                                    )
-                                }
-                            )
+                            // Only crossing the threshold should invalidate page content.
+                            .onGeometryChange(for: Bool.self) { geometry in
+                                -geometry.frame(in: .named("collectionScroll")).minY > titleOffset
+                            } action: { visible in
+                                showsNavigationTitle = visible
+                            }
 
                         if isLoading && page == nil {
                             loadingState(fullWidth: fullWidth, safeTop: safeTop, posterHeight: posterHeight)
@@ -140,30 +139,23 @@ struct CollectionDetailView: View {
                     .frame(width: fullWidth, alignment: .leading)
                     .padding(.bottom, 32)
                 }
-                .clearPosterEdge(usesFullBleedPoster && stickyProgress <= 0.5)
+                .clearPosterEdge(usesFullBleedPoster && !showsNavigationTitle)
                 .coordinateSpace(name: "collectionScroll")
-                .onPreferenceChange(CollectionScrollOffsetKey.self) { val in
-                    // Ignore overscroll and the rest of the list. Only the 72pt
-                    // navigation title fade needs to update this view's state.
-                    let threshold: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) : 140
-                    let progress = Double(max(0, min(1, (-val - threshold) / 72)))
-                    if stickyProgress != progress { stickyProgress = progress }
-                }
             }
             .ignoresSafeArea(.container, edges: .top)
             // Keep UIKit's navigation controller in charge of the back button,
             // interactive pop and cancellation, even when the poster is full bleed.
             .toolbar(.visible, for: .navigationBar)
-            .toolbarBackground(stickyProgress > 0.5 ? Visibility.visible : .hidden, for: .navigationBar)
+            .toolbarBackground(showsNavigationTitle ? Visibility.visible : .hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if stickyProgress > 0 {
-                    ToolbarItem(placement: .principal) {
-                        Text(displayTitle)
-                            .font(EnjoyType.section)
-                            .lineLimit(1)
-                            .opacity(stickyProgress)
-                    }
+                ToolbarItem(placement: .principal) {
+                    Text(displayTitle)
+                        .font(EnjoyType.section)
+                        .lineLimit(1)
+                        .opacity(showsNavigationTitle ? 1 : 0)
+                        .accessibilityHidden(!showsNavigationTitle)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: showsNavigationTitle)
                 }
             }
         }
@@ -203,7 +195,7 @@ struct CollectionDetailView: View {
                 decodedHeroImage = nil
                 return
             }
-            let preview = await ArtworkStore.shared.cachedImage(url)
+            let preview = ArtworkStore.shared.cachedImage(url)
             guard !Task.isCancelled else { return }
             decodedHeroImage = preview
             let image = await ArtworkStore.shared.image(url)
@@ -424,7 +416,7 @@ struct CollectionDetailView: View {
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
-            TrackPages(tracks: hotArtistTracks, position: $artistTrackPage, recommendation: false, onDarkSurface: isImmersive,
+            TrackPages(tracks: hotArtistTracks, recommendation: false, onDarkSurface: isImmersive,
                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
         }
     }
@@ -499,8 +491,7 @@ struct CollectionDetailView: View {
         let coverSide = min(fullWidth * 0.27, 132)
         return VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 16) {
-                CoverImage(url: heroImageURL, cornerRadius: 20)
-                    .frame(width: coverSide, height: coverSide)
+                CoverImage(url: heroImageURL, cornerRadius: 20, side: coverSide)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(page.name).font(EnjoyType.detail).lineLimit(2)
                     if let date = page.releaseDate, !date.isEmpty {
@@ -540,9 +531,7 @@ struct CollectionDetailView: View {
                                 // Reviewed artist without high-res poster -> keep reserved space + circular avatar
                                 ZStack {
                                     Color.clear
-                                    CoverImage(url: avatarFallbackURL, cornerRadius: min(fullWidth * 0.42, 172) / 2)
-                                        .frame(width: min(fullWidth * 0.42, 172), height: min(fullWidth * 0.42, 172))
-                                        .clipShape(Circle())
+                                    CoverImage(url: avatarFallbackURL, isCircle: true, side: min(fullWidth * 0.42, 172))
                                         .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
                                 }
                                 .frame(width: fullWidth, height: posterHeight)
@@ -803,13 +792,6 @@ struct CollectionDetailView: View {
             if page != nil { account.showToast(error.localizedDescription) }
             else { errorMessage = error.localizedDescription }
         }
-    }
-}
-
-private struct CollectionScrollOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
     }
 }
 

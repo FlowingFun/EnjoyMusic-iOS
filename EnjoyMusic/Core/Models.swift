@@ -105,6 +105,11 @@ struct Track: Codable, Identifiable, Equatable, Hashable, Sendable {
 
     var id: String { "\(source)/\(trackId)" }
 
+    func matches(_ other: Track?) -> Bool {
+        guard let other else { return false }
+        return source == other.source && trackId == other.trackId
+    }
+
     var resolvedCoverURL: URL? {
         if let raw = coverUrlLarge, !raw.isEmpty, let u = URL(string: raw) { return u }
         if let raw = coverUrl, !raw.isEmpty, let u = URL(string: raw) { return u }
@@ -139,13 +144,18 @@ struct Track: Codable, Identifiable, Equatable, Hashable, Sendable {
     static func formatTime(ms: Int64) -> String {
         guard ms > 0 else { return "—" }
         let totalSeconds = Int(ms / 1000)
-        return String(format: "%d:%02d", totalSeconds / 60, totalSeconds % 60)
+        return clockString(totalSeconds)
     }
 
     static func formatSeconds(_ seconds: Double) -> String {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
         let total = Int(seconds)
-        return String(format: "%d:%02d", total / 60, total % 60)
+        return clockString(total)
+    }
+
+    private static func clockString(_ total: Int) -> String {
+        let remainder = total % 60
+        return "\(total / 60):\(remainder < 10 ? "0" : "")\(remainder)"
     }
 }
 

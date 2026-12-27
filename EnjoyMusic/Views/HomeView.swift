@@ -3,7 +3,6 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
-    @Environment(\.colorScheme) private var colorScheme
 
     var home: HomeResponse? = nil
     private var page: HomeResponse? { home ?? account.homePage }
@@ -12,12 +11,7 @@ struct HomeView: View {
     var onOpenCollection: (CollectionRoute) -> Void
 
     @State private var isLoading = false
-    @State private var recommendationPage: Int? = 0
     @State private var errorMessage: String?
-
-    private var accentColor: Color {
-        account.accentPreset.color(for: colorScheme)
-    }
 
     var body: some View {
         GeometryReader { geo in
@@ -26,7 +20,9 @@ struct HomeView: View {
                 EnjoyPageBackground()
 
                 WaveRefreshScrollView(onRefresh: { await load() }) {
-                    LazyVStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                    // Keep the four shelves and their horizontal positions mounted.
+                    // Each shelf still creates only the cards near its viewport.
+                    VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                         PageHeading(tab: .home, onOpenProfile: onOpenProfile)
 
                         if page == nil && errorMessage == nil {
@@ -79,8 +75,7 @@ struct HomeView: View {
             LazyHStack(alignment: .top, spacing: EnjoyLayout.margin) {
                 ForEach(albums) { album in
                     Button { open(album) } label: {
-                        CoverImage(url: URL(string: album.coverUrl), cornerRadius: 20)
-                            .frame(width: cardSide, height: cardSide)
+                        CoverImage(url: URL(string: album.coverUrl), cornerRadius: 0, side: cardSide)
                             .overlay(alignment: .bottomLeading) { featuredCaption(album) }
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -88,10 +83,20 @@ struct HomeView: View {
                     .buttonStyle(EnjoyPressStyle())
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
                     .accessibilityHint("打开专辑")
+                    .task(id: album.coverUrl) {
+                        // Warm only the adjacent poster when the user pauses on a card.
+                        guard let index = albums.firstIndex(where: { $0.id == album.id }),
+                              index + 1 < albums.count,
+                              let next = URL(string: albums[index + 1].coverUrl) else { return }
+                        try? await Task.sleep(for: .milliseconds(180))
+                        guard !Task.isCancelled else { return }
+                        _ = await ArtworkStore.shared.image(next)
+                    }
                 }
             }
             .scrollTargetLayout()
         }
+        .frame(height: cardSide)
         .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned)
     }
@@ -137,8 +142,7 @@ struct HomeView: View {
                         let track = recent[index]
                         Button { player.play(tracks: recent, startIndex: index, openPlayer: true) } label: {
                             VStack(alignment: .leading, spacing: 9) {
-                                CoverImage(url: track.resolvedCoverURL, cornerRadius: 12)
-                                    .frame(width: 112, height: 112)
+                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12, side: 112)
                                 Text(track.title).font(EnjoyType.caption).lineLimit(1)
                             }
                             .frame(width: 112, alignment: .leading)
@@ -179,7 +183,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
-            TrackPages(tracks: tracks, position: $recommendationPage, recommendation: true,
+            TrackPages(tracks: tracks, recommendation: true,
                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
         }
     }
@@ -194,11 +198,10 @@ struct HomeView: View {
                             onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                         } label: {
                             VStack(alignment: .leading, spacing: 9) {
-                                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 20)
-                                    .frame(width: 158, height: 158)
+                                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 20, side: 158)
                                 Text(item.name)
                                     .font(EnjoyType.caption)
-                                    .lineLimit(2)
+                                    .lineLimit(2, reservesSpace: true)
                                     .multilineTextAlignment(.leading)
                             }
                             .frame(width: 158, alignment: .leading)
@@ -218,7 +221,6 @@ struct HomeView: View {
         defer { isLoading = false }
         do {
             try await account.loadHome()
-            recommendationPage = 0
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             if page == nil { errorMessage = error.localizedDescription }

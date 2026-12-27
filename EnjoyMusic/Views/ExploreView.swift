@@ -233,8 +233,7 @@ struct ExploreView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
-                                    CoverImage(url: chart.coverUrl.flatMap(URL.init), cornerRadius: EnjoyLayout.coverRadius)
-                                        .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
+                                    CoverImage(url: chart.coverUrl.flatMap(URL.init), cornerRadius: EnjoyLayout.coverRadius, side: EnjoyLayout.coverSide)
 
                                     Text(chart.name)
                                         .font(EnjoyType.title)
@@ -305,15 +304,14 @@ struct ExploreView: View {
                             .font(EnjoyType.section)
                             .padding(.horizontal, EnjoyLayout.margin)
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
+                            LazyHStack(alignment: .top, spacing: 14) {
                                 ForEach(artists) { artist in
                                     Button {
                                         account.addSearchHistory(trimmedQuery)
                                         onOpenCollection(.artist(source: artist.source, id: artist.id, title: artist.name, cover: artist.coverUrl))
                                     } label: {
                                         VStack(spacing: 8) {
-                                            CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true)
-                                                .frame(width: 88, height: 88)
+                                            CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true, side: 88)
                                             Text(artist.name)
                                                 .font(EnjoyType.caption)
                                                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
@@ -335,25 +333,22 @@ struct ExploreView: View {
                             .font(EnjoyType.section)
                             .padding(.horizontal, EnjoyLayout.margin)
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
+                            LazyHStack(alignment: .top, spacing: 14) {
                                 ForEach(albums) { album in
                                     Button {
                                         account.addSearchHistory(trimmedQuery)
                                         onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
                                     } label: {
                                         VStack(alignment: .leading, spacing: 6) {
-                                            CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 15)
-                                                .frame(width: 126, height: 126)
+                                            CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 15, side: 126)
                                             Text(album.name)
                                                 .font(EnjoyType.caption)
                                                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                                 .lineLimit(1)
-                                            if let artist = album.artist, !artist.isEmpty {
-                                                Text(artist)
-                                                    .font(EnjoyType.metadata)
-                                                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                                                    .lineLimit(1)
-                                            }
+                                            Text(album.artist ?? "")
+                                                .font(EnjoyType.metadata)
+                                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                                                .lineLimit(1, reservesSpace: true)
                                         }
                                         .frame(width: 126, alignment: .leading)
                                     }

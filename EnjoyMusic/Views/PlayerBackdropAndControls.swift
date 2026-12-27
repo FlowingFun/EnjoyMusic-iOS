@@ -292,8 +292,7 @@ struct FrostedPanel<Content: View>: View {
         PlayerFrostedSheetContainer(cover: cover, coverURL: coverURL, onClose: close) {
             HStack(spacing: 12) {
                 if let subtitle {
-                    CoverImage(url: coverURL, cornerRadius: 10)
-                        .frame(width: 45, height: 45)
+                    CoverImage(url: coverURL, cornerRadius: 10, side: 45)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         heading
@@ -480,8 +479,7 @@ struct PlayerQueueSheet: View {
                                             player.playFromQueue(index: idx)
                                         } label: {
                                             HStack(spacing: EnjoyLayout.rowGap) {
-                                                CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10)
-                                                    .frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
+                                                CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10, side: EnjoyLayout.buttonSide)
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     Text(item.title)
                                                         .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))

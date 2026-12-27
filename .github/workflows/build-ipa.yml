@@ -6,7 +6,7 @@ on:
       version:
         description: "App marketing version (e.g. 1.0.0)"
         required: true
-        default: "1.1.31"
+        default: "1.1.32"
       build_number:
         description: "Build number (leave empty to auto-generate)"
         required: false
@@ -43,6 +43,8 @@ jobs:
           "$RUNNER_TEMP/lyrics"
           swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/PlaybackOrderTests.swift -o "$RUNNER_TEMP/order"
           "$RUNNER_TEMP/order"
+          swiftc -swift-version 6 -O EnjoyMusic/Core/{Models,ArtworkSizing}.swift scripts/ScrollBenchmark.swift -o "$RUNNER_TEMP/scroll"
+          "$RUNNER_TEMP/scroll"
           swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/StateBenchmark.swift -o "$RUNNER_TEMP/state"
           "$RUNNER_TEMP/state"
 
@@ -50,7 +52,7 @@ jobs:
         env:
           ENJOYMUSIC_API_BASE_URL: ${{ secrets.ENJOYMUSIC_API_BASE_URL }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.31' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.32' }}"
           BUILD_NUM="${{ github.event.inputs.build_number }}"
           if [ -z "$BUILD_NUM" ]; then
             BUILD_NUM="${GITHUB_RUN_NUMBER}"
@@ -71,7 +73,7 @@ jobs:
       - name: Upload EnjoyMusic.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.31' }}-b${{ github.run_number }}
+          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.32' }}-b${{ github.run_number }}
           path: build/EnjoyMusic.ipa
           retention-days: 14
           if-no-files-found: error
@@ -80,7 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.31' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.32' }}"
           TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/EnjoyMusic.ipa --clobber

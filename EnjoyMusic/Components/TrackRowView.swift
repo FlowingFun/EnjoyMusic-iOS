@@ -22,7 +22,7 @@ struct TrackRowView: View {
     @State private var pendingAction: (() -> Void)?
 
     private var isCurrent: Bool {
-        player.currentTrack?.id == track.id
+        track.matches(player.currentTrack)
     }
 
     private var primaryColor: Color {
@@ -54,8 +54,7 @@ struct TrackRowView: View {
                     if showCover {
                         let side: CGFloat = recommendation ? Self.recommendationSide : EnjoyLayout.coverSide
                         ZStack {
-                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius)
-                                .frame(width: side, height: side)
+                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius, side: side)
                             if isCurrent && (player.isPlaying || player.isLoading) && indexNumber == nil {
                                 RoundedRectangle(cornerRadius: EnjoyLayout.coverRadius, style: .continuous)
                                     .fill(.black.opacity(0.42))
@@ -181,7 +180,7 @@ struct TrackPages: View {
     @Environment(\.colorScheme) private var scheme
 
     let tracks: [Track]
-    @Binding var position: Int?
+    @State private var position: Int? = 0
     var recommendation: Bool
     var onDarkSurface = false
     let onAddToPlaylist: (Track) -> Void
@@ -219,6 +218,10 @@ struct TrackPages: View {
             .scrollPosition(id: $position)
             .scrollTargetBehavior(.paging)
             .scrollDisabled(pages <= 1)
+            .onChange(of: tracks.first?.id) { position = 0 }
+            .onChange(of: pages) {
+                if (position ?? 0) >= pages { position = 0 }
+            }
 
             if pages > 1 {
                 let index = min(pages - 1, position ?? 0)

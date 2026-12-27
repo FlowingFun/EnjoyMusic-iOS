@@ -25,7 +25,7 @@ struct FloatingMiniPlayer: View {
                             if let cover = artwork {
                                 Image(uiImage: cover).resizable().scaledToFill()
                             } else {
-                                CoverImage(url: nil)
+                                CoverImage(url: nil, cornerRadius: 0, side: 42)
                             }
                         }
                         .frame(width: 42, height: 42)
@@ -95,6 +95,7 @@ struct FloatingMiniPlayer: View {
 /// One boundary for the tint, artwork and native glass, independent of tab layout.
 private struct MiniPlayerBackdrop: View {
     let artwork: UIImage?
+    @State private var wash: (source: UIImage, image: UIImage)?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -106,14 +107,13 @@ private struct MiniPlayerBackdrop: View {
             } else {
                 glass
                     .overlay {
-                        if let artwork {
+                        if let artwork, let wash, wash.source === artwork {
                             GeometryReader { proxy in
-                                Image(uiImage: artwork)
+                                Image(uiImage: wash.image)
                                     .resizable()
                                     .scaledToFill()
                                     .frame(width: proxy.size.width, height: proxy.size.height)
                                     .clipped()
-                                    .blur(radius: 15)
                                     .saturation(1.32)
                             }
                             .padding(-28)
@@ -123,6 +123,14 @@ private struct MiniPlayerBackdrop: View {
                         }
                     }
             }
+        }
+        // Keep system glass live. Only the sleeve tint is a reusable bitmap.
+        .task(id: opaque || contrast == .increased ? nil : artwork) {
+            guard !opaque, contrast != .increased, let artwork else { wash = nil; return }
+            guard wash?.source !== artwork,
+                  let image = await ArtworkStore.shared.blurredPoster(artwork),
+                  !Task.isCancelled else { return }
+            wash = (artwork, image)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

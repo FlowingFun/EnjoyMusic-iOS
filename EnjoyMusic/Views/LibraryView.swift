@@ -148,14 +148,14 @@ struct LibraryView: View {
                             }
                             .padding(.vertical, 12)
                         } else {
-                            let preview = Array(account.recent.prefix(6))
+                            let recent = account.recent
                             VStack(spacing: 0) {
-                                ForEach(Array(preview.enumerated()), id: \.element.id) { idx, track in
+                                ForEach(recent.prefix(6).indices, id: \.self) { idx in
                                     TrackRowView(
-                                        track: track,
+                                        track: recent[idx],
                                         showDuration: false,
                                         onTap: {
-                                            player.play(tracks: account.recent, startIndex: idx, openPlayer: true)
+                                            player.play(tracks: recent, startIndex: idx, openPlayer: true)
                                         },
                                         onAddToPlaylist: onAddToPlaylist,
                                         onOpenCollection: onOpenCollection
@@ -208,7 +208,7 @@ private struct TrackCollectionListView: View {
             EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if !tracks.isEmpty {
                         HStack {
                             Text("共 \(tracks.count) 首")
@@ -228,24 +228,22 @@ private struct TrackCollectionListView: View {
                             .buttonStyle(EnjoyPressStyle())
                         }
                         .padding(.horizontal, EnjoyLayout.margin)
-                        .padding(.bottom, 4)
+                        .padding(.bottom, 12)
                     }
 
                     if tracks.isEmpty {
                         ContentUnavailableView("暂无歌曲", systemImage: "music.note")
                             .padding(.top, 80)
                     } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(tracks.indices, id: \.self) { idx in
-                                let track = tracks[idx]
-                                TrackRowView(
-                                    track: track,
-                                    showDuration: showDuration,
-                                    onTap: { player.play(tracks: tracks, startIndex: idx, openPlayer: true) },
-                                    onAddToPlaylist: onAddToPlaylist,
-                                    onOpenCollection: onOpenCollection
-                                )
-                            }
+                        ForEach(tracks.indices, id: \.self) { idx in
+                            let track = tracks[idx]
+                            TrackRowView(
+                                track: track,
+                                showDuration: showDuration,
+                                onTap: { player.play(tracks: tracks, startIndex: idx, openPlayer: true) },
+                                onAddToPlaylist: onAddToPlaylist,
+                                onOpenCollection: onOpenCollection
+                            )
                         }
                         .padding(.horizontal, EnjoyLayout.margin)
                     }
@@ -477,8 +475,7 @@ private struct SavedCollectionsListView: View {
                                 onOpenCollection(.artist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                             } label: {
                                 HStack(spacing: 12) {
-                                    CoverImage(url: item.coverUrl.flatMap(URL.init), isCircle: true)
-                                        .frame(width: 42, height: 42)
+                                    CoverImage(url: item.coverUrl.flatMap(URL.init), isCircle: true, side: 42)
                                     Text(item.name)
                                         .font(EnjoyType.title)
                                         .foregroundStyle(.primary)
