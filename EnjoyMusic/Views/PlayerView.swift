@@ -9,13 +9,9 @@ struct PlayerView: View {
     var onAddToPlaylist: (Track) -> Void
     var onDismiss: (CollectionRoute?) -> Void
 
-    @Namespace private var coverNS
+    @Binding var showFullLyrics: Bool
 
-    #if DEBUG && targetEnvironment(simulator)
-    @State private var showFullLyrics = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "lyrics"
-    #else
-    @State private var showFullLyrics = false
-    #endif
+    @Namespace private var coverNS
     @AppStorage(PlayerPreview.key) private var previewLines = PlayerPreview.defaultCount
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Panel: String, Identifiable {

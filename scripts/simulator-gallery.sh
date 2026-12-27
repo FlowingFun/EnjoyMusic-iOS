@@ -68,6 +68,44 @@ seed("Views/MainTabView.swift", ".sheet(item: $playlistPickerTrack)", """.task {
         .sheet(item: $playlistPickerTrack)""")
 seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task {
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
+            if let scene, scene.hasPrefix("reopen-") {
+                let marker = URL.documentsDirectory.appending(path: "closed-" + scene)
+                if FileManager.default.fileExists(atPath: marker.path) {
+                    guard showFullLyrics == (scene == "reopen-lyrics") else { return }
+                    try? Data().write(to: URL.documentsDirectory.appending(path: "restored-" + scene))
+                    return
+                }
+                try? await Task.sleep(for: .seconds(1))
+                openFullLyricsIfAvailable()
+                try? await Task.sleep(for: .seconds(1))
+                guard showFullLyrics else { return }
+                if scene == "reopen-cover" {
+                    closeFullLyrics()
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !showFullLyrics else { return }
+                }
+                // Finish an edge dismissal through the real completion, then
+                // use the same presentation flag as the mini player.
+                dragDistance = PlayerSwipe.edgeBack.travel(CGSize(width: 120, height: 8))
+                requestedExit = .close
+                Task { @MainActor [player] in
+                    for _ in 0..<100 where player.isPlayerPresented {
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                    guard !player.isPlayerPresented else { return }
+                    try? Data().write(to: marker)
+                    if scene == "reopen-changed" {
+                        player.currentTrack = GalleryProtocol.tracks[1]
+                        player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[1])
+                        player.lyrics = []
+                    } else {
+                        player.activeLyricIndex = 4
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                    player.isPlayerPresented = true
+                }
+                return
+            }
             if scene == "queue" { panel = .queue }
             if scene == "quality-dark" { panel = .quality }
             if scene == "more" { panel = .more }
@@ -105,6 +143,10 @@ if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic
 for screen in "$@"; do
     ready="$container/Documents/ready-$screen"
     rm -f "$ready" "$container/Documents/record-motion"
+    if [[ "$screen" == reopen-* ]]; then
+        ready="$container/Documents/restored-$screen"
+        rm -f "$ready" "$container/Documents/closed-$screen"
+    fi
     SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
     # Under load the launch screen can still be visible after a fixed delay.
     for attempt in {1..90}; do

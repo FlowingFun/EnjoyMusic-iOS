@@ -57,7 +57,7 @@ struct SimulatorGallery: App {
             player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[1])
             player.originalAvailable = true
         }
-        player.isPlayerPresented = ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
+        player.isPlayerPresented = screen.hasPrefix("reopen-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
     }
 
     private var previewHome: HomeResponse {

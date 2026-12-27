@@ -39,6 +39,14 @@ struct MainTabView: View {
         self.initialHome = initialHome
     }
 
+    // A dismissal removes PlayerView. Keep the selected surface for this song
+    // alongside the tab stacks, without retaining a hidden lyrics scroll view.
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var showFullLyrics = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "lyrics"
+    #else
+    @State private var showFullLyrics = false
+    #endif
+
     @State private var homeRoutes: [CollectionRoute] = []
     @State private var exploreRoutes: [CollectionRoute] = []
     @State private var libraryRoutes: [CollectionRoute] = []
@@ -66,7 +74,8 @@ struct MainTabView: View {
                             selectedTab = .home
                             homeRoutes.append(route)
                         }
-                    }
+                    },
+                    showFullLyrics: $showFullLyrics
                 )
                 .environment(account)
                 .environment(player)
@@ -81,6 +90,9 @@ struct MainTabView: View {
         .sheet(item: $playlistPickerTrack) { track in
             PlaylistPickerSheet(track: track)
                 .environment(account)
+        }
+        .onChange(of: player.currentTrack?.id) { _, _ in
+            showFullLyrics = false
         }
         .onChange(of: selectedTab) { _, tab in
             if tab == .library || tab == .settings {
