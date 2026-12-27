@@ -205,7 +205,12 @@ struct SettingsView: View {
                     .buttonStyle(EnjoyPressStyle())
                 }
             }
-            .paperPanel(colorScheme)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+                shape.fill(EnjoyTheme.cardSurface(for: colorScheme))
+                shape.fill(LinearGradient(colors: [account.accentPreset.swatchColor.opacity(0.13), .clear],
+                                          startPoint: .topLeading, endPoint: UnitPoint(x: 0.6, y: 0.72)))
+            }
             .padding(.horizontal, EnjoyLayout.margin)
         }
     }
@@ -434,19 +439,26 @@ struct SettingsView: View {
 
     private func themePreviewCard(_ pref: AppThemePreference) -> some View {
         let selected = account.themePreference == pref
+        let iconColor: Color = switch pref {
+        case .system: accentColor
+        case .light: AccentTone.apricot.ink(colorScheme)
+        case .dark: AccentTone.violet.ink(colorScheme)
+        }
         return Button {
             Task { await account.updateTheme(pref) }
         } label: {
             VStack(spacing: 9) {
-                Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max" : "moon.stars")
+                Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max.fill" : "moon.stars.fill")
                     .enjoyIcon(.category)
-                Text(pref.label).font(EnjoyType.caption)
+                    .foregroundStyle(iconColor)
+                Text(pref.label).font(EnjoyType.caption.weight(selected ? .medium : .regular))
             }
-            .foregroundStyle(selected ? accentColor : Color.secondary)
+            .foregroundStyle(selected ? EnjoyTheme.ink(colorScheme) : EnjoyTheme.secondaryInk(colorScheme))
             .frame(maxWidth: .infinity, minHeight: 78)
             .background {
                 if selected {
-                    Color.clear
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.22 : 0.16))
                         .enjoyGlass(cornerRadius: 18, interactive: true)
                         .transition(.opacity)
                 }

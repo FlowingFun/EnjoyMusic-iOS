@@ -51,7 +51,7 @@ struct LibraryView: View {
                                 onOpenCollection: onOpenCollection
                             )
                         } label: {
-                            categoryTile(icon: "heart", title: "收藏", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart.fill", tone: .rose, title: "收藏", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(EnjoyPressStyle())
 
@@ -63,7 +63,7 @@ struct LibraryView: View {
                             )
                         } label: {
                             categoryTile(
-                                icon: "music.note.list",
+                                icon: "music.note.list", tone: .mint,
                                 title: "歌单",
                                 count: "\(account.library.playlists.count + savedPlaylists.count) 个"
                             )
@@ -78,7 +78,7 @@ struct LibraryView: View {
                                 onOpenCollection: onOpenCollection
                             )
                         } label: {
-                            categoryTile(icon: "opticaldisc", title: "专辑", count: "\(savedAlbums.count) 个")
+                            categoryTile(icon: "opticaldisc", tone: .sky, title: "专辑", count: "\(savedAlbums.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle())
 
@@ -90,7 +90,7 @@ struct LibraryView: View {
                                 onOpenCollection: onOpenCollection
                             )
                         } label: {
-                            categoryTile(icon: "person.2", title: "歌手", count: "\(savedArtists.count) 个")
+                            categoryTile(icon: "person.2.fill", tone: .violet, title: "歌手", count: "\(savedArtists.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle())
                     }
@@ -103,21 +103,23 @@ struct LibraryView: View {
                         HStack(spacing: EnjoyLayout.rowGap) {
                             Image(systemName: "chart.bar.xaxis").enjoyIcon(.action).foregroundStyle(accentColor)
                             Text("听歌统计").font(EnjoyType.title)
-                            Spacer()
+                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                            Spacer(minLength: 0)
+                            if !typeSize.isAccessibilitySize {
+                                ListeningWave().frame(width: 82, height: 28)
+                            }
                             Image(systemName: "chevron.right").enjoyIcon(.small).foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 16)
                         .frame(minHeight: 56)
-                        .paperPanel(colorScheme)
+                        .listeningPanel(account.accentPreset, scheme: colorScheme)
                         .padding(.horizontal, EnjoyLayout.margin)
                     }
                     .buttonStyle(EnjoyPressStyle())
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
-                            Text("最近播放")
-                                .font(EnjoyType.section)
-                                .foregroundStyle(.primary)
+                            ShelfHeading(title: "最近播放", symbol: "clock.arrow.circlepath")
                             Spacer()
                             if account.recent.count > 6 {
                                 NavigationLink {
@@ -173,12 +175,17 @@ struct LibraryView: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    private func categoryTile(icon: String, title: String, count: String) -> some View {
+    private func categoryTile(icon: String, tone: AccentTone, title: String, count: String) -> some View {
         VStack(spacing: 4) {
             Image(systemName: icon)
                 .enjoyIcon(.category)
-                .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                .foregroundStyle(tone.ink(colorScheme))
                 .frame(width: 54, height: 54)
+                .background(
+                    LinearGradient(colors: [tone.wash.opacity(0.11), tone.wash.opacity(0.27)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: Circle()
+                )
                 .enjoyGlassCircle()
                 .padding(.bottom, 4)
             Text(title).font(EnjoyType.row.weight(.medium))

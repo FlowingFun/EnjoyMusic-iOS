@@ -136,7 +136,7 @@ struct HomeView: View {
     private var recentSection: some View {
         let recent = account.recent
         return VStack(alignment: .leading, spacing: 12) {
-            shelfTitle("最近播放").padding(.horizontal, EnjoyLayout.margin)
+            ShelfHeading(title: "最近播放", symbol: "clock.arrow.circlepath").padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(0..<min(12, recent.count), id: \.self) { index in
@@ -156,16 +156,10 @@ struct HomeView: View {
         }
     }
 
-    private func shelfTitle(_ title: String) -> some View {
-        Text(title)
-            .font(EnjoyType.section)
-            .accessibilityAddTraits(.isHeader)
-    }
-
     private func recommendedTracksSection(_ tracks: [Track]) -> some View {
         return VStack(spacing: 4) {
             HStack {
-                shelfTitle("为你推荐")
+                ShelfHeading(title: "为你推荐", symbol: "sparkles")
                 Spacer()
                 Button {
                     player.play(tracks: tracks, startIndex: 0, openPlayer: true)
@@ -174,8 +168,10 @@ struct HomeView: View {
                         Image(systemName: "play.fill").enjoyIcon(.small)
                         Text("播放").font(EnjoyType.caption)
                     }
+                    .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)
+                    .background(account.accentPreset.swatchColor.opacity(0.12), in: Capsule())
                     .enjoyGlass(cornerRadius: 16, interactive: true)
                     .frame(minHeight: EnjoyLayout.buttonSide)
                     .contentShape(Rectangle())
@@ -191,7 +187,7 @@ struct HomeView: View {
 
     private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            shelfTitle("推荐歌单").padding(.horizontal, EnjoyLayout.margin)
+            ShelfHeading(title: "推荐歌单", symbol: "music.note.list").padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(playlists) { item in

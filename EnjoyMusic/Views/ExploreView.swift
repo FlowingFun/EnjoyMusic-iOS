@@ -84,7 +84,7 @@ struct ExploreView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .enjoyIcon(.action)
-                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                .foregroundStyle(accentColor)
                 .padding(.leading, 14)
 
             TextField("搜索歌曲、歌手或专辑", text: $query)
@@ -125,8 +125,7 @@ struct ExploreView: View {
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("搜索历史")
-                    .font(EnjoyType.section)
+                ShelfHeading(title: "搜索历史", symbol: "clock.arrow.circlepath")
                 Spacer()
                 if isEditingHistory {
                     Button("全部删除") {
@@ -204,11 +203,23 @@ struct ExploreView: View {
 
     // MARK: - Charts
 
+    private func chartTone(_ chart: CatalogPage) -> AccentTone {
+        // Use a stable hue even if only a subset of charts could load.
+        switch (chart.source, chart.id) {
+        case ("qqmusic", "62"): return .mint
+        case ("qqmusic", "26"): return .rose
+        case ("qqmusic", "4"): return .sky
+        default:
+            if chart.name.contains("热歌") { return .rose }
+            if chart.name.contains("飙升") { return .mint }
+            return .sky
+        }
+    }
+
     private var chartsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("排行榜")
-                    .font(EnjoyType.section)
+                ShelfHeading(title: "排行榜", symbol: "chart.bar.fill")
                 Spacer()
             }
             .padding(.horizontal, EnjoyLayout.margin)
@@ -228,6 +239,7 @@ struct ExploreView: View {
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 16)], spacing: 16) {
                     ForEach(charts, id: \.id) { chart in
+                        let tone = chartTone(chart)
                         Button {
                             onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name, cover: chart.coverUrl))
                         } label: {
@@ -253,7 +265,7 @@ struct ExploreView: View {
                                         HStack(spacing: 8) {
                                             Text("\(idx + 1)")
                                                 .font(EnjoyType.counter.weight(.medium))
-                                                .foregroundStyle(accentColor)
+                                                .foregroundStyle(tone.ink(colorScheme))
                                                 .frame(width: 18, alignment: .leading)
                                             Text(t.title)
                                                 .font(EnjoyType.row)
@@ -272,7 +284,12 @@ struct ExploreView: View {
                             }
                             .padding(16)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .paperPanel(colorScheme)
+                            .background {
+                                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                shape.fill(EnjoyTheme.cardSurface(for: colorScheme))
+                                shape.fill(LinearGradient(colors: [tone.wash.opacity(0.17), tone.wash.opacity(0.025)],
+                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                            }
                         }
                         .buttonStyle(EnjoyPressStyle())
                     }

@@ -35,23 +35,33 @@ struct ListeningReportView: View {
                         .padding(.top, 40)
                 } else if let report {
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("收听时长", systemImage: "waveform")
-                            .font(EnjoyType.title)
-                            .foregroundStyle(account.accentPreset.color(for: scheme))
-                        Text(formatHoursAndMinutes(ms: report.totals.ms))
-                            .font(Font.title.weight(.medium).monospacedDigit())
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("收听时长", systemImage: "headphones")
+                                    .font(EnjoyType.title)
+                                    .foregroundStyle(EnjoyTheme.ink(scheme))
+                                Text(formatHoursAndMinutes(ms: report.totals.ms))
+                                    .font(Font.title.weight(.medium).monospacedDigit())
+                                    .foregroundStyle(EnjoyTheme.ink(scheme))
+                            }
+                            .layoutPriority(1)
+                            ListeningWave()
+                                .frame(maxWidth: 108)
+                                .frame(height: 48)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
                         HStack(spacing: 16) {
                             Label("\(report.totals.plays) 次播放", systemImage: "play.circle")
                             Label("\(report.totals.completed) 次完播", systemImage: "checkmark.circle")
                             Label("\(report.days) 天", systemImage: "calendar")
                         }
                         .font(.caption)
-                        .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                        .foregroundStyle(EnjoyTheme.ink(scheme).opacity(0.78))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
-                    .paperPanel(scheme)
+                    .listeningPanel(account.accentPreset, scheme: scheme)
                     .padding(.horizontal, EnjoyLayout.margin)
 
                     Picker("榜单维度", selection: $group) {
@@ -73,10 +83,7 @@ struct ListeningReportView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
                                 HStack(spacing: 12) {
-                                    Text("\(idx + 1)")
-                                        .font(EnjoyType.counter)
-                                        .foregroundStyle(idx < 3 ? account.accentPreset.color(for: scheme) : .secondary)
-                                        .frame(width: 24, alignment: .center)
+                                    rankNumber(idx + 1)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(item.name)
                                             .font(EnjoyType.title)
@@ -138,6 +145,19 @@ struct ListeningReportView: View {
                 Task { await mutate(action: "clear") }
             }
         }
+    }
+
+    private func rankNumber(_ rank: Int) -> some View {
+        let accent = account.accentPreset
+        return Text(String(rank))
+            .font(EnjoyType.counter.weight(rank <= 3 ? .semibold : .regular))
+            .foregroundStyle(rank <= 3 ? EnjoyTheme.ink(scheme) : EnjoyTheme.secondaryInk(scheme))
+            .frame(minWidth: 24, minHeight: 24)
+            .background {
+                if rank <= 3 {
+                    Circle().fill(accent.swatchColor.opacity(0.32 - Double(rank - 1) * 0.08))
+                }
+            }
     }
 
     private func currentRanks(_ r: ListeningReportResponse) -> [ListeningRank] {

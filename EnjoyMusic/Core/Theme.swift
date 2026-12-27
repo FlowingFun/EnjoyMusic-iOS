@@ -14,6 +14,38 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
     func color(for scheme: ColorScheme) -> Color {
         scheme == .dark ? darkColor : lightColor
     }
+
+    // Pair the selected theme with a neighbouring hue for the ends of gradients.
+    var companion: Color {
+        switch id {
+        case "iris", "imac_purple": AccentTone.sky.wash
+        case "imac_pink", "imac_orange": AccentTone.apricot.wash
+        case "imac_yellow": Color(hex: "#ABD954")
+        default: AccentTone.mint.wash
+        }
+    }
+}
+
+/// Stable category colours. Use the deeper ink for small symbols and digits,
+/// reserving the brighter swatch for translucent fills on neutral surfaces.
+struct AccentTone {
+    let wash: Color
+    let light: Color
+    let dark: Color
+
+    private init(_ wash: String, _ light: String, _ dark: String) {
+        self.wash = Color(hex: wash)
+        self.light = Color(hex: light)
+        self.dark = Color(hex: dark)
+    }
+
+    func ink(_ scheme: ColorScheme) -> Color { scheme == .dark ? dark : light }
+
+    static let rose = AccentTone("#FF809B", "#AD315B", "#FFAAC1")
+    static let mint = AccentTone("#42D8B2", "#066851", "#83EACE")
+    static let sky = AccentTone("#63B9FF", "#155FA3", "#9ED6FF")
+    static let violet = AccentTone("#AD94FA", "#6341AD", "#D0BAFF")
+    static let apricot = AccentTone("#FFB453", "#945107", "#FFD093")
 }
 
 // Use semantic styles so text roles scale together with the user's preferred size.
@@ -84,18 +116,71 @@ struct EnjoyPageBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let tint = account.accentPreset.swatchColor
+        let accent = account.accentPreset
         let dark = scheme == .dark
         ZStack {
             EnjoyTheme.pageBase(for: scheme)
-            RadialGradient(colors: [tint.opacity(dark ? 0.16 : 0.105), .clear],
+            RadialGradient(colors: [accent.swatchColor.opacity(dark ? 0.16 : 0.105), .clear],
                            center: UnitPoint(x: 0.16, y: 0),
                            startRadius: 0, endRadius: 460)
-            RadialGradient(colors: [tint.opacity(dark ? 0.08 : 0.05), .clear],
+            RadialGradient(colors: [accent.companion.opacity(dark ? 0.095 : 0.065), .clear],
                            center: .bottomTrailing, startRadius: 0, endRadius: 350)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+    }
+}
+
+struct ShelfHeading: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .enjoyIcon(.compact)
+                .foregroundStyle(account.accentPreset.color(for: scheme))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(EnjoyType.section)
+                .foregroundStyle(EnjoyTheme.ink(scheme))
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
+/// A static sound-wave motif shared by the report and its library entry.
+/// It is decorative and never runs the loading animation.
+struct ListeningWave: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let accent = account.accentPreset
+        Bars().fill(LinearGradient(colors: [accent.swatchColor, accent.companion],
+                                   startPoint: .leading, endPoint: .trailing))
+            .opacity(scheme == .dark ? 0.90 : 0.86)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+
+    private struct Bars: Shape {
+        func path(in rect: CGRect) -> Path {
+            let heights: [CGFloat] = [0.12, 0.23, 0.42, 0.72, 0.48, 0.28, 0.55, 0.86, 1,
+                                      0.65, 0.38, 0.21, 0.4, 0.62, 0.42, 0.22, 0.12]
+            let step = rect.width / CGFloat(heights.count)
+            var result = Path()
+            guard step >= 2 else { return result }
+            for (i, level) in heights.enumerated() {
+                let height = rect.height * level
+                let bar = CGRect(x: rect.minX + (CGFloat(i) + 0.21) * step,
+                                 y: rect.midY - height / 2, width: step * 0.58, height: height)
+                result.addRoundedRect(in: bar, cornerSize: CGSize(width: bar.width / 2, height: bar.width / 2))
+            }
+            return result
+        }
     }
 }
 
@@ -260,6 +345,17 @@ extension View {
         #else
         self
         #endif
+    }
+
+    func listeningPanel(_ accent: AccentPreset, scheme: ColorScheme) -> some View {
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return background {
+            shape.fill(EnjoyTheme.pageBase(for: scheme))
+            shape.fill(LinearGradient(colors: [accent.swatchColor.opacity(dark ? 0.16 : 0.13),
+                                               accent.companion.opacity(dark ? 0.21 : 0.23)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
     }
 
     func paperPanel(_ scheme: ColorScheme) -> some View {
