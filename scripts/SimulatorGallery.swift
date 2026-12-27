@@ -93,6 +93,7 @@ struct SimulatorGallery: App {
             }
                 .dynamicTypeSize(screen.hasSuffix("-large") ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
+                .task { if screen == "remote" { await player.checkSystemPlayback() } }
                 .onAppear {
                     if screen.hasSuffix("-wide"), let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
                         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))

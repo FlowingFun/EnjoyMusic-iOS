@@ -18,6 +18,17 @@ def seed(file, old, new):
     source = path.read_text()
     assert source.count(old) == 1, file
     path.write_text(source.replace(old, new))
+seed("Core/PlaybackEngine.swift", "var wantOriginal = (quality == .original)", """
+        if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "remote" {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard gen == playGeneration else { return }
+            mountAVPlayer(url: URL.documentsDirectory.appending(path: "silent.wav"), gen: gen, wasOriginal: false, track: track)
+            return
+        }
+        var wantOriginal = (quality == .original)""")
+seed("Core/PlaybackEngine.swift", "guard currentTrack?.id == track.id else { return }\n        let generation = metadataGeneration", """guard currentTrack?.id == track.id else { return }
+        if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "remote" { return }
+        let generation = metadataGeneration""")
 # Compare playlist and playlist-pull at a fixed 96 pt displacement in the simulator.
 seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("-pull") == true {
                             Color.clear.frame(height: 96)
@@ -127,6 +138,7 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
         }
         .onChange(of: player.lyrics.isEmpty)""")
 GALLERY
+cat ../../scripts/RemoteProbe.swift >>EnjoyMusic/Core/PlaybackEngine.swift
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
@@ -147,6 +159,16 @@ for screen in "$@"; do
         ready="$container/Documents/restored-$screen"
         rm -f "$ready" "$container/Documents/closed-$screen"
     fi
+    if [[ "$screen" == remote ]]; then
+        ready="$container/Documents/passed-remote"
+        rm -f "$ready" "$container/Documents/remote-checks.txt"
+        python3 - "$container/Documents/silent.wav" <<'AUDIO'
+import sys, wave
+with wave.open(sys.argv[1], 'wb') as out:
+    out.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+    out.writeframes(bytes(16000*2*30))
+AUDIO
+    fi
     SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
     # Under load the launch screen can still be visible after a fixed delay.
     for attempt in {1..90}; do
@@ -154,6 +176,11 @@ for screen in "$@"; do
         sleep 1
     done
     [[ -f "$ready" ]] || { echo "View did not appear: $screen"; exit 1; }
+    if [[ "$screen" == remote ]]; then
+        cp "$container/Documents/remote-checks.txt" screens/
+        cat screens/remote-checks.txt
+        continue
+    fi
     if [[ "$screen" == motion ]]; then
         xcrun simctl io "$udid" recordVideo --codec=h264 "screens/motion.mp4" &
         recorder=$!
