@@ -88,6 +88,31 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
             }
         }
         .onChange(of: player.lyrics.isEmpty)""")
+
+# Trace the actual indicator attached to the scroll view, leaving the app's pan,
+# geometry, system trigger, styling and refresh lifetime untouched.
+seed("Components/AudioWaveView.swift", "            if feedback.opacity == 0,", """            defer {
+                let pull = -scroll.contentOffset.y - scroll.adjustedContentInset.top
+                let moving = scroll.panGestureRecognizer.state == .changed
+                if moving && pull > 4 && pull <= 52 && !refreshing {
+                    record(wave == nil ? "light" : "unexpected")
+                }
+                if let wave, wave.alpha > 0, wave.superview === scroll {
+                    if control.layer.mask !== spinnerMask { record("unexpected") }
+                    record(animating ? (refreshing ? "active" : "unexpected") : "hint")
+                }
+            }
+            if feedback.opacity == 0,""")
+seed("Components/AudioWaveView.swift", "        private func resetControl()", """        private var recorded = Set<String>()
+        private func record(_ state: String) {
+            guard recorded.insert(state).inserted else { return }
+            let tab = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? "unknown"
+            let file = URL.documentsDirectory.appending(path: "wave-" + tab + "-" + state + ".txt")
+            try? Data(state.utf8).write(to: file, options: .atomic)
+        }
+
+        private func resetControl()""")
+
 GALLERY
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -96,36 +121,26 @@ print(next(d["udid"] for key in sorted(devices, reverse=True) if "iOS" in key
            for d in devices[key] if d["name"].startswith("iPhone")))
 ')
 xcrun simctl boot "$udid" || true
-xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
-  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData build
-xcrun simctl bootstatus "$udid" -b
-xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
+cp ../../scripts/GestureTests.swift .
+if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
+  gem install --no-document --user-install xcodeproj -v 1.27.0
+fi
+ruby ../../scripts/gesture-target.rb
+sed -i '' 's/\.accessibilityHint("打开播放页")/.accessibilityIdentifier("miniOpen")/' EnjoyMusic/Components/FloatingMiniPlayer.swift
+sed -i '' 's/\.accessibilityHint("查看歌手")/.accessibilityIdentifier("artistLink")/' EnjoyMusic/Views/PlayerView.swift
+set +e
+xcodebuild -project EnjoyMusic.xcodeproj -scheme Gestures -configuration Debug \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData \
+    -resultBundlePath Swipe.xcresult -parallel-testing-enabled NO test
+status=$?
 container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
-if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic lyrics immersive library settings; fi
-for screen in "$@"; do
-    ready="$container/Documents/ready-$screen"
-    rm -f "$ready" "$container/Documents/record-motion"
-    SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
-    # Under load the launch screen can still be visible after a fixed delay.
-    for attempt in {1..90}; do
-        [[ -f "$ready" ]] && break
-        sleep 1
-    done
-    [[ -f "$ready" ]] || { echo "View did not appear: $screen"; exit 1; }
-    if [[ "$screen" == motion ]]; then
-        xcrun simctl io "$udid" recordVideo --codec=h264 "screens/motion.mp4" &
-        recorder=$!
-        # Wait for the recorder to warm up before triggering the panels.
-        sleep 9
-        touch "$container/Documents/record-motion"
-        sleep 15
-        kill -INT "$recorder"
-        wait "$recorder" || true
-        xcrun simctl terminate "$udid" app.enjoymusic.ios
-        continue
-    fi
-    # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* ]]; then sleep 12; else sleep 5; fi
-    xcrun simctl io "$udid" screenshot "screens/$screen.png"
-    xcrun simctl terminate "$udid" app.enjoymusic.ios
+set -e
+cp "$container"/Documents/wave-*.txt screens/
+ls -lha screens/
+for tab in home explore library; do
+    test -f "screens/wave-$tab-light.txt"
+    test -f "screens/wave-$tab-hint.txt"
+    test -f "screens/wave-$tab-active.txt"
+    test ! -f "screens/wave-$tab-unexpected.txt"
 done
+exit "$status"
