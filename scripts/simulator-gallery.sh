@@ -96,36 +96,36 @@ print(next(d["udid"] for key in sorted(devices, reverse=True) if "iOS" in key
            for d in devices[key] if d["name"].startswith("iPhone")))
 ')
 xcrun simctl boot "$udid" || true
-xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
-  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData build
+cp ../../scripts/GestureTests.swift .
+if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
+  gem install --no-document --user-install xcodeproj -v 1.27.0
+fi
+ruby ../../scripts/gesture-target.rb
+sed -i '' 's/\.accessibilityHint("打开播放页")/.accessibilityIdentifier("miniOpen")/' EnjoyMusic/Components/FloatingMiniPlayer.swift
+sed -i '' 's/\.accessibilityHint("查看歌手")/.accessibilityIdentifier("artistLink")/' EnjoyMusic/Views/PlayerView.swift
 xcrun simctl bootstatus "$udid" -b
-xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
-container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
-if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic lyrics immersive library settings; fi
-for screen in "$@"; do
-    ready="$container/Documents/ready-$screen"
-    rm -f "$ready" "$container/Documents/record-motion"
-    SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
-    # Under load the launch screen can still be visible after a fixed delay.
-    for attempt in {1..90}; do
-        [[ -f "$ready" ]] && break
+(
+    for attempt in {1..800}; do
+        container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data 2>/dev/null || true)
+        if [[ -n "$container" && -f "$container/Documents/ready-home-scroll" ]]; then
+            xcrun simctl io "$udid" recordVideo --codec=h264 "screens/home.mp4" &
+            recorder=$!
+            sleep 44
+            kill -INT "$recorder" || true
+            wait "$recorder" || true
+            exit 0
+        fi
         sleep 1
+        test ! -f tests-finished || exit 0
     done
-    [[ -f "$ready" ]] || { echo "View did not appear: $screen"; exit 1; }
-    if [[ "$screen" == motion ]]; then
-        xcrun simctl io "$udid" recordVideo --codec=h264 "screens/motion.mp4" &
-        recorder=$!
-        # Wait for the recorder to warm up before triggering the panels.
-        sleep 9
-        touch "$container/Documents/record-motion"
-        sleep 15
-        kill -INT "$recorder"
-        wait "$recorder" || true
-        xcrun simctl terminate "$udid" app.enjoymusic.ios
-        continue
-    fi
-    # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* ]]; then sleep 12; else sleep 5; fi
-    xcrun simctl io "$udid" screenshot "screens/$screen.png"
-    xcrun simctl terminate "$udid" app.enjoymusic.ios
-done
+) &
+capture=$!
+set +e
+xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme Gestures -configuration Debug \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData \
+    -parallel-testing-enabled NO test
+status=$?
+touch tests-finished
+if [[ "$status" != 0 && ! -e screens/home.mp4 ]]; then kill "$capture" || true; fi
+wait "$capture" || true
+exit "$status"
