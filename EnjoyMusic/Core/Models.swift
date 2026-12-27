@@ -404,6 +404,43 @@ struct LibrarySectionData: Codable, Equatable, Sendable {
     }
 }
 
+// The requested state survives buffering and quick queue changes. An audio
+// interruption is resumable only until another user or route command arrives.
+enum PlaybackIntent: Sendable {
+    case paused, play, interrupted
+
+    mutating func interrupt() {
+        if self == .play { self = .interrupted }
+    }
+
+    mutating func resumeAfterInterruption(permitted: Bool) -> Bool {
+        guard self == .interrupted else { return false }
+        self = permitted ? .play : .paused
+        return permitted
+    }
+}
+
+// A slider change can arrive before AVPlayerItem is ready or during a prior
+// seek. Reject old completions, even for two seeks to the same time.
+struct PlaybackSeek: Sendable {
+    private(set) var seconds: Double?
+    private(set) var revision: UInt = 0
+
+    @discardableResult
+    mutating func request(_ position: Double, duration: Double) -> Double? {
+        guard position.isFinite, position < Double(Int32.max) else { return nil }
+        revision &+= 1
+        seconds = max(0, duration > 0 ? min(position, duration) : position)
+        return seconds
+    }
+
+    mutating func finish(_ token: UInt) -> Bool {
+        guard revision == token, seconds != nil else { return false }
+        seconds = nil
+        return true
+    }
+}
+
 enum PlayMode: String, Codable, CaseIterable, Sendable {
     case order = "repeat"
     case one

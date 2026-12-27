@@ -9,6 +9,32 @@ enum PlaybackOrderTests {
     }
 
     static func main() throws {
+        // A call ending must not override pause, unplug or a later command.
+        var intent = PlaybackIntent.paused
+        intent.interrupt()
+        precondition(!intent.resumeAfterInterruption(permitted: true) && intent == .paused)
+        intent = .play
+        intent.interrupt()
+        intent.interrupt()
+        precondition(intent.resumeAfterInterruption(permitted: true) && intent == .play)
+        intent.interrupt()
+        precondition(!intent.resumeAfterInterruption(permitted: false) && intent == .paused)
+        intent = .play
+        intent.interrupt()
+        intent = .paused
+        precondition(!intent.resumeAfterInterruption(permitted: true))
+
+        var pending = PlaybackSeek()
+        precondition(pending.request(-5, duration: 180) == 0)
+        precondition(pending.request(145, duration: 0) == 145)
+        let stale = pending.revision
+        precondition(pending.request(240, duration: 180) == 180)
+        precondition(!pending.finish(stale) && pending.seconds == 180)
+        precondition(pending.request(.nan, duration: 0) == nil && pending.seconds == 180)
+        precondition(pending.request(.infinity, duration: 180) == nil)
+        precondition(pending.finish(pending.revision) && pending.seconds == nil)
+        print("Interruption and pending seek checks passed")
+
         let tracks = (0..<5).map(track)
         precondition(PlayMode.order.next() == .one && PlayMode.one.next() == .shuffle)
         precondition(PlayMode.shuffle.next().rawValue == "repeat")

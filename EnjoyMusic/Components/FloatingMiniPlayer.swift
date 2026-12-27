@@ -61,17 +61,17 @@ struct FloatingMiniPlayer: View {
                     player.togglePlayPause()
                 } label: {
                     Group {
-                        if player.isLoading {
+                        if player.isLoading && player.showsPauseControl {
                             AudioWaveView(color: account.accentPreset.color(for: scheme), height: 14)
                         } else {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            Image(systemName: player.showsPauseControl ? "pause.fill" : "play.fill")
                                 .enjoyIcon(.action)
                                 .contentTransition(.symbolEffect(.replace))
                         }
                     }
                     .enjoyButtonTarget()
                 }
-                .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
+                .accessibilityLabel(player.showsPauseControl ? "暂停" : "播放")
             }
             .foregroundStyle(EnjoyTheme.ink(scheme))
             .buttonStyle(EnjoyPressStyle(compact: true))

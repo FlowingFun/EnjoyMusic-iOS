@@ -630,8 +630,8 @@ struct PlayerView: View {
             .disabled(!player.canGoBack)
             .opacity(player.canGoBack ? 1 : 0.4)
             Spacer(minLength: 0)
-            transportKey(player.isPlaying ? "pause.fill" : "play.fill", diameter: EnjoyLayout.playSide, size: 27,
-                         label: player.isPlaying ? "暂停" : "播放", primary: true) {
+            transportKey(player.showsPauseControl ? "pause.fill" : "play.fill", diameter: EnjoyLayout.playSide, size: 27,
+                         label: player.showsPauseControl ? "暂停" : "播放", primary: true) {
                 player.togglePlayPause()
             }
             Spacer(minLength: 0)
@@ -660,7 +660,7 @@ struct PlayerView: View {
                 .contentTransition(.symbolEffect(.replace))
             if primary {
                 ZStack {
-                    if player.isLoading {
+                    if player.isLoading && player.showsPauseControl {
                         AudioWaveView(color: inkColor, height: 21)
                     } else {
                         glyph

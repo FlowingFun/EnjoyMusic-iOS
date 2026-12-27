@@ -45,8 +45,13 @@ final class PlaybackEngine {
     var canGoBack: Bool { order.canGoBack(from: currentIndex) }
     private var consecutiveFailures = 0
     private var recordedCurrentTrack = false
-    private var shouldResume: Bool { isPlaying || (isLoading && playOnLoad) }
-    private var playOnLoad = false
+    private var intent: PlaybackIntent = .paused
+    private var shouldResume: Bool { intent == .play }
+    var showsPauseControl: Bool { isPlaying || shouldResume }
+    private var pendingSeek = PlaybackSeek()
+    private var metadataGeneration = 0
+    private var updatingFavorites: [String: Bool] = [:]
+    private var handoff: UIBackgroundTaskIdentifier = .invalid
 
     // Playback State
     var isPlaying = false
@@ -127,6 +132,12 @@ final class PlaybackEngine {
 
     func resetOnLogout() {
         playGeneration += 1
+        metadataGeneration += 1
+        intent = .paused
+        pendingSeek = PlaybackSeek()
+        updatingFavorites.removeAll()
+        finishHandoff()
+        isLoadingLyrics = false
         flushListeningSample(completed: false, skipped: false)
         stopPlayer()
         queue = []
@@ -135,8 +146,8 @@ final class PlaybackEngine {
         consecutiveFailures = 0
         isLoading = false
         isSwitchingQuality = false
-        syncRemoteNavigation()
         currentTrack = nil
+        syncRemoteNavigation()
         currentTime = 0
         duration = 0
         lyrics = []
@@ -209,31 +220,43 @@ final class PlaybackEngine {
     }
 
     func togglePlayPause() {
+        setPlaying(!showsPauseControl)
+    }
+
+    // Explicit play/pause commands are idempotent, including while resolving
+    // a URL. A second play must not tear down a pending load or restart a song.
+    private func setPlaying(_ play: Bool) {
         guard let track = currentTrack else { return }
-        if player == nil || player?.currentItem?.status == .failed {
+        intent = play ? .play : .paused
+        guard play else {
+            pauseOutput()
+            accountStore?.saveQueueProgress(positionMs: Int64(currentTime * 1000))
+            return
+        }
+        if isLoading { beginHandoffIfNeeded() }
+        if isLoading && player == nil { return }
+        guard let player, player.currentItem?.status != .failed else {
             startTrack(track, seekSeconds: currentTime, autoPlay: true)
             return
         }
-        if isPlaying {
-            playOnLoad = false
-            player?.pause()
-            isPlaying = false
-            lastTickAt = nil
-            updateNowPlayingInfo()
-            accountStore?.saveQueueProgress(positionMs: Int64(currentTime * 1000))
-        } else {
-            playOnLoad = true
-            activateAudioSession()
-            player?.play()
-            isPlaying = true
-            lastTickAt = Date()
-            updateNowPlayingInfo()
-        }
+        guard player.currentItem?.status == .readyToPlay, !isPlaying,
+              player.timeControlStatus == .paused else { return }
+        activateAudioSession()
+        player.play()
+    }
+
+    private func pauseOutput() {
+        finishHandoff()
+        player?.pause()
+        if player?.currentItem?.status == .readyToPlay { isLoading = false }
+        isPlaying = false
+        lastTickAt = nil
+        updateNowPlayingInfo()
     }
 
     func step(_ delta: Int, fromEnded: Bool = false) {
         guard let next = order.step(delta, from: currentIndex, tracks: queue, ended: fromEnded) else { return }
-        let resume = fromEnded || shouldResume
+        let resume = shouldResume
         flushListeningSample(completed: fromEnded, skipped: !fromEnded)
         currentIndex = next
         startTrack(queue[next], seekSeconds: 0, autoPlay: resume)
@@ -252,26 +275,36 @@ final class PlaybackEngine {
         isLoading = false
         isSwitchingQuality = false
         isPlaying = false
+        intent = .paused
+        finishHandoff()
         statusMessage = failures > 1 ? "队列中暂无可播放的歌曲" : "这首歌暂时无法播放"
         updateNowPlayingInfo()
     }
 
     func seek(to seconds: Double) {
-        let clamped = max(0, min(duration > 0 ? duration : seconds, seconds))
+        guard currentTrack != nil,
+              let clamped = pendingSeek.request(seconds, duration: duration) else { return }
         currentTime = clamped
         updateActiveLyric()
-        guard let player else {
-            updateNowPlayingInfo()
-            return
-        }
-        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        updateNowPlayingInfo()
+        accountStore?.saveQueueProgress(positionMs: Int64(clamped * 1000))
+        applyPendingSeek()
+    }
+
+    private func applyPendingSeek() {
+        guard let player, player.currentItem?.status == .readyToPlay,
+              let seconds = pendingSeek.seconds else { return }
+        let position = duration > 0 ? min(seconds, duration) : seconds
+        let target = CMTime(seconds: position, preferredTimescale: 600)
         let generation = playGeneration
+        let revision = pendingSeek.revision
         player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
-            guard finished else { return }
             Task { @MainActor [weak self] in
-                guard let self, self.playGeneration == generation else { return }
+                guard let self, self.playGeneration == generation,
+                      self.pendingSeek.finish(revision) else { return }
+                if finished { self.currentTime = position }
+                self.updateActiveLyric()
                 self.updateNowPlayingInfo()
-                self.accountStore?.saveQueueProgress(positionMs: Int64(clamped * 1000))
             }
         }
     }
@@ -295,6 +328,26 @@ final class PlaybackEngine {
         startTrack(track, seekSeconds: resumeAt, autoPlay: resume, preserveMetadata: true)
     }
 
+    // The old item stops before the new URL resolves. Ask iOS for enough
+    // time to bridge that silent interval when skipping with the phone locked.
+    private func beginHandoffIfNeeded() {
+        guard handoff == .invalid, UIApplication.shared.applicationState != .active else { return }
+        let generation = playGeneration
+        handoff = UIApplication.shared.beginBackgroundTask(withName: "Playback handoff") { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.playGeneration == generation else { return }
+                self.finishHandoff()
+            }
+        }
+    }
+
+    private func finishHandoff() {
+        guard handoff != .invalid else { return }
+        let task = handoff
+        handoff = .invalid
+        UIApplication.shared.endBackgroundTask(task)
+    }
+
     // MARK: - Core Loading Pipeline
 
     private func startTrack(
@@ -304,15 +357,20 @@ final class PlaybackEngine {
         preserveMetadata: Bool = false,
         failures: Int = 0
     ) {
-        playOnLoad = autoPlay
+        intent = autoPlay ? .play : .paused
+        pendingSeek = PlaybackSeek()
+        if seekSeconds > 0 { pendingSeek.request(seekSeconds, duration: 0) }
         consecutiveFailures = failures
         playGeneration += 1
         let gen = playGeneration
+        finishHandoff()
+        if autoPlay { beginHandoffIfNeeded() }
 
         currentTrack = track
         statusMessage = nil
         isLoading = true
         if !preserveMetadata {
+            metadataGeneration += 1
             isSwitchingQuality = false
             currentTime = seekSeconds
             duration = Double(track.durationMs) / 1000.0
@@ -340,11 +398,11 @@ final class PlaybackEngine {
 
         Task { [weak self] in
             guard let self else { return }
-            await self.resolveAndPlay(track: track, gen: gen, seekSeconds: seekSeconds)
+            await self.resolveAndPlay(track: track, gen: gen)
         }
     }
 
-    private func resolveAndPlay(track: Track, gen: Int, seekSeconds: Double) async {
+    private func resolveAndPlay(track: Track, gen: Int) async {
         var wantOriginal = (quality == .original)
         do {
             var response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: wantOriginal)
@@ -363,7 +421,7 @@ final class PlaybackEngine {
 
             guard gen == playGeneration else { return }
             guard response.status != "unavailable" else {
-                handleUnavailable(autoPlay: playOnLoad)
+                handleUnavailable(autoPlay: shouldResume)
                 return
             }
 
@@ -371,6 +429,7 @@ final class PlaybackEngine {
                 duration = Double(ms) / 1000.0
             }
             lyricOffsetMs = response.lyricOffsetMs ?? 0
+            updateActiveLyric()
             originalAvailable = response.originalAvailable ?? wantOriginal
             if response.status == "preview" {
                 statusMessage = "当前为试听片段"
@@ -410,18 +469,20 @@ final class PlaybackEngine {
             }
 
             guard gen == playGeneration else { return }
-            mountAVPlayer(url: playbackURL, seekSeconds: seekSeconds, gen: gen, wasOriginal: wantOriginal, track: track)
+            mountAVPlayer(url: playbackURL, gen: gen, wasOriginal: wantOriginal, track: track)
         } catch {
             guard gen == playGeneration else { return }
             isLoading = false
             isSwitchingQuality = false
             isPlaying = false
+            intent = .paused
+            finishHandoff()
             statusMessage = error.localizedDescription
+            updateNowPlayingInfo()
         }
     }
 
-    private func mountAVPlayer(url: URL, seekSeconds: Double, gen: Int, wasOriginal: Bool, track: Track) {
-        activateAudioSession()
+    private func mountAVPlayer(url: URL, gen: Int, wasOriginal: Bool, track: Track) {
         let item = AVPlayerItem(url: url)
         let avPlayer = AVPlayer(playerItem: item)
         avPlayer.automaticallyWaitsToMinimizeStalling = true
@@ -435,16 +496,12 @@ final class PlaybackEngine {
                     if itemSeconds.isFinite && itemSeconds > 0 {
                         self.duration = itemSeconds
                     }
-                    if seekSeconds > 0.5 {
-                        let target = CMTime(seconds: seekSeconds, preferredTimescale: 600)
-                        self.player?.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-                    }
+                    self.applyPendingSeek()
                     self.isLoading = false
                     self.isSwitchingQuality = false
-                    if self.playOnLoad {
+                    if self.shouldResume {
+                        self.activateAudioSession()
                         self.player?.play()
-                        self.isPlaying = true
-                        self.lastTickAt = Date()
                     }
                     self.updateNowPlayingInfo()
                 case .failed:
@@ -452,12 +509,15 @@ final class PlaybackEngine {
                         self.quality = .standard
                         self.isSwitchingQuality = false
                         self.accountStore?.showToast("无损播放失败，已回退标准音质")
-                        self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.playOnLoad, preserveMetadata: true)
+                        self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.shouldResume, preserveMetadata: true)
                     } else {
                         self.isLoading = false
                         self.isSwitchingQuality = false
                         self.isPlaying = false
+                        self.intent = .paused
+                        self.finishHandoff()
                         self.statusMessage = errMessage ?? "音频加载失败"
+                        self.updateNowPlayingInfo()
                     }
                 default:
                     break
@@ -468,8 +528,11 @@ final class PlaybackEngine {
         itemTimeControlObserver = observePlayerTimeControl(avPlayer) { [weak self] controlStatus in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
+                guard self.player?.timeControlStatus == controlStatus else { return }
                 switch controlStatus {
                 case .playing:
+                    guard self.shouldResume else { self.player?.pause(); return }
+                    self.finishHandoff()
                     self.consecutiveFailures = 0
                     if !self.recordedCurrentTrack {
                         self.recordedCurrentTrack = true
@@ -481,6 +544,9 @@ final class PlaybackEngine {
                     self.updateNowPlayingInfo()
                 case .waitingToPlayAtSpecifiedRate:
                     self.isLoading = true
+                    self.isPlaying = false
+                    self.lastTickAt = nil
+                    self.updateNowPlayingInfo()
                 case .paused:
                     self.isPlaying = false
                     self.lastTickAt = nil
@@ -494,6 +560,7 @@ final class PlaybackEngine {
         endObserver = addNonisolatedNotificationObserver(name: .AVPlayerItemDidPlayToEndTime, object: item) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
+                guard self.shouldResume else { return }
                 self.step(1, fromEnded: true)
             }
         }
@@ -502,7 +569,7 @@ final class PlaybackEngine {
         timeObserver = addNonisolatedPeriodicTimeObserver(to: avPlayer, interval: interval) { [weak self] sec in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
-                if sec.isFinite && sec >= 0 {
+                if sec.isFinite && sec >= 0 && self.pendingSeek.seconds == nil {
                     self.currentTime = sec
                     self.updateActiveLyric()
                     self.accumulateListeningTime()
@@ -512,10 +579,6 @@ final class PlaybackEngine {
                     }
                 }
             }
-        }
-
-        if playOnLoad {
-            avPlayer.play()
         }
     }
 
@@ -545,8 +608,9 @@ final class PlaybackEngine {
 
     private func loadMetadataAndLyrics(for track: Track) async {
         guard currentTrack?.id == track.id else { return }
+        let generation = metadataGeneration
         isLoadingLyrics = true
-        defer { if currentTrack?.id == track.id { isLoadingLyrics = false } }
+        defer { if generation == metadataGeneration { isLoadingLyrics = false } }
 
         async let detailTask = try? api.fetchTrackDetail(source: track.source, trackId: track.trackId)
         async let lyricsTask = try? api.fetchLyrics(source: track.source, trackId: track.trackId)
@@ -556,7 +620,7 @@ final class PlaybackEngine {
             requestedArtworkURL = coverURL
             Task { @MainActor [weak self] in
                 guard self?.requestedArtworkURL == coverURL else { return }
-                await self?.loadArtworkForNowPlaying(url: coverURL, trackId: track.id)
+                await self?.loadArtworkForNowPlaying(url: coverURL, trackId: track.id, generation: generation)
             }
         } else {
             currentCoverImage = nil
@@ -564,7 +628,7 @@ final class PlaybackEngine {
         }
 
         let (detail, loadedLyrics) = await (detailTask, lyricsTask)
-        guard currentTrack?.id == track.id else { return }
+        guard currentTrack?.id == track.id, generation == metadataGeneration else { return }
 
         coverStyle = detail?.coverStyle
         if let loadedLyrics {
@@ -573,7 +637,7 @@ final class PlaybackEngine {
         }
 
         if let detailCover = detail?.track.resolvedCoverURL, detailCover != track.resolvedCoverURL {
-            await loadArtworkForNowPlaying(url: detailCover, trackId: track.id)
+            await loadArtworkForNowPlaying(url: detailCover, trackId: track.id, generation: generation)
         }
     }
 
@@ -620,19 +684,12 @@ final class PlaybackEngine {
                           let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
                     switch type {
                     case .began:
-                        self.playOnLoad = false
-                        self.player?.pause()
-                        self.isPlaying = false
-                        self.lastTickAt = nil
-                        self.updateNowPlayingInfo()
+                        self.intent.interrupt()
+                        self.pauseOutput()
                     case .ended:
-                        if AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume) {
-                            self.playOnLoad = true
-                            self.activateAudioSession()
-                            self.player?.play()
-                            self.isPlaying = true
-                            self.lastTickAt = Date()
-                            self.updateNowPlayingInfo()
+                        let allowed = AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume)
+                        if self.intent.resumeAfterInterruption(permitted: allowed) {
+                            self.setPlaying(true)
                         }
                     @unknown default:
                         break
@@ -647,11 +704,7 @@ final class PlaybackEngine {
                           let rawReason,
                           let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
                     if reason == .oldDeviceUnavailable {
-                        self.playOnLoad = false
-                        self.player?.pause()
-                        self.isPlaying = false
-                        self.lastTickAt = nil
-                        self.updateNowPlayingInfo()
+                        self.setPlaying(false)
                     }
                 }
             }
@@ -666,49 +719,26 @@ final class PlaybackEngine {
                 guard let self, let track = self.currentTrack,
                       let account = self.accountStore, account.isSignedIn else { return }
                 let command = MPRemoteCommandCenter.shared().likeCommand
+                guard self.updatingFavorites[track.id] == nil else { return }
+                self.updatingFavorites[track.id] = saved
                 command.isActive = saved
                 command.isEnabled = false
                 await account.setFavorite(track, saved: saved)
                 // Re-read the current track in case the queue advanced during the request.
+                self.updatingFavorites[track.id] = nil
                 self.syncRemoteFavorite()
             }
         }
-        center.playCommand.isEnabled = true
-        addNonisolatedRemoteTarget(center.playCommand) { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if !self.isPlaying { self.togglePlayPause() }
-            }
-        }
-        center.pauseCommand.isEnabled = true
-        addNonisolatedRemoteTarget(center.pauseCommand) { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if self.isPlaying { self.togglePlayPause() }
-            }
-        }
-        center.togglePlayPauseCommand.isEnabled = true
-        addNonisolatedRemoteTarget(center.togglePlayPauseCommand) { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.togglePlayPause()
-            }
-        }
+        // Queue all transport events on the same serial executor. Fast
+        // skip → pause → seek must keep the order sent by Control Center.
+        addNonisolatedRemoteTarget(center.playCommand) { [weak self] in self?.setPlaying(true) }
+        addNonisolatedRemoteTarget(center.pauseCommand) { [weak self] in self?.setPlaying(false) }
+        addNonisolatedRemoteTarget(center.togglePlayPauseCommand) { [weak self] in self?.togglePlayPause() }
         syncRemoteNavigation()
-        addNonisolatedRemoteTarget(center.nextTrackCommand) { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.step(1)
-            }
-        }
-        addNonisolatedRemoteTarget(center.previousTrackCommand) { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.step(-1)
-            }
-        }
-        center.changePlaybackPositionCommand.isEnabled = true
+        addNonisolatedRemoteTarget(center.nextTrackCommand) { [weak self] in self?.step(1) }
+        addNonisolatedRemoteTarget(center.previousTrackCommand) { [weak self] in self?.step(-1) }
         addNonisolatedPositionTarget(center.changePlaybackPositionCommand) { [weak self] pos in
-            Task { @MainActor [weak self] in
-                self?.seek(to: pos)
-            }
+            self?.seek(to: pos)
         }
     }
 
@@ -717,6 +747,11 @@ final class PlaybackEngine {
         guard let currentTrack, let accountStore, accountStore.isSignedIn else {
             command.isEnabled = false
             command.isActive = false
+            return
+        }
+        if let desired = updatingFavorites[currentTrack.id] {
+            command.isActive = desired
+            command.isEnabled = false
             return
         }
         let saved = accountStore.isFavorite(currentTrack)
@@ -748,6 +783,7 @@ final class PlaybackEngine {
         syncRemoteFavorite()
         guard let track = currentTrack else { return }
         var info: [String: Any] = [
+            MPNowPlayingInfoPropertyExternalContentIdentifier: track.id,
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: nowPlayingSubtitle(for: track),
             MPMediaItemPropertyAlbumTitle: track.album,
@@ -761,11 +797,11 @@ final class PlaybackEngine {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    private func loadArtworkForNowPlaying(url: URL, trackId: String) async {
-        guard currentTrack?.id == trackId else { return }
+    private func loadArtworkForNowPlaying(url: URL, trackId: String, generation: Int) async {
+        guard generation == metadataGeneration, currentTrack?.id == trackId else { return }
         requestedArtworkURL = url
         guard let image = await ArtworkStore.shared.image(url),
-              currentTrack?.id == trackId, requestedArtworkURL == url else { return }
+              generation == metadataGeneration, currentTrack?.id == trackId, requestedArtworkURL == url else { return }
         currentCoverImage = image
         currentCoverURL = url
         updateNowPlayingInfo()
@@ -775,6 +811,11 @@ final class PlaybackEngine {
 
     private func syncRemoteNavigation() {
         let center = MPRemoteCommandCenter.shared()
+        let active = currentTrack != nil
+        center.playCommand.isEnabled = active
+        center.pauseCommand.isEnabled = active
+        center.togglePlayPauseCommand.isEnabled = active
+        center.changePlaybackPositionCommand.isEnabled = active
         center.previousTrackCommand.isEnabled = canGoBack
         center.nextTrackCommand.isEnabled = canGoForward
     }
@@ -853,7 +894,7 @@ private func observePlayerItemStatus(
     _ item: AVPlayerItem,
     onChange: @escaping @Sendable (AVPlayerItem.Status, Double, String?) -> Void
 ) -> NSKeyValueObservation {
-    item.observe(\.status, options: [.new]) { observed, _ in
+    item.observe(\.status, options: [.initial, .new]) { observed, _ in
         onChange(observed.status, observed.duration.seconds, observed.error?.localizedDescription)
     }
 }
@@ -869,10 +910,10 @@ private func observePlayerTimeControl(
 
 private func addNonisolatedRemoteTarget(
     _ command: MPRemoteCommand,
-    handler: @escaping @Sendable () -> Void
+    handler: @escaping @MainActor @Sendable () -> Void
 ) {
     command.addTarget { _ in
-        handler()
+        DispatchQueue.main.async { handler() }
         return .success
     }
 }
@@ -890,13 +931,13 @@ private func addFavoriteTarget(
 
 private func addNonisolatedPositionTarget(
     _ command: MPChangePlaybackPositionCommand,
-    handler: @escaping @Sendable (TimeInterval) -> Void
+    handler: @escaping @MainActor @Sendable (TimeInterval) -> Void
 ) {
     command.addTarget { event in
-        guard let positionEvent = event as? MPChangePlaybackPositionCommandEvent else {
-            return .commandFailed
-        }
-        handler(positionEvent.positionTime)
+        guard let positionEvent = event as? MPChangePlaybackPositionCommandEvent,
+              positionEvent.positionTime.isFinite else { return .commandFailed }
+        let position = positionEvent.positionTime
+        DispatchQueue.main.async { handler(position) }
         return .success
     }
 }
