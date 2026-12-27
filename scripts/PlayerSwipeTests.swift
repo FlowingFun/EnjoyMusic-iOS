@@ -1,0 +1,63 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+@main
+enum PlayerSwipeTests {
+    static func main() {
+        let phone = CGSize(width: 390, height: 844)
+        let bounds = CGRect(x: 0, y: 54, width: 390, height: 756)
+
+        func intent(_ x: CGFloat, _ y: CGFloat, _ dx: CGFloat, _ dy: CGFloat,
+                    lyrics: Bool = false, blocked: Bool = false) -> PlayerSwipe {
+            PlayerSwipe.intent(start: CGPoint(x: x, y: y), delta: CGSize(width: dx, height: dy),
+                               bounds: bounds, lyrics: lyrics, blocked: blocked)
+        }
+
+        // The artist label starts inside the edge strip. Once locked, lateral
+        // distance must still drive the vertical offset on a diagonal path.
+        let edge = intent(30, 530, 14, 3)
+        precondition(edge == .edgeBack)
+        precondition(edge.travel(CGSize(width: 80, height: 170)) == 80)
+        precondition(edge.travel(CGSize(width: 18, height: 200)) == 18)
+        precondition(intent(5, 340, 30, 1, lyrics: true) == .edgeBack)
+        precondition(intent(10, 715, 55, 0, blocked: true) == .ignore)
+        precondition(intent(6, 220, 35, 4, blocked: true) == .ignore)
+        precondition(intent(125, 250, 4, 42, lyrics: true) == .ignore)
+        precondition(intent(135, 660, 52, 2) == .ignore)
+        precondition(intent(150, 340, 74, 2) == .skip)
+        precondition(intent(150, 340, -75, 2) == .skip)
+        precondition(intent(20, 230, 3, 21) == .pullDown)
+        precondition(PlayerSwipe.pullDown.travel(CGSize(width: 3, height: 76)) == 76)
+
+        func closes(_ dx: CGFloat, _ dy: CGFloat, _ vx: CGFloat, _ vy: CGFloat) -> Bool {
+            edge.shouldDismiss(translation: CGSize(width: dx, height: dy),
+                               velocity: CGSize(width: vx, height: vy), viewport: phone)
+        }
+
+        precondition(!closes(55, 0, 0, 0))
+        precondition(!closes(18, 1, 1100, 10))
+        precondition(!closes(70, 0, 0, 1900))
+        precondition(closes(55, 0, 700, -1000))
+        precondition(closes(110, 0, 0, 0))
+        precondition(!closes(150, 5, -600, 0))
+        precondition(PlayerSwipe.pullDown.shouldDismiss(translation: CGSize(width: 0, height: 200),
+                                                       velocity: .zero, viewport: phone))
+        for size in [phone, CGSize(width: 844, height: 390), CGSize(width: 1024, height: 1366)] {
+            for gesture in [PlayerSwipe.ignore, .skip] {
+                precondition(!gesture.shouldDismiss(translation: size, velocity: size, viewport: size))
+            }
+            for distance in stride(from: CGFloat(0), through: size.height, by: 20) {
+                for target in [CGFloat(0), size.height] {
+                    for speed: CGFloat in [-3600, -500, 0, 500, 3600] {
+                        let t = PlayerSwipe.timing(from: distance, to: target, velocity: speed)
+                        precondition(t.duration > 0 && t.duration <= 0.34)
+                        precondition((0...1).contains(t.tangent))
+                    }
+                }
+            }
+        }
+        print("Player swipe, pull, reversal and release timing checks passed")
+    }
+}

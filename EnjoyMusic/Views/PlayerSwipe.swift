@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The player is presented from below. An edge swipe drives that same vertical
 /// transition using horizontal travel, while a pull uses vertical travel.
