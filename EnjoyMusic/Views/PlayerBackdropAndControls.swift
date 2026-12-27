@@ -263,6 +263,7 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
 struct GlassDismissButton: View {
     var symbol = "xmark"
     var label = "关闭"
+    var overArtwork = false
     let action: () -> Void
 
     var body: some View {
@@ -270,7 +271,7 @@ struct GlassDismissButton: View {
             Image(systemName: symbol)
                 .enjoyIcon(.action)
                 .foregroundStyle(.primary)
-                .mediaDisc()
+                .mediaDisc(overArtwork: overArtwork)
         }
         .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
         .accessibilityLabel(label)

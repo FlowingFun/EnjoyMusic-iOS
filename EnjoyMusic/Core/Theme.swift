@@ -401,7 +401,10 @@ struct EnjoyGlassCircle: ViewModifier {
         } else {
             #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
-                if interactive {
+                if overArtwork {
+                    // The regular material adds a milky fill over pale covers.
+                    content.glassEffect(.clear.interactive(), in: Circle())
+                } else if interactive {
                     content.glassEffect(.regular.interactive(), in: Circle())
                 } else {
                     content.glassEffect(.regular, in: Circle())
@@ -417,12 +420,22 @@ struct EnjoyGlassCircle: ViewModifier {
 
     @ViewBuilder
     private func fallback(_ content: Content) -> some View {
-        content
-            .background(.ultraThinMaterial, in: Circle())
-            .overlay(
-                Circle()
-                    .strokeBorder(.white.opacity(0.28), lineWidth: 0.75)
-            )
+        if overArtwork {
+            content
+                .background { Circle().fill(.ultraThinMaterial).opacity(0.38) }
+                .overlay {
+                    Circle().strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.65), .clear, .white.opacity(0.30)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 0.8
+                    ).allowsHitTesting(false)
+                }
+                .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.75))
+        }
     }
 }
 
@@ -438,10 +451,11 @@ extension View {
 
     // Let the native glass draw its own rim, refraction, and pressed state.
     // Clipping the result or tinting the label obscures the lens on artwork.
-    func mediaDisc(_ diameter: CGFloat = EnjoyLayout.buttonSide) -> some View {
+    func mediaDisc(_ diameter: CGFloat = EnjoyLayout.buttonSide, overArtwork: Bool = false) -> some View {
         frame(width: diameter, height: diameter)
             .fixedSize()
-            .enjoyGlassCircle()
+            .modifier(EnjoyGlassCircle(overArtwork: overArtwork))
+            .contentShape(Circle())
     }
 }
 

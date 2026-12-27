@@ -206,7 +206,7 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topLeading) {
             if !showFullLyrics {
-                GlassDismissButton(symbol: "chevron.down", label: "收起播放页", action: onDismiss)
+                GlassDismissButton(symbol: "chevron.down", label: "收起播放页", overArtwork: true, action: onDismiss)
                     .padding(.leading, 16)
                     .padding(.top, 4)
             }
@@ -573,7 +573,7 @@ struct PlayerView: View {
                         glyph
                     }
                 }
-                .mediaDisc(diameter)
+                .mediaDisc(diameter, overArtwork: true)
             } else {
                 glyph
                     .frame(width: diameter, height: diameter)
