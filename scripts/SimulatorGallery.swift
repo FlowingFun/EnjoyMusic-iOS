@@ -105,7 +105,7 @@ struct SimulatorGallery: App {
 final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     static let tracks = ["风停以前", "红色日记", "落日以后", "白色花园"].enumerated().map { index, title in
         Track(source: "demo", trackId: String(index), title: title, artist: "林夏",
-              artists: nil, album: "往夏天去", albumId: "0", coverUrl: "https://gallery.invalid/\(index)",
+              artists: [ArtistRef(id: "0", name: "林夏")], album: "往夏天去", albumId: "0", coverUrl: "https://gallery.invalid/\(index)",
               coverUrlLarge: nil, durationMs: 215000, rank: nil, catalog: nil)
     }
 
