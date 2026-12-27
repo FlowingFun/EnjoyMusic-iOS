@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var colorScheme
 
     var home: HomeResponse? = nil
     private var page: HomeResponse? { home ?? account.homePage }
