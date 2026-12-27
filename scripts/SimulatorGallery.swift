@@ -26,13 +26,15 @@ struct SimulatorGallery: App {
         account.recent = screen.hasPrefix("recommend") ? [] : Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
-        player.currentTrack = GalleryProtocol.tracks[0]
+        // Compare the same report against light and dark sleeves.
+        let trackIndex = screen.hasPrefix("report-ink") ? 3 : 0
+        player.currentTrack = GalleryProtocol.tracks[trackIndex]
         player.isLoading = screen == "recommend-dark"
         player.isPlaying = screen == "recommend" || screen == "immersive" || screen == "immersive-saved"
-        player.replaceQueue(GalleryProtocol.tracks, startIndex: 0)
+        player.replaceQueue(GalleryProtocol.tracks, startIndex: trackIndex)
         player.currentTime = 83
         player.duration = 215
-        player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[0])
+        player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[trackIndex])
         player.lyrics = ["山坡上有风", "你回过头", "那年夏天很慢", "白衬衫晾在窗边", "我们坐到日落", "听潮声漫过海岸"].enumerated().map {
             LyricLine(timeMs: Int64(76000 + 3000 * $0.offset), text: $0.element)
         }
@@ -66,7 +68,7 @@ struct SimulatorGallery: App {
     }
 
     private var initialTab: MainTab {
-        if screen == "report" { return .library }
+        if screen.hasPrefix("report") { return .library }
         let panel = screen.components(separatedBy: "-").first ?? ""
         if ["password", "nickname", "accent", "appearance", "cache", "logout", "settings"].contains(panel) {
             return .settings
