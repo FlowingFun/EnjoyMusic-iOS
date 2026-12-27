@@ -28,6 +28,12 @@ enum PlayerSwipe: Equatable {
         }
     }
 
+    // At rest the sleeve is full bleed. As the page moves away, round just
+    // the exposed edge, with the same curve for a pull and a side swipe.
+    static func topRadius(for travel: CGFloat) -> CGFloat {
+        min(32, max(0, travel) * 0.5)
+    }
+
     func shouldDismiss(translation: CGSize, velocity: CGSize, viewport: CGSize) -> Bool {
         let distance = travel(translation)
         let speed = travel(velocity)

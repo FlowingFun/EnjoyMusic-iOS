@@ -68,10 +68,13 @@ struct PlayerView: View {
     var body: some View {
         GeometryReader { screen in
             let bounds = screen.frame(in: .global)
+            let insets = screen.safeAreaInsets
             let viewport = CGSize(
-                width: screen.size.width + screen.safeAreaInsets.leading + screen.safeAreaInsets.trailing,
-                height: screen.size.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
+                width: screen.size.width + insets.leading + insets.trailing,
+                height: screen.size.height + insets.top + insets.bottom
             )
+            let travel: CGFloat = reduceMotion ? 0 : dragDistance
+            let radius = PlayerSwipe.topRadius(for: travel)
             ZStack(alignment: .bottom) {
                 if let track {
                     mainPlayerStage(track: track, screen: screen)
@@ -95,23 +98,27 @@ struct PlayerView: View {
                 }
 
             }
+            // Keep controls in the safe area, but clip the whole moving surface
+            // from the physical top edge, including the status bar and blur.
             .frame(width: screen.size.width, height: screen.size.height)
+            .padding(insets)
             .background {
                 PlayerBackdrop(immersive: isImmersive, lyrics: showFullLyrics)
-                    .ignoresSafeArea()
             }
-            .offset(y: reduceMotion ? 0 : dragDistance)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius,
+                                              style: .continuous))
+            .offset(y: travel)
             .opacity(reduceMotion && finishingDismissal ? 0 : 1)
             .background {
                 // A stationary shade reveals the existing list as the player leaves.
                 let progress = min(1, dragDistance / max(1, viewport.height))
                 Color.black.opacity(reduceMotion ? 0 : 0.14 * (1 - progress))
-                    .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
             .allowsHitTesting(!finishingDismissal)
             .simultaneousGesture(dismissGesture(bounds: bounds, viewport: viewport))
+            .offset(x: -insets.leading, y: -insets.top)
             .onChange(of: requestedExit) { _, exit in
                 guard let exit else { return }
                 settle(height: viewport.height, velocity: 0, exit: exit)
@@ -181,13 +188,12 @@ struct PlayerView: View {
                 .transition(.opacity)
             } else if landscape {
                 VStack(spacing: 0) {
-                    Button { openFullLyricsIfAvailable() } label: {
+                    artworkButton {
                         CrossfadeCoverArtwork(image: player.currentCoverImage,
                                               fallbackURL: track.resolvedCoverURL,
                                               cornerRadius: 22, immersiveFeather: false)
                             .aspectRatio(1, contentMode: .fit)
                     }
-                    .buttonStyle(EnjoyPressStyle())
                     .padding(.bottom, 12)
                 }
                 .frame(maxWidth: width * 0.42)
@@ -253,18 +259,32 @@ struct PlayerView: View {
 
     // MARK: - Cover layouts
 
+    // The cover doubles as a drag surface. A completed tap transitions to
+    // lyrics, but touching down must never scale, tint or outline the poster.
+    private struct ArtworkTapStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+        }
+    }
+
+    private func artworkButton<Artwork: View>(@ViewBuilder artwork: () -> Artwork) -> some View {
+        Button(action: openFullLyricsIfAvailable) {
+            artwork().contentShape(Rectangle())
+        }
+        .buttonStyle(ArtworkTapStyle())
+        .accessibilityLabel("展开完整歌词")
+    }
+
     private func classicArtwork(_ track: Track, side: CGFloat) -> some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: 52)
             Spacer(minLength: 0)
-            Button { openFullLyricsIfAvailable() } label: {
+            artworkButton {
                 CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
                                       cornerRadius: 20, immersiveFeather: false)
                     .frame(width: side, height: side)
                     .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
             }
-            .buttonStyle(EnjoyPressStyle())
-            .accessibilityLabel("展开完整歌词")
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
@@ -274,7 +294,7 @@ struct PlayerView: View {
         Color.clear
             .frame(width: width, height: height)
             .overlay(alignment: .bottom) {
-                Button { openFullLyricsIfAvailable() } label: {
+                artworkButton {
                     CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
                                           cornerRadius: 0, immersiveFeather: true)
                         .frame(width: width, height: height + top)
@@ -291,14 +311,13 @@ struct PlayerView: View {
                         }
                         .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
                 }
-                .buttonStyle(EnjoyPressStyle())
-                .accessibilityLabel("展开完整歌词")
             }
     }
 
     private func lyricsHeader(_ track: Track) -> some View {
         HStack(spacing: EnjoyLayout.rowGap) {
             Button {
+                guard !dragging, !swipeOwnsTouch else { return }
                 withAnimation(lyricTransition) {
                     showFullLyrics = false
                 }
@@ -331,7 +350,7 @@ struct PlayerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(EnjoyPressStyle())
+            .buttonStyle(ArtworkTapStyle())
             .accessibilityLabel("返回大封面")
 
             actionButtons(track)
@@ -615,7 +634,7 @@ struct PlayerView: View {
     // MARK: - Gestures & Helpers
 
     private func openFullLyricsIfAvailable() {
-        guard !player.lyrics.isEmpty else { return }
+        guard !dragging, !swipeOwnsTouch, !player.lyrics.isEmpty else { return }
         withAnimation(lyricTransition) {
             showFullLyrics = true
         }

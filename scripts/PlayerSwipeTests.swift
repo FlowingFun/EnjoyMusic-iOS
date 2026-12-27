@@ -31,6 +31,18 @@ enum PlayerSwipeTests {
         precondition(intent(20, 230, 3, 21) == .pullDown)
         precondition(PlayerSwipe.pullDown.travel(CGSize(width: 3, height: 76)) == 76)
 
+        for distance: CGFloat in [-1, 0, 8, 32, 64, 105, 390, 844] {
+            let right = edge.travel(CGSize(width: distance, height: 0))
+            let down = PlayerSwipe.pullDown.travel(CGSize(width: 0, height: distance))
+            let radius = PlayerSwipe.topRadius(for: right)
+            precondition(radius == PlayerSwipe.topRadius(for: down))
+            precondition((0...32).contains(radius))
+            precondition(distance <= 0 ? radius == 0 : radius > 0)
+        }
+        precondition(PlayerSwipe.topRadius(for: 32) == 16)
+        precondition(PlayerSwipe.topRadius(for: 105) == 32)
+        precondition(PlayerSwipe.topRadius(for: PlayerSwipe.skip.travel(phone)) == 0)
+
         func closes(_ dx: CGFloat, _ dy: CGFloat, _ vx: CGFloat, _ vy: CGFloat) -> Bool {
             edge.shouldDismiss(translation: CGSize(width: dx, height: dy),
                                velocity: CGSize(width: vx, height: vy), viewport: phone)
