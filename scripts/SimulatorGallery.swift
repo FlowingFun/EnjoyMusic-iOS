@@ -24,6 +24,7 @@ struct SimulatorGallery: App {
         }
         if screen == "explore" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
         account.recent = screen.hasPrefix("recommend") ? [] : Array(GalleryProtocol.tracks.dropFirst())
+        if screen == "home-scroll" { account.recent = Array(GalleryProtocol.songs.prefix(12)) }
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
         player.currentTrack = GalleryProtocol.tracks[0]
@@ -59,6 +60,7 @@ struct SimulatorGallery: App {
     }
 
     private var previewHome: HomeResponse {
+        if screen == "home-scroll" { return GalleryProtocol.scrollHome }
         if screen == "recommend-options" {
             return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: [], playlists: [])
         }
@@ -105,7 +107,7 @@ struct SimulatorGallery: App {
 final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     static let tracks = ["风停以前", "红色日记", "落日以后", "白色花园"].enumerated().map { index, title in
         Track(source: "demo", trackId: String(index), title: title, artist: "林夏",
-              artists: nil, album: "往夏天去", albumId: "0", coverUrl: "https://gallery.invalid/\(index)",
+              artists: [ArtistRef(id: "0", name: "林夏")], album: "往夏天去", albumId: "0", coverUrl: "https://gallery.invalid/\(index)",
               coverUrlLarge: nil, durationMs: 215000, rank: nil, catalog: nil)
     }
 
@@ -122,6 +124,21 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "gallery.invalid" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
+    static let songs = (0..<32).map { index in
+        Track(source: "demo", trackId: "demo-\(index)", title: "夏日 \(index + 1)", artist: "林夏",
+              artists: nil, album: "山海之间", albumId: "0", coverUrl: "https://gallery.invalid/tiles/\(index)/\(index % 4)",
+              coverUrlLarge: nil, durationMs: 218000, rank: nil, catalog: nil)
+    }
+
+    static let scrollHome: HomeResponse = {
+        let albums = ["初夏", "山色"].enumerated().map { index, name in
+            FeaturedAlbum(source: "demo", id: String(index), name: name, artist: "林夏",
+                          coverUrl: "https://gallery.invalid/cover/\(index)")
+        }
+        let lists = songs.prefix(12).map { PlaylistSummary(source: "demo", id: $0.trackId, name: "精选 " + $0.title, coverUrl: $0.coverUrl) }
+        return HomeResponse(tracks: songs, featuredAlbums: albums, playlists: lists)
+    }()
+
     static let home: HomeResponse = {
         let albums = ["风停以前", "山色"].enumerated().map { index, name in
             FeaturedAlbum(source: "demo", id: String(index), name: name, artist: "林夏", coverUrl: "https://gallery.invalid/0")
