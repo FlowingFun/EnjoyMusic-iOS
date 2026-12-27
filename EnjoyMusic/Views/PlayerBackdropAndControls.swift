@@ -22,7 +22,8 @@ struct CrossfadeCoverArtwork: View {
     let image: UIImage?
     let fallbackURL: URL?
     let cornerRadius: CGFloat
-    let immersiveFeather: Bool
+    enum Presentation { case fixed, poster, thumbnail }
+    var presentation: Presentation = .fixed
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var displayed: UIImage?
@@ -44,13 +45,14 @@ struct CrossfadeCoverArtwork: View {
                             .scaledToFill()
                             .opacity(fadeOpacity)
                     } else {
-                        CoverImage(url: fallbackURL, cornerRadius: cornerRadius)
+                        CoverImage(url: fallbackURL, cornerRadius: 0,
+                                   requestPixels: presentation == .fixed ? nil : ArtworkSizing.posterPixels)
                     }
                 }
             }
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .modifier(ImmersiveFeatherModifier(enabled: immersiveFeather))
+            .modifier(ImmersiveFeatherModifier(presentation: presentation))
         .onAppear {
             displayed = image
             fadeOpacity = 1.0
@@ -80,10 +82,10 @@ struct CrossfadeCoverArtwork: View {
 }
 
 private struct ImmersiveFeatherModifier: ViewModifier {
-    let enabled: Bool
+    let presentation: CrossfadeCoverArtwork.Presentation
 
     func body(content: Content) -> some View {
-        if enabled {
+        if presentation != .fixed {
             // Exact 5-stop curve from frontend/mobile.css line 1112:
             // black 62%, rgba(0,0,0,.94) 72%, rgba(0,0,0,.48) 86%, rgba(0,0,0,.08) 96%, transparent 100%
             content.mask(
@@ -99,6 +101,7 @@ private struct ImmersiveFeatherModifier: ViewModifier {
                     startPoint: .top,
                     endPoint: .bottom
                 )
+                .background(Color.black.opacity(presentation == .poster ? 0 : 1))
             )
         } else {
             content

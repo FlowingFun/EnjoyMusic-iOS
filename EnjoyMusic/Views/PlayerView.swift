@@ -55,10 +55,21 @@ struct PlayerView: View {
         isLightTone ? Color(hex: "#383940") : Color.white.opacity(0.88)
     }
 
-    private var lyricTransition: Animation {
-        reduceMotion
-            ? .linear(duration: 0.01)
-            : .timingCurve(0.25, 0.78, 0.22, 1.0, duration: 0.38)
+    private var lyricTransition: Animation? {
+        guard !reduceMotion else { return nil }
+        return isImmersive ? .smooth(duration: 0.45) :
+            .timingCurve(0.25, 0.78, 0.22, 1.0, duration: 0.38)
+    }
+
+    // Let the sleeve clear the text before revealing the next layer. No delayed
+    // state changes, so tapping back can immediately reverse the transition.
+    private func reveal(after delay: Double) -> AnyTransition {
+        guard !reduceMotion else { return .identity }
+        let entrance = AnyTransition.opacity.combined(with: .offset(y: 8))
+        return .asymmetric(
+            insertion: entrance.animation(.easeOut(duration: 0.24).delay(delay)),
+            removal: .opacity.animation(.easeOut(duration: 0.12))
+        )
     }
 
     private var swipeOwnsTouch: Bool {
@@ -175,23 +186,40 @@ struct PlayerView: View {
         // Reallocate the bottom padding so the timeline and artwork stay anchored.
         let transportDrop: CGFloat = landscape ? 0 : (compact ? 4 : 8)
         let count = previewCount(height: safeHeight, landscape: landscape)
+        let sharedPoster = isImmersive && !landscape
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
-            if showFullLyrics {
+            if sharedPoster {
+                // Keep this surface alive in both modes. Only the text below
+                // the cover is replaced. The transport has one fixed origin.
                 VStack(spacing: 0) {
-                    lyricsHeader(track)
-                        .padding(.horizontal, inset)
-                        .padding(.vertical, 8)
-                    fullLyricsView(inset: inset)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    GeometryReader { space in
+                        immersiveArtwork(track, size: space.size, top: safeTop, inset: inset)
+                    }
+                    .allowsHitTesting(!showFullLyrics)
+                    .accessibilityHidden(showFullLyrics)
+                    if !showFullLyrics {
+                        metadata(track, compact: compact, landscape: false, count: count)
+                            .padding(.horizontal, inset)
+                            .padding(.bottom, count > 0 ? 8 : 26)
+                            .transition(reveal(after: 0.06))
+                    }
                 }
-                .transition(.opacity)
+                .background {
+                    if showFullLyrics {
+                        lyricsStage(track, inset: inset, sharedPoster: true)
+                            .transition(reveal(after: 0.12))
+                    }
+                }
+            } else if showFullLyrics {
+                lyricsStage(track, inset: inset, sharedPoster: false)
+                    .transition(.opacity)
             } else if landscape {
                 VStack(spacing: 0) {
                     artworkButton {
                         CrossfadeCoverArtwork(image: player.currentCoverImage,
                                               fallbackURL: track.resolvedCoverURL,
-                                              cornerRadius: 22, immersiveFeather: false)
+                                              cornerRadius: 22)
                             .aspectRatio(1, contentMode: .fit)
                     }
                     .padding(.bottom, 12)
@@ -201,30 +229,21 @@ struct PlayerView: View {
                 // Artwork takes the remaining height. The controls keep their rhythm
                 // when switching between an instrumental, short lyrics and five lines.
                 GeometryReader { space in
-                    if isImmersive {
-                        immersiveArtwork(track, width: width, top: safeTop, height: space.size.height)
-                    } else {
-                        classicArtwork(track, side: min(width - inset * 2, max(1, space.size.height - 52), 460))
-                            .frame(height: space.size.height)
-                    }
+                    classicArtwork(track, side: min(width - inset * 2, max(1, space.size.height - 52), 460))
+                        .frame(height: space.size.height)
                 }
             }
 
             VStack(spacing: 0) {
-                if !showFullLyrics {
-                    trackInfo(track)
-                        .padding(.top, landscape ? 0 : (compact ? 10 : 14))
-                    if count > 0 {
-                        lyricPreview(count: count, compact: compact)
-                            .padding(.top, compact ? 8 : 18)
-                    }
+                if !sharedPoster && !showFullLyrics {
+                    metadata(track, compact: compact, landscape: landscape, count: count)
                 }
                 PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
                                  isLightTone: isLightTone, hint: modeHintText,
                                  showQuality: { panel = .quality },
                                  isScrubbing: $isScrubbing)
                     .id(track.id)
-                    .padding(.top, showFullLyrics || landscape ? 0 : (count > 0 ? 8 : 26))
+                    .padding(.top, showFullLyrics || sharedPoster || landscape ? 0 : (count > 0 ? 8 : 26))
                 transportSection
                     .padding(.top, (compact ? 5 : 12) + transportDrop)
                     .padding(.bottom, floorInset - transportDrop)
@@ -241,8 +260,22 @@ struct PlayerView: View {
                 }
                 .padding(.leading, 16)
                 .padding(.top, 4)
+                .transition(sharedPoster ? reveal(after: 0.16) : .opacity)
             }
         }
+    }
+
+    private func metadata(_ track: Track, compact: Bool, landscape: Bool, count: Int) -> some View {
+        VStack(spacing: 0) {
+            trackInfo(track)
+                .padding(.top, landscape ? 0 : (compact ? 10 : 14))
+            if count > 0 {
+                lyricPreview(count: count, compact: compact)
+                    .padding(.top, compact ? 8 : 18)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 540)
     }
 
     private func previewCount(height: CGFloat, landscape: Bool) -> Int {
@@ -281,7 +314,7 @@ struct PlayerView: View {
             Spacer(minLength: 0)
             artworkButton {
                 CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
-                                      cornerRadius: 20, immersiveFeather: false)
+                                      cornerRadius: 20)
                     .frame(width: side, height: side)
                     .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
             }
@@ -290,47 +323,58 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func immersiveArtwork(_ track: Track, width: CGFloat, top: CGFloat, height: CGFloat) -> some View {
-        Color.clear
-            .frame(width: width, height: height)
-            .overlay(alignment: .bottom) {
-                artworkButton {
-                    CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
-                                          cornerRadius: 0, immersiveFeather: true)
-                        .frame(width: width, height: height + top)
-                        .overlay(alignment: .top) {
-                            // Keep the system status icons readable over both pale and dark sleeves.
-                            let paper = EnjoyTheme.pageBase(for: appColorScheme)
-                            LinearGradient(stops: [
-                                .init(color: paper.opacity(0.54), location: 0),
-                                .init(color: paper.opacity(0.42), location: 0.36),
-                                .init(color: .clear, location: 1)
-                            ], startPoint: .top, endPoint: .bottom)
-                            .frame(height: top + 52)
-                            .allowsHitTesting(false)
-                        }
-                        .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
+    private let headerInset: CGFloat = 8
+
+    private func immersiveArtwork(_ track: Track, size: CGSize, top: CGFloat, inset: CGFloat) -> some View {
+        let small = showFullLyrics
+        let side = EnjoyLayout.coverSide
+        let width = small ? side : size.width
+        let height = small ? side : max(1, size.height + top)
+        return artworkButton {
+            CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
+                                  cornerRadius: small ? EnjoyLayout.coverRadius : 0,
+                                  presentation: small ? .thumbnail : .poster)
+                .frame(width: width, height: height)
+                .overlay(alignment: .top) {
+                    let paper = EnjoyTheme.pageBase(for: appColorScheme)
+                    LinearGradient(stops: [
+                        .init(color: paper.opacity(0.54), location: 0),
+                        .init(color: paper.opacity(0.42), location: 0.36),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                    .frame(height: small ? 0 : top + 52)
+                    .opacity(small ? 0 : 1)
+                    .allowsHitTesting(false)
                 }
-            }
+        }
+        .padding(.leading, small ? inset : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .offset(y: small ? headerInset : -top)
     }
 
-    private func lyricsHeader(_ track: Track) -> some View {
-        HStack(spacing: EnjoyLayout.rowGap) {
-            Button {
-                guard !dragging, !swipeOwnsTouch else { return }
-                withAnimation(lyricTransition) {
-                    showFullLyrics = false
-                }
-            } label: {
-                HStack(spacing: EnjoyLayout.rowGap) {
-                    CrossfadeCoverArtwork(
-                        image: player.currentCoverImage,
-                        fallbackURL: track.thumbnailCoverURL,
-                        cornerRadius: EnjoyLayout.coverRadius,
-                        immersiveFeather: false
-                    )
-                    .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
-                    .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
+    private func lyricsStage(_ track: Track, inset: CGFloat, sharedPoster: Bool) -> some View {
+        VStack(spacing: 0) {
+            lyricsHeader(track, sharedPoster: sharedPoster)
+                .padding(.horizontal, inset)
+                .padding(.vertical, headerInset)
+            fullLyricsView(inset: inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func lyricsHeader(_ track: Track, sharedPoster: Bool) -> some View {
+        HStack(alignment: .top, spacing: EnjoyLayout.rowGap) {
+            Button(action: closeFullLyrics) {
+                HStack(alignment: .top, spacing: EnjoyLayout.rowGap) {
+                    if sharedPoster {
+                        // Hit target for the same artwork drawn above this header.
+                        Color.clear.frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
+                    } else {
+                        CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.thumbnailCoverURL,
+                                              cornerRadius: EnjoyLayout.coverRadius)
+                            .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
+                            .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
                         MarqueeTitleText(
@@ -346,6 +390,7 @@ struct PlayerView: View {
                             .foregroundStyle(mutedInkColor)
                             .lineLimit(1)
                     }
+                    .frame(minHeight: EnjoyLayout.coverSide)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -354,8 +399,8 @@ struct PlayerView: View {
             .accessibilityLabel("返回大封面")
 
             actionButtons(track)
+                .frame(minHeight: EnjoyLayout.coverSide)
         }
-        .frame(minHeight: 50)
     }
 
     // MARK: - Track information
@@ -542,7 +587,12 @@ struct PlayerView: View {
             }
             .onAppear {
                 if player.activeLyricIndex >= 0 {
-                    proxy.scrollTo(player.activeLyricIndex, anchor: UnitPoint(x: 0.5, y: 0.32))
+                    // Start at the playing line without inheriting the sleeve animation.
+                    var initial = Transaction(animation: nil)
+                    initial.disablesAnimations = true
+                    withTransaction(initial) {
+                        proxy.scrollTo(player.activeLyricIndex, anchor: UnitPoint(x: 0.5, y: 0.32))
+                    }
                 }
             }
         }
@@ -632,6 +682,11 @@ struct PlayerView: View {
     }
 
     // MARK: - Gestures & Helpers
+
+    private func closeFullLyrics() {
+        guard !dragging, !swipeOwnsTouch else { return }
+        withAnimation(lyricTransition) { showFullLyrics = false }
+    }
 
     private func openFullLyricsIfAvailable() {
         guard !dragging, !swipeOwnsTouch, !player.lyrics.isEmpty else { return }

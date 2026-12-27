@@ -78,7 +78,7 @@ actor ArtworkStore {
         return await task.value
     }
 
-    func image(_ url: URL, pixels: Int = 1440) async -> UIImage? {
+    func image(_ url: URL, pixels: Int = ArtworkSizing.posterPixels) async -> UIImage? {
         guard !Task.isCancelled else { return nil }
         if let hit = cachedImage(url, pixels: pixels) { return hit }
         guard let data = await download(url), !Task.isCancelled else { return nil }
@@ -100,6 +100,8 @@ struct CoverImage: View {
     var cornerRadius: CGFloat = 11
     var isCircle = false
     var side: CGFloat? = nil
+    // Moving covers keep one decode size while their visible bounds change.
+    var requestPixels: Int? = nil
 
     private struct Request: Hashable {
         let url: URL?
@@ -137,7 +139,7 @@ struct CoverImage: View {
 
     @ViewBuilder
     private func bitmap(_ width: CGFloat) -> some View {
-        let request = Request(url: width > 0 ? url : nil, pixels: ArtworkSizing.pixels(for: width, scale: scale))
+        let request = Request(url: width > 0 ? url : nil, pixels: requestPixels ?? ArtworkSizing.pixels(for: width, scale: scale))
         if let loaded, loaded.request == request {
             Image(uiImage: loaded.image).resizable().scaledToFill()
         } else if let url = request.url, let hit = ArtworkStore.shared.cachedImage(url, pixels: request.pixels) {
@@ -205,14 +207,12 @@ struct PosterBackground: View {
                         .clipped()
                         .saturation(placement == .panel ? 1.24 : 1.40)
                         .mask {
-                            if lower {
-                                LinearGradient(stops: [
-                                    .init(color: .clear, location: 0),
-                                    .init(color: .black, location: 0.13)
-                                ], startPoint: .top, endPoint: .bottom)
-                            } else {
-                                Rectangle()
-                            }
+                            // The same blurred image expands behind the lyrics.
+                            // Keep its mask in place so the upper edge fades smoothly.
+                            LinearGradient(stops: [
+                                .init(color: .black.opacity(lower ? 0 : 1), location: 0),
+                                .init(color: .black, location: 0.13)
+                            ], startPoint: .top, endPoint: .bottom)
                         }
                         .frame(width: size.width, height: size.height, alignment: .bottom)
                         .id(ObjectIdentifier(poster))
