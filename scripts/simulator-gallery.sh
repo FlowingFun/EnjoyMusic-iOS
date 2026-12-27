@@ -78,14 +78,17 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
                 try? await Task.sleep(for: .milliseconds(250))
             }
             try? await Task.sleep(for: .seconds(1))
-            for index in 0..<3 {
-                if index == 0 { panel = .queue }
-                if index == 1 { panel = .quality }
-                if index == 2 { panel = .more }
-                try? await Task.sleep(for: .seconds(1.7))
-                panel = nil
-                try? await Task.sleep(for: .seconds(1))
-            }
+            openFullLyricsIfAvailable()
+            try? await Task.sleep(for: .seconds(2))
+            closeFullLyrics()
+            try? await Task.sleep(for: .seconds(2))
+            openFullLyricsIfAvailable()
+            try? await Task.sleep(for: .milliseconds(185))
+            closeFullLyrics()
+            try? await Task.sleep(for: .seconds(1))
+            openFullLyricsIfAvailable()
+            try? await Task.sleep(for: .seconds(2))
+            closeFullLyrics()
         }
         .onChange(of: player.lyrics.isEmpty)""")
 GALLERY
