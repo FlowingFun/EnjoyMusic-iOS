@@ -390,6 +390,7 @@ struct EnjoyGlassSurface: ViewModifier {
 }
 
 struct EnjoyGlassCircle: ViewModifier {
+    var overArtwork = false
     var interactive: Bool = true
 
     @Environment(\.accessibilityReduceTransparency) private var opaque
