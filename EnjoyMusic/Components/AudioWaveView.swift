@@ -4,18 +4,20 @@ import SwiftUI
 struct AudioWaveView: View {
     var color: Color = .accentColor
     var height: CGFloat = 14
+    var animating = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let width = min(height * 3 / 14, 4)
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+        let still = reduceMotion || !animating
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
             let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
             // Keep layout constant while the four bars animate.
             Canvas { graphics, size in
                 for index in 0..<4 {
                     let phase = cycle - Double(index) * 0.25
                     let rest = index == 1 || index == 2 ? 0.8 : 0.45
-                    let scale = reduceMotion ? rest : 0.675 - 0.325 * cos(phase * 2 * .pi)
+                    let scale = still ? rest : 0.675 - 0.325 * cos(phase * 2 * .pi)
                     let bar = size.height * CGFloat(scale)
                     let rect = CGRect(x: CGFloat(2 * index) * width, y: (size.height - bar) / 2,
                                       width: width, height: bar)
@@ -125,7 +127,8 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
         // refresh action, inset animation and accessibility.
         private let spinnerMask = CALayer()
         private var previousMask: CALayer?
-        private var wave: UIView?
+        private var wave: (UIView & UIContentView)?
+        private var animating = false
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -152,8 +155,12 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
                 resetControl()
                 return
             }
-            let pull = -scroll.contentOffset.y - scroll.adjustedContentInset.top
-            if pull <= 4, !refreshing, wave == nil, styledControl === control { return }
+            let feedback = RefreshFeedback(
+                pull: -scroll.contentOffset.y - scroll.adjustedContentInset.top,
+                dragging: scroll.panGestureRecognizer.state == .changed,
+                refreshing: refreshing
+            )
+            if feedback.opacity == 0, wave == nil, styledControl === control { return }
             guard control.isDescendant(of: scroll) else {
                 resetControl()
                 return
@@ -164,17 +171,29 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
                 previousMask = control.layer.mask
                 control.layer.mask = spinnerMask
             }
-            let dragging = scroll.panGestureRecognizer.state == .changed
-            guard refreshing || (dragging && pull > 4) else {
+            guard feedback.opacity > 0 else {
                 wave?.removeFromSuperview()
                 wave = nil
                 return
             }
-            guard wave == nil else { return }
+            // A drag updates only the opacity. Keep the hosting view and its
+            // constraints when the static hint becomes the loading animation.
+            if let wave, animating == feedback.animates {
+                wave.alpha = feedback.opacity
+                return
+            }
+            animating = feedback.animates
             let tint = color
-            let bars = UIHostingConfiguration {
-                AudioWaveView(color: tint, height: 22)
-            }.margins(.all, 0).makeContentView()
+            let configuration = UIHostingConfiguration {
+                AudioWaveView(color: tint, height: 22, animating: feedback.animates)
+            }.margins(.all, 0)
+            if let wave {
+                wave.configuration = configuration
+                wave.alpha = feedback.opacity
+                return
+            }
+            let bars = configuration.makeContentView()
+            bars.alpha = feedback.opacity
             bars.backgroundColor = .clear
             bars.isUserInteractionEnabled = false
             bars.translatesAutoresizingMaskIntoConstraints = false

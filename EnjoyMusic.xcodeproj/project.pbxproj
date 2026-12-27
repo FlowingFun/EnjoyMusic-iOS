@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		AD8A104D806DA926413631AF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = F42AAF17DB6C26E8AD053C8C /* LaunchScreen.storyboard */; };
 		79F3E8F3A89E68117A6E7621 /* AudioWaveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFAFE2759EF2999088ACB0DB /* AudioWaveView.swift */; };
+		7A34FEB79F213735E9D96932 /* RefreshFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2890A89C384A6FE886D968D /* RefreshFeedback.swift */; };
 		D022D2C5584E305D5B1B4D03 /* CoverImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE1C214475B15EB9DD50DB82 /* CoverImage.swift */; };
 		81BA47B1210473FA6C3C4F1D /* FloatingMiniPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A40C790BD0181AD069C697 /* FloatingMiniPlayer.swift */; };
 		999043EF1661B8A7C07CB7C9 /* PlaylistPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8E87DFB7205C5D813DB9C49 /* PlaylistPickerSheet.swift */; };
@@ -40,6 +41,7 @@
 /* Begin PBXFileReference section */
 		F42AAF17DB6C26E8AD053C8C /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		DFAFE2759EF2999088ACB0DB /* AudioWaveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioWaveView.swift"; sourceTree = "<group>"; };
+		C2890A89C384A6FE886D968D /* RefreshFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RefreshFeedback.swift"; sourceTree = "<group>"; };
 		DE1C214475B15EB9DD50DB82 /* CoverImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CoverImage.swift"; sourceTree = "<group>"; };
 		98A40C790BD0181AD069C697 /* FloatingMiniPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingMiniPlayer.swift"; sourceTree = "<group>"; };
 		D8E87DFB7205C5D813DB9C49 /* PlaylistPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaylistPickerSheet.swift"; sourceTree = "<group>"; };
@@ -123,6 +125,7 @@
 			isa = PBXGroup;
 			children = (
 				DFAFE2759EF2999088ACB0DB /* AudioWaveView.swift */,
+				C2890A89C384A6FE886D968D /* RefreshFeedback.swift */,
 				DE1C214475B15EB9DD50DB82 /* CoverImage.swift */,
 				98A40C790BD0181AD069C697 /* FloatingMiniPlayer.swift */,
 				D8E87DFB7205C5D813DB9C49 /* PlaylistPickerSheet.swift */,
@@ -229,6 +232,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				79F3E8F3A89E68117A6E7621 /* AudioWaveView.swift in Sources */,
+				7A34FEB79F213735E9D96932 /* RefreshFeedback.swift in Sources */,
 				D022D2C5584E305D5B1B4D03 /* CoverImage.swift in Sources */,
 				81BA47B1210473FA6C3C4F1D /* FloatingMiniPlayer.swift in Sources */,
 				999043EF1661B8A7C07CB7C9 /* PlaylistPickerSheet.swift in Sources */,
@@ -309,7 +313,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.33;
+				MARKETING_VERSION = 1.1.34;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;
@@ -331,7 +335,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.33;
+				MARKETING_VERSION = 1.1.34;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;
