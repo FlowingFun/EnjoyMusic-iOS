@@ -6,9 +6,8 @@ struct PlayerView: View {
     @Environment(\.colorScheme) private var appColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var onDismiss: () -> Void
     var onAddToPlaylist: (Track) -> Void
-    var onNavigateCollection: (CollectionRoute) -> Void
+    var onDismiss: (CollectionRoute?) -> Void
 
     @Namespace private var coverNS
 
@@ -26,11 +25,13 @@ struct PlayerView: View {
     @State private var panel: Panel?
     @State private var pendingAction: (() -> Void)?
     @State private var isScrubbing = false
-    private enum DragIntent { case edgeBack, pullDown, skip, ignore }
-    @State private var dragIntent: DragIntent?
-    @State private var dragOffset: CGSize = .zero
+    private enum Exit: Equatable { case close, collection(CollectionRoute) }
+    @State private var requestedExit: Exit?
+    @State private var dragIntent: PlayerSwipe?
+    @State private var dragDistance: CGFloat = 0
     @GestureState private var dragging = false
     @State private var finishingDismissal = false
+    @State private var returning = false
     @GestureState private var movingLyrics = false
     @State private var browsingLyrics = false
     @State private var modeHintText: String?
@@ -60,12 +61,21 @@ struct PlayerView: View {
             : .timingCurve(0.25, 0.78, 0.22, 1.0, duration: 0.38)
     }
 
+    private var swipeOwnsTouch: Bool {
+        returning || finishingDismissal || (dragIntent != nil && dragIntent != .ignore)
+    }
+
     var body: some View {
         GeometryReader { screen in
+            let bounds = screen.frame(in: .global)
+            let viewport = CGSize(
+                width: screen.size.width + screen.safeAreaInsets.leading + screen.safeAreaInsets.trailing,
+                height: screen.size.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
+            )
             ZStack(alignment: .bottom) {
                 if let track {
                     mainPlayerStage(track: track, screen: screen)
-                        .allowsHitTesting(!anySheetOpen)
+                        .allowsHitTesting(!anySheetOpen && !swipeOwnsTouch)
                         .accessibilityHidden(anySheetOpen)
                 }
 
@@ -90,11 +100,25 @@ struct PlayerView: View {
                 PlayerBackdrop(immersive: isImmersive, lyrics: showFullLyrics)
                     .ignoresSafeArea()
             }
-            .offset(dragOffset)
-            .simultaneousGesture(dismissGesture(screen: screen))
+            .offset(y: reduceMotion ? 0 : dragDistance)
+            .opacity(reduceMotion && finishingDismissal ? 0 : 1)
+            .background {
+                // A stationary shade reveals the existing list as the player leaves.
+                let progress = min(1, dragDistance / max(1, viewport.height))
+                Color.black.opacity(reduceMotion ? 0 : 0.14 * (1 - progress))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .allowsHitTesting(!finishingDismissal)
+            .simultaneousGesture(dismissGesture(bounds: bounds, viewport: viewport))
+            .onChange(of: requestedExit) { _, exit in
+                guard let exit else { return }
+                settle(height: viewport.height, velocity: 0, exit: exit)
+            }
             .onChange(of: dragging) { _, active in
                 // GestureState also resets when a scroll view or the system cancels a drag.
-                if !active && !finishingDismissal { resetDrag() }
+                if !active && dragIntent != nil { settle(height: viewport.height, velocity: 0, exit: nil) }
             }
         }
         .sheet(item: $panel, onDismiss: {
@@ -114,7 +138,7 @@ struct PlayerView: View {
                     PlayerMoreSheet(
                         track: track,
                         onAddToPlaylist: { item in pendingAction = { onAddToPlaylist(item) } },
-                        onNavigateCollection: { route in pendingAction = { onNavigateCollection(route) } },
+                        onNavigateCollection: { route in pendingAction = { requestedExit = .collection(route) } },
                         onClose: { panel = nil }
                     )
                 }
@@ -206,9 +230,11 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topLeading) {
             if !showFullLyrics {
-                GlassDismissButton(symbol: "chevron.down", label: "收起播放页", overArtwork: true, action: onDismiss)
-                    .padding(.leading, 16)
-                    .padding(.top, 4)
+                GlassDismissButton(symbol: "chevron.down", label: "收起播放页", overArtwork: true) {
+                    requestedExit = .close
+                }
+                .padding(.leading, 16)
+                .padding(.top, 4)
             }
         }
     }
@@ -328,7 +354,8 @@ struct PlayerView: View {
                             if let ref = track.resolvedArtists.first(where: { !($0.id ?? "").isEmpty }),
                                let id = ref.id {
                                 Button(artist) {
-                                    onNavigateCollection(.artist(source: track.catalogSource, id: id, title: ref.name))
+                                    guard !dragging, !swipeOwnsTouch else { return }
+                                    requestedExit = .collection(.artist(source: track.catalogSource, id: id, title: ref.name))
                                 }
                                 .accessibilityHint("查看歌手")
                             } else { Text(artist) }
@@ -339,7 +366,8 @@ struct PlayerView: View {
                         if !album.isEmpty {
                             if let id = track.resolvedAlbumId {
                                 Button(album) {
-                                    onNavigateCollection(.album(source: track.catalogSource, id: id, title: album, cover: track.coverUrlLarge ?? track.coverUrl))
+                                    guard !dragging, !swipeOwnsTouch else { return }
+                                    requestedExit = .collection(.album(source: track.catalogSource, id: id, title: album, cover: track.coverUrlLarge ?? track.coverUrl))
                                 }
                                 .accessibilityHint("查看专辑")
                             } else { Text(album) }
@@ -603,72 +631,62 @@ struct PlayerView: View {
         }
     }
 
-    private func resetDrag() {
+    // Button, edge swipe and pull all finish on the same vertical track.
+    // A gesture can only close the player or return to rest, never push a route.
+    private func settle(height: CGFloat, velocity: CGFloat, exit: Exit?) {
         dragIntent = nil
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { dragOffset = .zero }
+        guard !finishingDismissal, !returning else { return }
+        if exit == nil && dragDistance == 0 { return }
+        let target = exit == nil ? 0 : height
+        let timing = PlayerSwipe.timing(from: dragDistance, to: target, velocity: velocity)
+        let motion = Animation.timingCurve(0.2, timing.tangent, 0.30, 1, duration: timing.duration)
+        returning = exit == nil
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : motion, completionCriteria: .removed) {
+            finishingDismissal = exit != nil
+            dragDistance = target
+        } completion: {
+            switch exit {
+            case .close: onDismiss(nil)
+            case .collection(let route): onDismiss(route)
+            case nil: returning = false
+            }
+        }
     }
 
-    private func dismissGesture(screen: GeometryProxy) -> some Gesture {
-        let bounds = screen.frame(in: .global)
-        let height = bounds.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
-        return DragGesture(minimumDistance: 10, coordinateSpace: .global)
+    private func dismissGesture(bounds: CGRect, viewport: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($dragging) { _, active, _ in active = true }
             .onChanged { value in
-                guard !finishingDismissal else { return }
-                let delta = value.translation
-                // Decide once, in fixed screen coordinates. A diagonal path must
-                // never change a back swipe into a skip or a seek.
+                guard !finishingDismissal, !returning else { return }
+                // Keep the first decision throughout a diagonal or reversing drag.
                 if dragIntent == nil {
-                    let horizontal = abs(delta.width) > abs(delta.height) * 1.15
-                    let fromEdge = value.startLocation.x - bounds.minX < 36
-                    let overControls = value.startLocation.y > bounds.maxY - (bounds.height < 450 ? 164 : 230)
-                    if anySheetOpen || isScrubbing {
-                        dragIntent = .ignore
-                    } else if horizontal && fromEdge && delta.width > 0 {
-                        dragIntent = .edgeBack
-                    } else if showFullLyrics || overControls {
-                        dragIntent = .ignore
-                    } else if horizontal && !fromEdge {
-                        dragIntent = .skip
-                    } else if delta.height > abs(delta.width) {
-                        dragIntent = .pullDown
-                    } else {
-                        dragIntent = .ignore
-                    }
+                    dragIntent = PlayerSwipe.intent(start: value.startLocation, delta: value.translation,
+                                                    bounds: bounds, lyrics: showFullLyrics,
+                                                    blocked: anySheetOpen || isScrubbing)
                 }
-                if dragIntent == .edgeBack {
-                    dragOffset.width = max(0, delta.width)
-                } else if dragIntent == .pullDown {
-                    dragOffset.height = max(0, delta.height)
-                }
+                guard let axis = dragIntent, axis == .edgeBack || axis == .pullDown else { return }
+                dragDistance = min(viewport.height, max(0, axis.travel(value.translation)))
             }
             .onEnded { value in
-                guard !finishingDismissal, !anySheetOpen, !isScrubbing else { return }
-                if dragIntent == .skip {
+                guard let axis = dragIntent else { return }
+                guard !anySheetOpen, !isScrubbing else {
+                    settle(height: viewport.height, velocity: 0, exit: nil)
+                    return
+                }
+                switch axis {
+                case .edgeBack, .pullDown:
+                    let commit = axis.shouldDismiss(translation: value.translation,
+                                                    velocity: value.velocity, viewport: viewport)
+                    settle(height: viewport.height, velocity: axis.travel(value.velocity),
+                           exit: commit ? .close : nil)
+                case .skip:
+                    dragIntent = nil
                     let dx = value.translation.width
                     if abs(dx) > max(56, abs(value.translation.height) * 1.4) {
                         player.step(dx < 0 ? 1 : -1)
                     }
-                    resetDrag()
-                    return
-                }
-                let edge = dragIntent == .edgeBack
-                guard edge || dragIntent == .pullDown else { resetDrag(); return }
-                let distance = edge ? dragOffset.width : dragOffset.height
-                let projected = edge ? value.predictedEndTranslation.width : value.predictedEndTranslation.height
-                let threshold = edge ? bounds.width * 0.32 : min(175, height * 0.20)
-                guard distance > threshold || (distance > 24 && projected > threshold * 1.35) else {
-                    resetDrag()
-                    return
-                }
-                finishingDismissal = true
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22), completionCriteria: .removed) {
-                    dragOffset = edge ? CGSize(width: bounds.width, height: 0) : CGSize(width: 0, height: height)
-                } completion: {
-                    // The drag already completed the transition. Don't play a second slide down.
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { player.isPlayerPresented = false }
+                case .ignore:
+                    dragIntent = nil
                 }
             }
     }

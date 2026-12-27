@@ -53,18 +53,11 @@ struct MainTabView: View {
             // so pulling down or edge-swiping smoothly reveals the exact page behind it, matching Web App.
             if player.isPlayerPresented && player.currentTrack != nil {
                 PlayerView(
-                    onDismiss: {
-                        withAnimation(.timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.32)) {
-                            player.isPlayerPresented = false
-                        }
-                    },
-                    onAddToPlaylist: { track in
-                        playlistPickerTrack = track
-                    },
-                    onNavigateCollection: { route in
-                        withAnimation(.timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.28)) {
-                            player.isPlayerPresented = false
-                        }
+                    onAddToPlaylist: { playlistPickerTrack = $0 },
+                    onDismiss: { route in
+                        // PlayerView has already finished the exit on the chosen axis.
+                        player.isPlayerPresented = false
+                        guard let route else { return }
                         switch selectedTab {
                         case .home: homeRoutes.append(route)
                         case .explore: exploreRoutes.append(route)
@@ -77,11 +70,14 @@ struct MainTabView: View {
                 )
                 .environment(account)
                 .environment(player)
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                .transition(.asymmetric(
+                    insertion: reduceMotion ? .opacity : .move(edge: .bottom),
+                    removal: .identity
+                ))
                 .zIndex(20)
             }
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.22, 0.74, 0.26, 1.0, duration: 0.34), value: player.isPlayerPresented)
+        .animation(player.isPlayerPresented ? playerEntrance : nil, value: player.isPlayerPresented)
         .sheet(item: $playlistPickerTrack) { track in
             PlaylistPickerSheet(track: track)
                 .environment(account)
@@ -91,6 +87,10 @@ struct MainTabView: View {
                 Task { await account.refreshStateIfStale() }
             }
         }
+    }
+
+    private var playerEntrance: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.22, 0.74, 0.26, 1, duration: 0.34)
     }
 
     private var tabs: some View {
