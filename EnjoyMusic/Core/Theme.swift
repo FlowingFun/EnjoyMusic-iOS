@@ -399,13 +399,30 @@ struct EnjoyGlassCircle: ViewModifier {
     func body(content: Content) -> some View {
         if opaque {
             content.background(EnjoyTheme.cardSurface(for: scheme), in: Circle())
+        } else if overArtwork {
+            // Clear glass still adds a strong white wash on pale artwork.
+            // Attenuate only the lens, keeping the symbol at full contrast.
+            content
+                .background {
+                    Circle().fill(.black.opacity(scheme == .light ? 0.095 : 0.14))
+                    lens
+                }
+                .overlay {
+                    Circle().strokeBorder(
+                        LinearGradient(stops: [
+                            .init(color: .white.opacity(0.90), location: 0),
+                            .init(color: .white.opacity(0.28), location: 0.30),
+                            .init(color: .black.opacity(0.10), location: 0.57),
+                            .init(color: .white.opacity(0.65), location: 1)
+                        ], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 0.9
+                    ).allowsHitTesting(false)
+                }
+                .shadow(color: .black.opacity(0.09), radius: 5, y: 2)
         } else {
             #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
-                if overArtwork {
-                    // The regular material adds a milky fill over pale covers.
-                    content.glassEffect(.clear.interactive(), in: Circle())
-                } else if interactive {
+                if interactive {
                     content.glassEffect(.regular.interactive(), in: Circle())
                 } else {
                     content.glassEffect(.regular, in: Circle())
@@ -420,23 +437,23 @@ struct EnjoyGlassCircle: ViewModifier {
     }
 
     @ViewBuilder
-    private func fallback(_ content: Content) -> some View {
-        if overArtwork {
-            content
-                .background { Circle().fill(.ultraThinMaterial).opacity(0.38) }
-                .overlay {
-                    Circle().strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.65), .clear, .white.opacity(0.30)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 0.8
-                    ).allowsHitTesting(false)
-                }
-                .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
+    private var lens: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.clear.interactive(), in: Circle())
+                .opacity(scheme == .light ? 0.32 : 0.68)
         } else {
-            content
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.75))
+            Circle().fill(.ultraThinMaterial).opacity(0.32)
         }
+        #else
+        Circle().fill(.ultraThinMaterial).opacity(0.32)
+        #endif
+    }
+
+    private func fallback(_ content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.75))
     }
 }
 
@@ -450,8 +467,7 @@ extension View {
             .contentShape(Circle())
     }
 
-    // Let the native glass draw its own rim, refraction, and pressed state.
-    // Clipping the result or tinting the label obscures the lens on artwork.
+    // Keep the optical diameter and the circular hit area identical.
     func mediaDisc(_ diameter: CGFloat = EnjoyLayout.buttonSide, overArtwork: Bool = false) -> some View {
         frame(width: diameter, height: diameter)
             .fixedSize()
