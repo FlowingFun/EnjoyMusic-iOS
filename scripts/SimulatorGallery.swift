@@ -12,7 +12,7 @@ struct SimulatorGallery: App {
         URLProtocol.registerClass(GalleryProtocol.self)
         account = AccountStore()
         player = PlaybackEngine()
-        account.settings.accentColor = screen == "home" ? "blue" : "imac_purple"
+        account.settings.accentColor = (screen == "home" || screen.contains("lime")) ? "blue" : "imac_purple"
         if screen.hasPrefix("login") { return }
         if screen.hasPrefix("invites") {
             KeychainStore.saveInviteCodes(["A3kveX": "Demo_Invite_For_Previews"], scope: "gallery")
@@ -68,7 +68,7 @@ struct SimulatorGallery: App {
     }
 
     private var initialTab: MainTab {
-        if screen.hasPrefix("report") { return .library }
+        if screen.hasPrefix("report") || screen.hasPrefix("library") { return .library }
         let panel = screen.components(separatedBy: "-").first ?? ""
         if ["password", "nickname", "accent", "appearance", "cache", "logout", "settings"].contains(panel) {
             return .settings
@@ -164,7 +164,7 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
             }
             data = try! JSONEncoder().encode(ListeningReportResponse(
                 config: ListeningConfig(revision: 1, enabled: true),
-                totals: ListeningTotals(ms: 3600000, plays: 20, completed: 16, skipped: 4),
+                totals: ListeningTotals(ms: 42060000, plays: 228, completed: 143, skipped: 4),
                 days: 4, tracks: ranks, artists: [], albums: [], months: []))
             type = "application/json"
         case "/api/account/invites":
