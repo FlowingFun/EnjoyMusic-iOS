@@ -50,7 +50,7 @@ struct LibraryView: View {
                         NavigationLink(value: Destination.favorites) {
                             categoryTile(icon: "heart", title: "收藏歌曲", count: "\(account.favorites.count) 首")
                         }
-                        .buttonStyle(EnjoyPressStyle())
+                        .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.playlists) {
                             categoryTile(
@@ -59,17 +59,17 @@ struct LibraryView: View {
                                 count: "\(account.library.playlists.count + savedPlaylists.count) 个"
                             )
                         }
-                        .buttonStyle(EnjoyPressStyle())
+                        .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.albums) {
                             categoryTile(icon: "opticaldisc", title: "专辑", count: "\(savedAlbums.count) 个")
                         }
-                        .buttonStyle(EnjoyPressStyle())
+                        .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.artists) {
                             categoryTile(icon: "person.2", title: "歌手", count: "\(savedArtists.count) 个")
                         }
-                        .buttonStyle(EnjoyPressStyle())
+                        .buttonStyle(EnjoyPressStyle(hasGlass: true))
                     }
                     .enjoyGlassGroup()
                     .padding(.horizontal, EnjoyLayout.margin)
