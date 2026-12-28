@@ -62,3 +62,41 @@ enum ArtworkSizing {
     }
     #endif
 }
+
+/// During a dissolve, leave both visible images intact. At completion only
+/// the most recent pending request is eligible for the next dissolve.
+struct ArtworkBlend<Image: AnyObject> {
+    private(set) var base: Image?
+    private(set) var incoming: Image?
+    private var latest: Image?
+    private var running = false
+    private var revision = 0
+
+    init(_ image: Image?) { base = image }
+
+    mutating func select(_ image: Image?, animated: Bool) -> Int? {
+        latest = image
+        guard animated else {
+            revision += 1
+            running = false
+            base = image
+            incoming = nil
+            return nil
+        }
+        guard !running, base !== image else { return nil }
+        incoming = image
+        running = true
+        revision += 1
+        return revision
+    }
+
+    mutating func finish(_ token: Int) -> Bool {
+        guard running, token == revision else { return false }
+        base = incoming
+        incoming = nil
+        running = false
+        return true
+    }
+
+    mutating func advance() -> Int? { select(latest, animated: true) }
+}

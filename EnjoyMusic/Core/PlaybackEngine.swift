@@ -67,6 +67,9 @@ final class PlaybackEngine {
 
     // Decoded artwork and lyrics
     var coverStyle: CoverStyle?
+    // Only the full player holds the prior sleeve while a replacement loads.
+    // System metadata and the mini player must never inherit that old image.
+    private(set) var stageArtwork: UIImage?
     var currentCoverImage: UIImage?
     var currentCoverURL: URL?
     var lyrics: [LyricLine] = []
@@ -151,6 +154,7 @@ final class PlaybackEngine {
         currentTime = 0
         duration = 0
         lyrics = []
+        stageArtwork = nil
         currentCoverImage = nil
         currentCoverURL = nil
         coverStyle = nil
@@ -174,7 +178,10 @@ final class PlaybackEngine {
         guard !tracks.isEmpty else { return }
         flushListeningSample(completed: false, skipped: true)
         replaceQueue(tracks, startIndex: startIndex)
-        if openPlayer { isPlayerPresented = true }
+        if openPlayer && !isPlayerPresented {
+            stageArtwork = nil
+            isPlayerPresented = true
+        }
         let track = queue[currentIndex]
         startTrack(track, seekSeconds: 0, autoPlay: true)
         syncQueueToAccount(positionMs: 0)
@@ -374,10 +381,12 @@ final class PlaybackEngine {
             isSwitchingQuality = false
             currentTime = seekSeconds
             duration = Double(track.durationMs) / 1000.0
+            isLoadingLyrics = true
             lyrics = []
             activeLyricIndex = -1
             lyricOffsetMs = 0
             requestedArtworkURL = nil
+            if !isPlayerPresented { stageArtwork = nil }
             currentCoverImage = nil
             currentCoverURL = nil
             coverStyle = nil
@@ -610,26 +619,21 @@ final class PlaybackEngine {
         guard currentTrack?.id == track.id else { return }
         let generation = metadataGeneration
         isLoadingLyrics = true
-        defer { if generation == metadataGeneration { isLoadingLyrics = false } }
 
         async let detailTask = try? api.fetchTrackDetail(source: track.source, trackId: track.trackId)
         async let lyricsTask = try? api.fetchLyrics(source: track.source, trackId: track.trackId)
 
-        // Start fetching high-res cover image concurrently so artwork + backdrop crossfade swiftly.
-        if let coverURL = track.resolvedCoverURL {
-            // Reuse a visible row immediately while the lock-screen poster loads.
-            if currentCoverImage == nil, let thumb = track.thumbnailCoverURL,
-               let preview = ArtworkStore.shared.cachedImage(coverURL) ?? ArtworkStore.shared.cachedImage(thumb) {
-                currentCoverImage = preview
-            }
-            requestedArtworkURL = coverURL
-            Task { @MainActor [weak self] in
-                guard self?.requestedArtworkURL == coverURL else { return }
-                await self?.loadArtworkForNowPlaying(url: coverURL, trackId: track.id, generation: generation)
-            }
-        } else {
-            currentCoverImage = nil
-            currentCoverURL = nil
+        let initialURL = track.resolvedCoverURL
+        if let url = initialURL, let thumb = track.thumbnailCoverURL,
+           let preview = ArtworkStore.shared.cachedImage(url) ?? ArtworkStore.shared.cachedImage(thumb) {
+            currentCoverImage = preview
+            if stageArtwork == nil { stageArtwork = preview }
+        }
+        // Run independently of lyrics. Keep the previous stage until a decoded
+        // replacement, or a definitive failure of both artwork sources.
+        let artwork = Task { @MainActor [weak self] in
+            guard let url = initialURL else { return }
+            await self?.loadArtworkForNowPlaying(url: url, trackId: track.id, generation: generation)
         }
 
         let (detail, loadedLyrics) = await (detailTask, lyricsTask)
@@ -641,9 +645,14 @@ final class PlaybackEngine {
             updateActiveLyric()
         }
 
-        if let detailCover = detail?.track.resolvedCoverURL, detailCover != track.resolvedCoverURL {
+        isLoadingLyrics = false
+        await artwork.value
+        guard generation == metadataGeneration, currentTrack?.id == track.id else { return }
+        if let detailCover = detail?.track.resolvedCoverURL, detailCover != initialURL {
             await loadArtworkForNowPlaying(url: detailCover, trackId: track.id, generation: generation)
         }
+        guard generation == metadataGeneration, currentTrack?.id == track.id else { return }
+        stageArtwork = currentCoverImage
     }
 
     func lyricLine(at seconds: Double) -> LyricLine? {
@@ -807,6 +816,7 @@ final class PlaybackEngine {
         requestedArtworkURL = url
         guard let image = await ArtworkStore.shared.image(url),
               generation == metadataGeneration, currentTrack?.id == trackId, requestedArtworkURL == url else { return }
+        stageArtwork = image
         currentCoverImage = image
         currentCoverURL = url
         updateNowPlayingInfo()

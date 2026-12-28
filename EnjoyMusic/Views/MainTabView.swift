@@ -93,8 +93,8 @@ struct MainTabView: View {
             PlaylistPickerSheet(track: track)
                 .environment(account)
         }
-        .onChange(of: player.currentTrack?.id) { _, _ in
-            showFullLyrics = false
+        .onChange(of: player.currentTrack?.id) { _, id in
+            if id == nil || !player.isPlayerPresented { showFullLyrics = false }
         }
         .onChange(of: selectedTab) { _, tab in
             if tab == .library || tab == .settings {

@@ -222,12 +222,71 @@ struct CoverPlaceholder: View {
     }
 }
 
+/// The base stays opaque. Only the incoming pixels change opacity, never the
+/// frame, mask or glass above them. This also avoids fading through the page.
+struct ArtworkDissolve<Placeholder: View>: View {
+    let image: UIImage?
+    let duration: Double
+    let placeholder: () -> Placeholder
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var blend: ArtworkBlend<UIImage>
+    @State private var opacity = 0.0
+
+    init(image: UIImage?, duration: Double, @ViewBuilder placeholder: @escaping () -> Placeholder) {
+        self.image = image
+        self.duration = duration
+        self.placeholder = placeholder
+        _blend = State(initialValue: ArtworkBlend(image))
+    }
+
+    var body: some View {
+        Color.clear
+            .overlay { layer(blend.base) }
+            .overlay {
+                Color.clear.overlay { layer(blend.incoming) }
+                    .opacity(opacity)
+            }
+            .clipped()
+            .onChange(of: image) { _, next in select(next) }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced { select(image) }
+            }
+    }
+
+    @ViewBuilder private func layer(_ value: UIImage?) -> some View {
+        if let value {
+            Image(uiImage: value).resizable().interpolation(.high).scaledToFill()
+        } else {
+            placeholder()
+        }
+    }
+
+    private func select(_ next: UIImage?) {
+        let token = blend.select(next, animated: !reduceMotion)
+        if reduceMotion { opacity = 0 }
+        if let token { fade(token) }
+    }
+
+    private func fade(_ token: Int) {
+        withAnimation(.easeInOut(duration: duration), completionCriteria: .removed) {
+            opacity = 1
+        } completion: {
+            guard blend.finish(token) else { return }
+            opacity = 0
+            // Commit the opaque layer before starting another fade.
+            Task { @MainActor in
+                await Task.yield()
+                if let next = blend.advance() { fade(next) }
+            }
+        }
+    }
+}
+
 /// A readable wash of the selected artwork, shared by player and system sheets.
 struct PosterBackground: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var poster: UIImage?
 
     enum Placement { case panel, immersive, classic, lyrics }
@@ -251,17 +310,16 @@ struct PosterBackground: View {
         let extra = (stronger ? 0.14 : 0) + (placement == .lyrics ? 0.13 : 0)
         ZStack {
             EnjoyTheme.cardSurface(for: scheme)
-            if !opaque, let poster {
+            if !opaque && (placement != .panel || poster != nil) {
                 GeometryReader { proxy in
                     let size = proxy.size
                     // On the full-bleed player show the *whole* blurred sleeve
                     // behind the controls, including its midtones and highlights.
                     let lower = placement == .immersive && size.height > size.width
                     let height = lower ? max(size.width, size.height * 0.64) : size.height
-                    Image(uiImage: poster)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFill()
+                    ArtworkDissolve(image: poster, duration: placement == .panel ? 0.36 : 1.1) {
+                        EnjoyTheme.cardSurface(for: scheme)
+                    }
                         .frame(width: size.width, height: height)
                         .clipped()
                         .saturation(placement == .panel ? 1.24 : 1.40)
@@ -274,8 +332,6 @@ struct PosterBackground: View {
                             ], startPoint: .top, endPoint: .bottom)
                         }
                         .frame(width: size.width, height: size.height, alignment: .bottom)
-                        .id(ObjectIdentifier(poster))
-                        .transition(.opacity)
                 }
                 if placement == .panel {
                     LinearGradient(colors: [
@@ -306,7 +362,7 @@ struct PosterBackground: View {
                 next = nil
             }
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.36)) { poster = next }
+            poster = next
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

@@ -9,6 +9,25 @@ import ImageIO
 @main
 enum ScrollBenchmark {
     static func main() throws {
+        let first = NSObject(), second = NSObject(), skipped = NSObject(), last = NSObject()
+        var blend = ArtworkBlend(first)
+        precondition(blend.select(first, animated: true) == nil)
+        let token = blend.select(second, animated: true)!
+        precondition(blend.base === first && blend.incoming === second)
+        precondition(blend.select(skipped, animated: true) == nil)
+        precondition(blend.select(last, animated: true) == nil)
+        precondition(blend.finish(token) && blend.base === second)
+        let newest = blend.advance()!
+        precondition(blend.incoming === last && !blend.finish(token))
+        precondition(blend.finish(newest) && blend.base === last)
+        precondition(blend.advance() == nil)
+        let failure = blend.select(nil, animated: true)!
+        precondition(blend.base === last && blend.finish(failure) && blend.base == nil)
+        let interrupted = blend.select(first, animated: true)!
+        precondition(blend.select(second, animated: false) == nil)
+        precondition(!blend.finish(interrupted) && blend.base === second && blend.incoming == nil)
+        print("Artwork dissolve, rapid skips, fallback and reduced motion passed")
+
         let samples: [(CGFloat, CGFloat, Int)] = [
             (45, 3, 150), (64, 3, 300), (88, 3, 300), (112, 2, 300),
             (112, 3, 500), (128, 3, 500), (158, 3, 500), (192, 3, 500), (212, 3, 500), (350, 3, 500)

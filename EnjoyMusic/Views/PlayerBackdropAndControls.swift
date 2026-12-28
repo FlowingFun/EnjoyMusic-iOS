@@ -11,7 +11,7 @@ struct PlayerBackdrop: View {
     var body: some View {
         // Use the same sleeve as the foreground. Avoid another network request
         // while the playback engine is already fetching this cover.
-        PosterBackground(cover: player.currentCoverImage,
+        PosterBackground(cover: player.stageArtwork,
                          placement: lyrics ? .lyrics : (immersive ? .immersive : .classic))
     }
 }
@@ -20,74 +20,16 @@ struct PlayerBackdrop: View {
 
 struct CrossfadeCoverArtwork: View {
     let image: UIImage?
-    let fallbackURL: URL?
     let cornerRadius: CGFloat
-    enum Presentation {
-        case fixed, poster, thumbnail
-
-        var requestPixels: Int? {
-            switch self {
-            case .fixed: nil
-            case .poster: ArtworkSizing.posterPixels
-            case .thumbnail: ArtworkSizing.tilePixels
-            }
-        }
-    }
+    enum Presentation { case fixed, poster, thumbnail }
     var presentation: Presentation = .fixed
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var displayed: UIImage?
-    @State private var outgoing: UIImage?
-    @State private var fadeOpacity: Double = 1.0
-
     var body: some View {
-        Color.clear
-            .overlay {
-                ZStack {
-                    if let outgoing {
-                        Image(uiImage: outgoing)
-                            .resizable()
-                            .scaledToFill()
-                    }
-                    if let active = displayed ?? image {
-                        Image(uiImage: active)
-                            .resizable()
-                            .scaledToFill()
-                            .opacity(fadeOpacity)
-                    } else {
-                        CoverImage(url: fallbackURL, cornerRadius: 0,
-                                   requestPixels: presentation.requestPixels)
-                    }
-                }
-            }
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .modifier(ImmersiveFeatherModifier(presentation: presentation))
-        .onAppear {
-            displayed = image
-            fadeOpacity = 1.0
+        ArtworkDissolve(image: image, duration: 0.44) {
+            CoverPlaceholder()
         }
-        .onChange(of: image) { _, next in
-            guard next !== displayed else { return }
-            if let prev = displayed, let next, !reduceMotion {
-                outgoing = prev
-                displayed = next
-                fadeOpacity = 0.0
-                withAnimation(.easeInOut(duration: 0.44)) {
-                    fadeOpacity = 1.0
-                }
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 480_000_000)
-                    if displayed === next {
-                        outgoing = nil
-                    }
-                }
-            } else {
-                outgoing = nil
-                displayed = next
-                fadeOpacity = 1.0
-            }
-        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .modifier(ImmersiveFeatherModifier(presentation: presentation))
     }
 }
 

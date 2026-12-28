@@ -176,11 +176,6 @@ struct PlayerView: View {
             try? await Task.sleep(for: .milliseconds(900))
             await CatalogCache.shared.warm(.artist(source: track.catalogSource, id: id, title: artist.name))
         }
-        .onChange(of: player.lyrics.isEmpty) { _, empty in
-            if empty && showFullLyrics {
-                withAnimation(lyricTransition) { showFullLyrics = false }
-            }
-        }
     }
 
     private var anySheetOpen: Bool { panel != nil }
@@ -231,8 +226,7 @@ struct PlayerView: View {
             } else if landscape {
                 VStack(spacing: 0) {
                     artworkButton {
-                        CrossfadeCoverArtwork(image: player.currentCoverImage,
-                                              fallbackURL: track.resolvedCoverURL,
+                        CrossfadeCoverArtwork(image: player.stageArtwork,
                                               cornerRadius: 22)
                             .aspectRatio(1, contentMode: .fit)
                     }
@@ -300,7 +294,7 @@ struct PlayerView: View {
 
     private func previewCount(height: CGFloat, landscape: Bool) -> Int {
         let requested = min(PlayerPreview.choices.upperBound, max(0, previewLines))
-        guard requested > 0, player.isLoadingLyrics || !player.lyrics.isEmpty else { return 0 }
+        guard requested > 0 else { return 0 }
         if landscape {
             if height < 310 || (typeSize.isAccessibilitySize && height < 370) { return 0 }
             return min(requested, height < 375 || typeSize > .large ? 1 : 3)
@@ -336,7 +330,7 @@ struct PlayerView: View {
             Color.clear.frame(height: 52)
             Spacer(minLength: 0)
             artworkButton {
-                CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
+                CrossfadeCoverArtwork(image: player.stageArtwork,
                                       cornerRadius: 20)
                     .frame(width: side, height: side)
                     .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
@@ -354,7 +348,7 @@ struct PlayerView: View {
         let width = small ? side : size.width
         let height = small ? side : max(1, size.height + top)
         return artworkButton {
-            CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: small ? track.thumbnailCoverURL : track.resolvedCoverURL,
+            CrossfadeCoverArtwork(image: player.stageArtwork,
                                   cornerRadius: small ? EnjoyLayout.coverRadius : 0,
                                   presentation: small ? .thumbnail : .poster)
                 .frame(width: width, height: height)
@@ -393,7 +387,7 @@ struct PlayerView: View {
                         // Hit target for the same artwork drawn above this header.
                         Color.clear.frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
                     } else {
-                        CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.thumbnailCoverURL,
+                        CrossfadeCoverArtwork(image: player.stageArtwork,
                                               cornerRadius: EnjoyLayout.coverRadius)
                             .frame(width: EnjoyLayout.coverSide, height: EnjoyLayout.coverSide)
                             .matchedGeometryEffect(id: "sharedPlayerCover", in: coverNS)
@@ -480,20 +474,24 @@ struct PlayerView: View {
         let lines = player.lyrics
         let indices = PlayerPreview.window(count: lines.count, current: current, limit: count)
         return Button(action: openFullLyricsIfAvailable) {
+            // Measure exactly the same rows during download and playback.
+            // No text or spinner may change the remaining height of the poster.
             VStack(alignment: .leading, spacing: compact ? 4 : 7) {
-                if indices.isEmpty {
+                ForEach(0..<count, id: \.self) { slot in
+                    let index = indices.lowerBound + slot
+                    let active = index == current
+                    Text(indices.contains(index) ? lines[index].text : " ")
+                        .font(.callout.weight(active ? .medium : .regular))
+                        .foregroundStyle(active ? inkColor : mutedInkColor)
+                        .opacity(active ? 1 : (abs(index - current) == 1 ? 0.80 : 0.62))
+                        .lineLimit(1, reservesSpace: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentTransition(.opacity)
+                }
+            }
+            .overlay(alignment: .leading) {
+                if indices.isEmpty && player.isLoadingLyrics {
                     AudioWaveView(color: mutedInkColor, height: 14)
-                } else {
-                    ForEach(indices, id: \.self) { index in
-                        let active = index == current
-                        Text(lines[index].text)
-                            .font(.callout.weight(active ? .medium : .regular))
-                            .foregroundStyle(active ? inkColor : mutedInkColor)
-                            .opacity(active ? 1 : (abs(index - current) == 1 ? 0.80 : 0.62))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .transition(.opacity)
-                    }
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
