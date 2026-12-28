@@ -25,6 +25,7 @@ struct EnjoyMusicApp: App {
 private struct RootContainerView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -80,6 +81,11 @@ private struct RootContainerView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: showingLaunch)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: account.toastMessage)
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, !account.isBootstrapping else { return }
+            // Reuse the conditional state sync to renew the server session.
+            Task { await account.refreshStateIfStale() }
+        }
         .onChange(of: account.isSignedIn) { _, signedIn in
             if signedIn {
                 player.restoreSavedQueueIfNeeded()

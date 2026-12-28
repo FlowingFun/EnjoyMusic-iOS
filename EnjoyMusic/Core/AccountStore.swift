@@ -150,8 +150,6 @@ final class AccountStore {
         do {
             try await refreshState(force: true)
             loadProfileInBackground()
-        } catch let err as APIError where err.status == 401 {
-            clearLocalSession()
         } catch {
             // Keep cached user on temporary network outage; allow retry later.
         }
@@ -176,8 +174,9 @@ final class AccountStore {
     }
 
     func logout() async {
+        let session = api.token
         try? await api.logout()
-        clearLocalSession()
+        if api.token == session { clearLocalSession() }
     }
 
     private func applyAuthenticated(_ resp: AuthResponse) {
@@ -225,21 +224,28 @@ final class AccountStore {
     // MARK: - State Sync
 
     func refreshStateIfStale() async {
-        guard isSignedIn else { return }
+        guard api.token != nil else { return }
         if isSyncing || Date().timeIntervalSince(lastLoadedAt) < 15 { return }
         try? await refreshState(force: true)
     }
 
     func refreshState(force: Bool = false) async throws {
-        guard isSignedIn || api.token != nil else { return }
+        guard let token = api.token else { return }
         if !force && isSyncing { return }
         isSyncing = true
         defer { isSyncing = false }
 
-        let session = api.token
+        let server = api.baseURL
         let known = revisions
-        let response = try await api.fetchAccountState(known: known)
-        guard let token = session, token == api.token else { throw CancellationError() }
+        let response: AccountStateResponse
+        do {
+            response = try await api.fetchAccountState(known: known)
+        } catch let error as APIError where error.status == 401 {
+            // A late rejection for a previous login must not sign out a new one.
+            if token == api.token && server == api.baseURL { clearLocalSession() }
+            throw error
+        }
+        guard token == api.token, server == api.baseURL else { throw CancellationError() }
         if user != response.user {
             user = response.user
             KeychainStore.save(token: token, user: response.user)
