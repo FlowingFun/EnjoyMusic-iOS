@@ -18,6 +18,12 @@ def seed(file, old, new):
     source = path.read_text()
     assert source.count(old) == 1, file
     path.write_text(source.replace(old, new))
+# Replace only the external image fetch in this isolated simulator copy.
+login = Path("EnjoyMusic/Views/LoginView.swift")
+source = login.read_text()
+start = source.index("            guard let url", source.index(".task(id: album)"))
+end = source.index("            withAnimation", start)
+login.write_text(source[:start] + '            let image = UIImage(named: "Gallery")!\n' + source[end:])
 # Compare playlist and playlist-pull at a fixed 96 pt displacement in the simulator.
 seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("-pull") == true {
                             Color.clear.frame(height: 96)

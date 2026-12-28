@@ -20,6 +20,41 @@ import XCTest
         drag(4,y,app.frame.width*0.8)
         XCTAssertTrue(marker.waitForNonExistence(timeout:5),"pop")
     }
+    func testLogin(){
+        launch("login")
+        let cover = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "专辑封面")).firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout:10))
+        let caption = cover.value as? String
+        drag(125,245,74,69)
+        XCTAssertEqual(cover.value as? String,caption)
+        drag(265,245,-138,5)
+        XCTAssertNotEqual(cover.value as? String,caption)
+        button("服务器设置").tap()
+        let close = button("关闭")
+        XCTAssertTrue(close.waitForExistence(timeout:6))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout:5))
+    }
+    func testTrackPanel(){
+        launch("library")
+        button("更多操作").tap()
+        let close = button("关闭")
+        XCTAssertTrue(close.waitForExistence(timeout:6))
+        drag(150,close.frame.midY,0,45)
+        XCTAssertTrue(close.isHittable)
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout:5))
+        XCTAssertTrue(button("听歌统计").isHittable)
+    }
+    func testPlaylistDirectory(){
+        launch("library")
+        button("歌单").tap()
+        button("新建歌单").tap()
+        let close = button("关闭")
+        XCTAssertTrue(close.waitForExistence(timeout:5))
+        close.tap()
+        checkPop(button("新建歌单"))
+    }
     func testArtist(){ launch("artist");checkPop(button("查看简介")) }
     func testAlbum(){ launch("album");checkPop(button("查看简介")) }
     func testPlaylist(){ launch("playlist");checkPop(button("查看简介")) }
