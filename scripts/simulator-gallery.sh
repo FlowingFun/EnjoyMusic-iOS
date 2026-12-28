@@ -161,4 +161,4 @@ schemes:
 END
 xcodegen generate
 xcrun simctl bootstatus "$udid" -b
-xcodebuild -scheme DemoGestures -project EnjoyMusic.xcodeproj -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData -parallel-testing-enabled NO test 2>&1 | grep -E 'error:|failed|Test Case|gesture:|TEST |Assertion|Executed|Testing failed|Crash|timed out'
+xcodebuild -scheme DemoGestures -project EnjoyMusic.xcodeproj -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData -parallel-testing-enabled NO -only-testing:TouchTests/ScreenTests test 2>&1 | grep -E 'error:|failed|Test Case|gesture:|checks:|TEST |Assertion|Executed|Testing failed|Crash|timed out'
