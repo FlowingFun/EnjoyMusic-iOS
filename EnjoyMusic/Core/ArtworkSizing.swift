@@ -6,18 +6,16 @@ import ImageIO
 
 /// Use the same budget for the home carousel, detail, playback and lock screen.
 enum ArtworkSizing {
-    static let posterPixels = 600
+    static let posterPixels = 500
     static let homeCoverPixels = posterPixels
     static let recentPixels = 300
     static let tilePixels = 150
-    static let largestTile = 500
-    static let cachedSizes = [posterPixels, largestTile, recentPixels, tilePixels]
+    static let cachedSizes = [posterPixels, recentPixels, tilePixels]
 
     static func pixels(for points: CGFloat, scale: CGFloat) -> Int {
         switch points * scale {
         case ...150: tilePixels
         case ...300: 300
-        case ...500: largestTile
         default: posterPixels
         }
     }
@@ -38,15 +36,13 @@ enum ArtworkSizing {
                   let dimensions = Range(match.range(at: 1), in: text),
                   let width = Range(match.range(at: 2), in: text),
                   let original = Int(text[width]) else { continue }
-            // QQ returns 404 for 600px on both T001 and T002. Skip that round trip.
-            let limit = url.host == "y.gtimg.cn" ? largestTile : posterPixels
-            let target = min(limit, self.pixels(for: CGFloat(pixels), scale: 1))
+            let target = self.pixels(for: CGFloat(pixels), scale: 1)
             let separator = text[width.upperBound]
             func variant(_ size: Int) -> URL? {
                 URL(string: text.replacingCharacters(in: dimensions, with: "\(size)\(separator)\(size)"))
             }
             // Never retry a failed thumbnail with an oversized original.
-            let fallback = min(original, limit)
+            let fallback = min(original, posterPixels)
             let sizes = target == fallback ? [target] : [target, fallback]
             return sizes.compactMap { $0 == original ? url : variant($0) }
         }

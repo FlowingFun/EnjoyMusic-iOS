@@ -11,13 +11,14 @@ enum ScrollBenchmark {
     static func main() throws {
         let samples: [(CGFloat, CGFloat, Int)] = [
             (45, 3, 150), (64, 3, 300), (88, 3, 300), (112, 2, 300),
-            (112, 3, 500), (128, 3, 500), (158, 3, 500), (192, 3, 600), (212, 3, 600), (350, 3, 600)
+            (112, 3, 500), (128, 3, 500), (158, 3, 500), (192, 3, 500), (212, 3, 500), (350, 3, 500)
         ]
         for (side, scale, pixels) in samples {
             precondition(ArtworkSizing.pixels(for: side, scale: scale) == pixels)
-            precondition(CGFloat(pixels) >= min(600, side * scale))
+            precondition(CGFloat(pixels) >= min(500, side * scale))
         }
 
+        precondition(ArtworkSizing.posterPixels == 500 && ArtworkSizing.homeCoverPixels == 500)
         let qq = "https://y.gtimg.cn/music/photo_new/T002R500x500M000abc_12.jpg"
         let artist = qq.replacingOccurrences(of: "T002", with: "T001")
         let apple = "https://is1-ssl.mzstatic.com/image/thumb/Artist/a/500x500bb.jpg"
@@ -25,7 +26,7 @@ enum ScrollBenchmark {
         for raw in [qq, artist, apple, netease] {
             let url = URL(string: raw)!
             for (pixels, sizes) in [(150, [150, 500]), (300, [300, 500]), (500, [500]),
-                                    (600, raw == qq || raw == artist ? [500] : [600, 500])] {
+                                    (600, [500])] {
                 let expected = sizes.map { raw.replacingOccurrences(of: "500", with: String($0)) }
                 precondition(ArtworkSizing.sources(url, pixels: pixels).map(\.absoluteString) == expected)
             }
@@ -42,7 +43,7 @@ enum ScrollBenchmark {
         }
         for raw in [qq, artist, apple, netease] {
             let high = URL(string: raw.replacingOccurrences(of: "500", with: "1200"))!
-            let expected = raw == qq || raw == artist ? raw : raw.replacingOccurrences(of: "500", with: "600")
+            let expected = raw
             for pixels in [ArtworkSizing.homeCoverPixels, ArtworkSizing.posterPixels, 800, 1440] {
                 precondition(ArtworkSizing.sources(high, pixels: pixels).map(\.absoluteString) == [expected])
             }

@@ -12,11 +12,11 @@ private final class ArtworkMemory: @unchecked Sendable {
         tiles.totalCostLimit = 18 * 1024 * 1024
         tiles.countLimit = 192
         posters.totalCostLimit = 30 * 1024 * 1024
-        posters.countLimit = 8
+        posters.countLimit = 24
     }
 
     private func cache(_ pixels: Int) -> NSCache<NSString, UIImage> {
-        pixels <= ArtworkSizing.largestTile ? tiles : posters
+        pixels < ArtworkSizing.posterPixels ? tiles : posters
     }
 
     func image(_ url: URL, pixels: Int) -> UIImage? {
@@ -90,21 +90,14 @@ actor ArtworkStore {
     func image(_ url: URL, pixels: Int = ArtworkSizing.posterPixels) async -> UIImage? {
         guard !Task.isCancelled else { return nil }
         if let hit = cachedImage(url, pixels: pixels) { return hit }
-        // The same QQ URL supplies both the home poster and the 500px grid tile.
-        if pixels == ArtworkSizing.posterPixels, url.host == "y.gtimg.cn",
-           let tile = cachedImage(url, pixels: ArtworkSizing.largestTile) { return tile }
         // A poster or grid tile already in memory can supply a smaller row
         // without another transfer or retaining the large bitmap in the cell.
-        if pixels <= ArtworkSizing.largestTile, let larger = cachedImage(url),
-           let bitmap = larger.cgImage {
-            let side = max(bitmap.width, bitmap.height)
-            if side == pixels { return larger }
-            if side > pixels,
-               let scaled = larger.preparingThumbnail(of: CGSize(width: pixels, height: pixels)),
-               let small = scaled.cgImage {
-                memory.insert(scaled, url: url, pixels: pixels, cost: small.bytesPerRow * small.height)
-                return scaled
-            }
+        if pixels < ArtworkSizing.posterPixels, let larger = cachedImage(url),
+           let bitmap = larger.cgImage, max(bitmap.width, bitmap.height) > pixels,
+           let scaled = larger.preparingThumbnail(of: CGSize(width: pixels, height: pixels)),
+           let small = scaled.cgImage {
+            memory.insert(scaled, url: url, pixels: pixels, cost: small.bytesPerRow * small.height)
+            return scaled
         }
         for source in ArtworkSizing.sources(url, pixels: pixels) {
             guard !Task.isCancelled else { return nil }
