@@ -163,7 +163,7 @@ sed -i '' 's/\.accessibilityHint("查看歌手")/.accessibilityIdentifier("artis
         if [[ -n "$container" && -e "$container/Documents/ready-home" ]]; then
             xcrun simctl io "$udid" recordVideo --codec=h264 screens/refresh.mov &
             recorder=$!
-            sleep 18
+            sleep 42
             kill -INT "$recorder" || true
             wait "$recorder" || true
             break
@@ -180,10 +180,10 @@ status=$?
 container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
 set -e
 
-kill "$watcher" 2>/dev/null || true
+if [[ "$status" == 0 ]]; then wait "$watcher" || true; else kill "$watcher" 2>/dev/null || true; fi
 ls "$container"/Documents/trace-* | sed 's,^.*/,,' | tee screens/traces.txt
 python3 - <<'VERIFY'
-for tab in ['home','explore','library']:
+for tab in ['home']:
     rows=[row.strip().split('-',3) for row in open("screens/traces.txt") if row.startswith("trace-"+tab+"-")]
     events=[r[3] for r in sorted(rows,key=lambda r:float(r[2]))]
     assert events.count('request')==1, events

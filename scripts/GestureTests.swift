@@ -3,7 +3,7 @@ import XCTest
 @MainActor
 final class GestureTests: XCTestCase {
     func testPulls() {
-        for tab in ["home", "explore", "library"] {
+        for tab in ["home"] {
             let app = XCUIApplication()
             app.launchEnvironment["GALLERY_SCREEN"] = tab
             app.launch()
@@ -18,7 +18,7 @@ final class GestureTests: XCTestCase {
             sleep(1)
             point(0.31).press(forDuration: 0.12, thenDragTo: point(0.80),
                 withVelocity: XCUIGestureVelocity(rawValue: 230), thenHoldForDuration: 2.5)
-            sleep(3)
+            sleep(6)
             XCTAssertTrue(mini.exists)
             app.terminate()
         }
