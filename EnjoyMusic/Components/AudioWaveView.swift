@@ -62,73 +62,87 @@ struct LoadingRows: View {
     }
 }
 
-/// SwiftUI owns the refresh action, including scroll-view replacement when
-/// switching tabs. The UIKit adapter only styles an existing system control.
+/// Observe the scroll view's own pan. A system refresh control may fire
+/// before lift-off, so it must not be installed alongside this observer.
 struct WaveRefreshScrollView<Content: View>: View {
     var enabled = true
     var showsIndicators = false
     let onRefresh: @MainActor () async -> Void
     @ViewBuilder let content: Content
-    @State private var refreshing = false
+    @Environment(AccountStore.self) private var account
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var feedback: RefreshFeedback = .idle
+    private var refreshing: Bool { feedback == .refreshing }
 
     var body: some View {
-        if enabled {
-            scroll.refreshable { await refresh() }
-        } else {
-            scroll
-        }
-    }
-
-    private var scroll: some View {
         ScrollView(showsIndicators: showsIndicators) {
-            content.background(alignment: .top) {
-                if enabled {
-                    WaveRefreshIndicator(refreshing: refreshing)
-                        .frame(width: 1, height: 1)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+            if enabled {
+                content
+                    .overlay(alignment: .top) {
+                        if feedback != .idle {
+                            AudioWaveView(color: account.accentPreset.color(for: scheme),
+                                          height: 22, animating: refreshing)
+                                .opacity(feedback.opacity)
+                                .offset(y: -37)
+                                .transition(.opacity)
+                                .accessibilityLabel(refreshing ? "正在刷新" :
+                                    (feedback == .ready ? "松开刷新" : "继续下拉"))
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .padding(.top, refreshing ? 52 : 0)
+                    .background(alignment: .top) {
+                        RefreshPanObserver(refreshing: refreshing, send: update)
+                            .frame(width: 1, height: 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+            } else {
+                content
             }
         }
         .scrollBounceBehavior(.always, axes: .vertical)
+        .accessibilityActions {
+            if enabled {
+                Button("刷新") { update(.release(RefreshFeedback.threshold)) }
+            }
+        }
+        .task(id: refreshing) {
+            guard refreshing, !Task.isCancelled else { return }
+            let start = ContinuousClock.now
+            await onRefresh()
+            try? await Task.sleep(until: start.advanced(by: .milliseconds(400)), clock: .continuous)
+            if !Task.isCancelled { update(.finish) }
+        }
+        .onDisappear { feedback = .idle }
     }
 
-    private func refresh() async {
-        guard !refreshing else { return }
-        refreshing = true
-        defer { refreshing = false }
-        let start = ContinuousClock.now
-        await onRefresh()
-        // Display even a fast cache hit without delaying the data itself.
-        try? await Task.sleep(until: start.advanced(by: .milliseconds(350)), clock: .continuous)
+    private func update(_ event: RefreshFeedback.Event) {
+        let next = feedback.next(event)
+        guard next != feedback else { return }
+        let duration = refreshing || next == .refreshing ? 0.26 : 0.12
+        withAnimation(reduceMotion ? nil : .easeOut(duration: duration)) { feedback = next }
     }
 }
 
-private struct WaveRefreshIndicator: UIViewRepresentable {
-    @Environment(AccountStore.self) private var account
-    @Environment(\.colorScheme) private var scheme
+private struct RefreshPanObserver: UIViewRepresentable {
     let refreshing: Bool
+    let send: @MainActor (RefreshFeedback.Event) -> Void
 
     func makeUIView(context: Context) -> Anchor { Anchor() }
     func updateUIView(_ view: Anchor, context: Context) {
-        view.color = account.accentPreset.color(for: scheme)
+        view.send = send
         view.refreshing = refreshing
         view.setNeedsLayout()
     }
     static func dismantleUIView(_ view: Anchor, coordinator: ()) { view.detach() }
 
     final class Anchor: UIView {
-        var color: Color = .primary
-        var refreshing = false
+        var send: (@MainActor (RefreshFeedback.Event) -> Void)?
         private weak var scroll: UIScrollView?
-        private weak var styledControl: UIRefreshControl?
-        // UIKit can animate its spinner independently of tintColor on release.
-        // Mask the system artwork only. The control still owns the gesture,
-        // refresh action, inset animation and accessibility.
-        private let spinnerMask = CALayer()
-        private var previousMask: CALayer?
-        private var wave: (UIView & UIContentView)?
-        private var animating = false
+        private var tracking = false
+        var refreshing = false
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -141,87 +155,35 @@ private struct WaveRefreshIndicator: UIViewRepresentable {
             var ancestor = superview
             while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
             let parent = ancestor as? UIScrollView
-            if parent !== scroll {
-                detach()
-                scroll = parent
-                parent?.panGestureRecognizer.addTarget(self, action: #selector(updateWave))
-            }
-            updateWave()
+            guard parent !== scroll else { return }
+            detach()
+            scroll = parent
+            parent?.panGestureRecognizer.addTarget(self, action: #selector(pan(_:)))
         }
 
-        // Observe the existing pan. Do not add a recognizer or send refresh events.
-        @objc private func updateWave() {
-            guard let scroll, let control = scroll.refreshControl else {
-                resetControl()
-                return
+        @objc private func pan(_ gesture: UIPanGestureRecognizer) {
+            guard let scroll, gesture === scroll.panGestureRecognizer else { return }
+            let pull = -scroll.contentOffset.y - scroll.adjustedContentInset.top
+            switch gesture.state {
+            case .began:
+                let velocity = gesture.velocity(in: scroll)
+                tracking = !refreshing && abs(velocity.y) >= abs(velocity.x)
+            case .changed where tracking:
+                send?(.drag(pull))
+            case .ended where tracking:
+                tracking = false
+                send?(.release(pull))
+            case .cancelled, .failed:
+                tracking = false
+                send?(.cancel)
+            default: break
             }
-            let feedback = RefreshFeedback(
-                pull: -scroll.contentOffset.y - scroll.adjustedContentInset.top,
-                dragging: scroll.panGestureRecognizer.state == .changed,
-                refreshing: refreshing
-            )
-            if feedback.opacity == 0, wave == nil, styledControl === control { return }
-            guard control.isDescendant(of: scroll) else {
-                resetControl()
-                return
-            }
-            if control !== styledControl {
-                resetControl()
-                styledControl = control
-                previousMask = control.layer.mask
-                control.layer.mask = spinnerMask
-            }
-            guard feedback.opacity > 0 else {
-                wave?.removeFromSuperview()
-                wave = nil
-                return
-            }
-            // A drag updates only the opacity. Keep the hosting view and its
-            // constraints when the static hint becomes the loading animation.
-            if let wave, animating == feedback.animates {
-                wave.alpha = feedback.opacity
-                return
-            }
-            animating = feedback.animates
-            let tint = color
-            let configuration = UIHostingConfiguration {
-                AudioWaveView(color: tint, height: 22, animating: feedback.animates)
-            }.margins(.all, 0)
-            if let wave {
-                wave.configuration = configuration
-                wave.alpha = feedback.opacity
-                return
-            }
-            let bars = configuration.makeContentView()
-            bars.alpha = feedback.opacity
-            bars.backgroundColor = .clear
-            bars.isUserInteractionEnabled = false
-            bars.translatesAutoresizingMaskIntoConstraints = false
-            // Siblings share a center, but the wave is outside the spinner mask.
-            scroll.addSubview(bars)
-            NSLayoutConstraint.activate([
-                bars.centerXAnchor.constraint(equalTo: control.centerXAnchor),
-                bars.centerYAnchor.constraint(equalTo: control.centerYAnchor),
-                bars.widthAnchor.constraint(equalToConstant: 45),
-                bars.heightAnchor.constraint(equalToConstant: 32)
-            ])
-            wave = bars
-        }
-
-        private func resetControl() {
-            wave?.removeFromSuperview()
-            wave = nil
-            if let control = styledControl, control.layer.mask === spinnerMask {
-                control.layer.mask = previousMask
-            }
-            previousMask = nil
-            styledControl = nil
         }
 
         func detach() {
-            scroll?.panGestureRecognizer.removeTarget(self, action: #selector(updateWave))
-            resetControl()
+            scroll?.panGestureRecognizer.removeTarget(self, action: #selector(pan(_:)))
             scroll = nil
+            tracking = false
         }
     }
 }

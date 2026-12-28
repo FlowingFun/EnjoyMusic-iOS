@@ -3,22 +3,37 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// A pull can reveal a still hint. Only the native refresh action starts the wave.
-struct RefreshFeedback: Equatable {
-    let opacity: CGFloat
-    let animates: Bool
+/// Distance is the visible overscroll after rubber-banding, in points.
+/// Crossing a threshold only changes the static preview. Release commits it.
+enum RefreshFeedback: Equatable {
+    case idle, hint, ready, refreshing
 
-    init(pull: CGFloat, dragging: Bool, refreshing: Bool) {
-        animates = refreshing
-        if refreshing {
-            opacity = 1
-        } else if dragging {
-            // Leave ordinary overscroll alone. This range affects only the hint,
-            // never the system's threshold for requesting data.
-            let fraction = min(1, max(0, (pull - 52) / 36))
-            opacity = 0.8 * fraction
-        } else {
-            opacity = 0
+    static let threshold: CGFloat = 88
+
+    var opacity: Double {
+        switch self {
+        case .idle: 0
+        case .hint: 0.4
+        case .ready: 0.8
+        case .refreshing: 1
+        }
+    }
+
+    enum Event {
+        case drag(CGFloat), release(CGFloat), cancel, finish
+    }
+
+    func next(_ event: Event) -> Self {
+        if case .finish = event { return .idle }
+        guard self != .refreshing else { return self }
+        switch event {
+        case .drag(let pull):
+            if pull >= Self.threshold { return .ready }
+            return pull > 52 ? .hint : .idle
+        case .release(let pull):
+            // Recheck at lift-off, including a last-moment reversal.
+            return pull >= Self.threshold ? .refreshing : .idle
+        case .cancel, .finish: return .idle
         }
     }
 }
