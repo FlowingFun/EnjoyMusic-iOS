@@ -23,6 +23,9 @@ struct PlayerView: View {
     @State private var isScrubbing = false
     private enum Exit: Equatable { case close, collection(CollectionRoute) }
     @State private var requestedExit: Exit?
+    @State private var artworkFrame = CGRect.zero
+    @State private var railFrame = CGRect.zero
+    @State private var suppressRelease = false
     @State private var dragIntent: PlayerSwipe?
     @State private var dragDistance: CGFloat = 0
     @GestureState private var dragging = false
@@ -72,6 +75,13 @@ struct PlayerView: View {
         returning || finishingDismissal || (dragIntent != nil && dragIntent != .ignore)
     }
 
+    // Buttons may finish before or after the simultaneous drag recognizer.
+    // Hold the gate through the release event, including cancelled swipes.
+    private var canTap: Bool {
+        !dragging && !suppressRelease && !swipeOwnsTouch && !isScrubbing &&
+            !anySheetOpen && requestedExit == nil
+    }
+
     var body: some View {
         GeometryReader { screen in
             let bounds = screen.frame(in: .global)
@@ -108,6 +118,7 @@ struct PlayerView: View {
             // Keep controls in the safe area, but clip the whole moving surface
             // from the physical top edge, including the status bar and blur.
             .frame(width: screen.size.width, height: screen.size.height)
+            .coordinateSpace(name: "playerStage")
             .padding(insets)
             .background {
                 PlayerBackdrop(immersive: isImmersive, lyrics: showFullLyrics)
@@ -132,7 +143,9 @@ struct PlayerView: View {
             }
             .onChange(of: dragging) { _, active in
                 // GestureState also resets when a scroll view or the system cancels a drag.
-                if !active && dragIntent != nil { settle(height: viewport.height, velocity: 0, exit: nil) }
+                guard !active else { return }
+                if dragIntent != nil { settle(height: viewport.height, velocity: 0, exit: nil) }
+                DispatchQueue.main.async { suppressRelease = false }
             }
         }
         .sheet(item: $panel, onDismiss: {
@@ -241,9 +254,14 @@ struct PlayerView: View {
                 }
                 PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
                                  isLightTone: isLightTone, hint: modeHintText,
-                                 showQuality: { panel = .quality },
+                                 showQuality: { if canTap { panel = .quality } },
                                  isScrubbing: $isScrubbing)
                     .id(track.id)
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        let frame = proxy.frame(in: .named("playerStage"))
+                        return CGRect(origin: frame.origin,
+                                      size: CGSize(width: frame.width, height: EnjoyLayout.buttonSide))
+                    } action: { railFrame = $0 }
                     .padding(.top, showFullLyrics || sharedPoster || landscape ? 0 : (count > 0 ? 8 : 26))
                 transportSection
                     .padding(.top, (compact ? 5 : 12) + transportDrop)
@@ -257,6 +275,7 @@ struct PlayerView: View {
         .overlay(alignment: .topLeading) {
             if !showFullLyrics {
                 GlassDismissButton(symbol: "chevron.down", label: "收起播放页", overArtwork: true) {
+                    guard canTap else { return }
                     requestedExit = .close
                 }
                 .padding(.leading, 16)
@@ -306,6 +325,9 @@ struct PlayerView: View {
             artwork().contentShape(Rectangle())
         }
         .buttonStyle(ArtworkTapStyle())
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named("playerStage"))
+        } action: { artworkFrame = $0 }
         .accessibilityLabel("展开完整歌词")
     }
 
@@ -397,6 +419,9 @@ struct PlayerView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(ArtworkTapStyle())
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named("playerStage"))
+        } action: { artworkFrame = $0 }
             .accessibilityLabel("返回大封面")
 
             actionButtons(track)
@@ -419,7 +444,7 @@ struct PlayerView: View {
                             if let ref = track.resolvedArtists.first(where: { !($0.id ?? "").isEmpty }),
                                let id = ref.id {
                                 Button(artist) {
-                                    guard !dragging, !swipeOwnsTouch else { return }
+                                    guard canTap else { return }
                                     requestedExit = .collection(.artist(source: track.catalogSource, id: id, title: ref.name))
                                 }
                                 .accessibilityHint("查看歌手")
@@ -431,7 +456,7 @@ struct PlayerView: View {
                         if !album.isEmpty {
                             if let id = track.resolvedAlbumId {
                                 Button(album) {
-                                    guard !dragging, !swipeOwnsTouch else { return }
+                                    guard canTap else { return }
                                     requestedExit = .collection(.album(source: track.catalogSource, id: id, title: album, cover: track.coverUrlLarge ?? track.coverUrl))
                                 }
                                 .accessibilityHint("查看专辑")
@@ -488,6 +513,7 @@ struct PlayerView: View {
     private func actionButtons(_ track: Track) -> some View {
         HStack(spacing: 1) {
             Button {
+                guard canTap else { return }
                 Task { await account.toggleFavorite(track) }
             } label: {
                 FavoriteHeart(isSaved: account.isFavorite(track), ink: inkColor, inPlayer: true)
@@ -497,6 +523,7 @@ struct PlayerView: View {
             .accessibilityLabel(account.isFavorite(track) ? "取消收藏" : "收藏歌曲")
 
             Button {
+                guard canTap else { return }
                 panel = .more
             } label: {
                 Image(systemName: "ellipsis")
@@ -529,6 +556,7 @@ struct PlayerView: View {
                             let line = player.lyrics[idx]
                             let isCurrent = idx == player.activeLyricIndex
                             Button {
+                                guard canTap else { return }
                                 browsingLyrics = false
                                 player.seekToLyric(line)
                                 if isCurrent { centerLyric(idx, in: proxy) }
@@ -555,6 +583,7 @@ struct PlayerView: View {
             }
             .simultaneousGesture(
                 DragGesture().updating($movingLyrics) { value, moving, _ in
+                    guard !swipeOwnsTouch else { return }
                     if abs(value.translation.height) > abs(value.translation.width) { moving = true }
                 }
             )
@@ -655,7 +684,7 @@ struct PlayerView: View {
     private func transportKey(_ symbol: String, diameter: CGFloat, size: CGFloat,
                               weight: Font.Weight = .semibold, label: String, primary: Bool = false,
                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button(action: { if canTap { action() } }) {
             let glyph = Image(systemName: symbol)
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: size, weight: weight, design: .rounded))
@@ -685,12 +714,12 @@ struct PlayerView: View {
     // MARK: - Gestures & Helpers
 
     private func closeFullLyrics() {
-        guard !dragging, !swipeOwnsTouch else { return }
+        guard canTap else { return }
         withAnimation(lyricTransition) { showFullLyrics = false }
     }
 
     private func openFullLyricsIfAvailable() {
-        guard !dragging, !swipeOwnsTouch, !player.lyrics.isEmpty else { return }
+        guard canTap, !player.lyrics.isEmpty else { return }
         withAnimation(lyricTransition) {
             showFullLyrics = true
         }
@@ -735,14 +764,19 @@ struct PlayerView: View {
                 guard !finishingDismissal, !returning else { return }
                 // Keep the first decision throughout a diagonal or reversing drag.
                 if dragIntent == nil {
+                    suppressRelease = true
                     dragIntent = PlayerSwipe.intent(start: value.startLocation, delta: value.translation,
-                                                    bounds: bounds, lyrics: showFullLyrics,
+                                                    bounds: bounds, artwork: artworkFrame,
+                                                    rail: railFrame, lyrics: showFullLyrics,
                                                     blocked: anySheetOpen || isScrubbing)
                 }
                 guard let axis = dragIntent, axis == .edgeBack || axis == .pullDown else { return }
                 dragDistance = min(viewport.height, max(0, axis.travel(value.translation)))
             }
             .onEnded { value in
+                // A fast flick can begin and end within one render pass,
+                // so the GestureState change observer may not fire.
+                DispatchQueue.main.async { suppressRelease = false }
                 guard let axis = dragIntent else { return }
                 guard !anySheetOpen, !isScrubbing else {
                     settle(height: viewport.height, velocity: 0, exit: nil)

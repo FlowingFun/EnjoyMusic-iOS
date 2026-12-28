@@ -12,7 +12,10 @@ enum PlayerSwipeTests {
         func intent(_ x: CGFloat, _ y: CGFloat, _ dx: CGFloat, _ dy: CGFloat,
                     lyrics: Bool = false, blocked: Bool = false) -> PlayerSwipe {
             PlayerSwipe.intent(start: CGPoint(x: x, y: y), delta: CGSize(width: dx, height: dy),
-                               bounds: bounds, lyrics: lyrics, blocked: blocked)
+                               bounds: bounds,
+                               artwork: CGRect(x: 0, y: -54, width: 390, height: 446),
+                               rail: CGRect(x: 24, y: 545, width: 342, height: 45),
+                               lyrics: lyrics, blocked: blocked)
         }
 
         // The artist label starts inside the edge strip. Once locked, lateral
@@ -30,6 +33,34 @@ enum PlayerSwipeTests {
         precondition(intent(150, 340, -75, 2) == .skip)
         precondition(intent(20, 230, 3, 21) == .pullDown)
         precondition(PlayerSwipe.pullDown.travel(CGSize(width: 3, height: 76)) == 76)
+
+        // Measured controls, not a bottom-height estimate. Include the left
+        // end of the rail before its own zero-distance drag has begun.
+        for y: CGFloat in [460, 530, 580, 610, 660, 715, 780] {
+            for x: CGFloat in [45, 96, 195, 300, 350] {
+                precondition(intent(x, y, 80, 2) == .ignore)
+                precondition(intent(x, y, -80, 2) == .ignore)
+                precondition(intent(x, y, 2, 80) == .ignore)
+            }
+        }
+        precondition(intent(24, 599, 72, 1) == .ignore)
+        precondition(intent(30, 620, 72, 1) == .ignore)
+        precondition(intent(30, 620, 72, 1, lyrics: true) == .ignore)
+        precondition(intent(12, 620, 72, 1) == .edgeBack)
+        precondition(intent(30, 715, 72, 1) == .edgeBack)
+        precondition(intent(30, 715, 3, 74) == .ignore)
+        let wide = CGRect(x: 59, y: 0, width: 726, height: 369)
+        for x: CGFloat in [450, 600, 740] {
+            let axis = PlayerSwipe.intent(start: CGPoint(x: x, y: 95),
+                delta: CGSize(width: 75, height: 1), bounds: wide,
+                artwork: CGRect(x: 0, y: 0, width: 305, height: 305),
+                rail: .zero, lyrics: false, blocked: false)
+            precondition(axis == .ignore)
+        }
+        precondition(PlayerSwipe.intent(start: CGPoint(x: 195, y: 250),
+            delta: CGSize(width: -75, height: 1), bounds: wide,
+            artwork: CGRect(x: 0, y: 0, width: 305, height: 305),
+            rail: .zero, lyrics: false, blocked: false) == .skip)
 
         for distance: CGFloat in [-1, 0, 8, 32, 64, 105, 390, 844] {
             let right = edge.travel(CGSize(width: distance, height: 0))

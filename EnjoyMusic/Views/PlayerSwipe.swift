@@ -9,13 +9,18 @@ enum PlayerSwipe: Equatable {
     case edgeBack, pullDown, skip, ignore
 
     static func intent(start: CGPoint, delta: CGSize, bounds: CGRect,
-                       lyrics: Bool, blocked: Bool) -> Self {
+                       artwork: CGRect, rail: CGRect, lyrics: Bool, blocked: Bool) -> Self {
         guard !blocked else { return .ignore }
+        // The drag is global, but the two frames are in the stationary
+        // coordinate system of the stage, before safe-area padding.
+        let point = CGPoint(x: start.x - bounds.minX, y: start.y - bounds.minY)
+        // The rail owns its entire hit target, even inside the back strip.
+        // Never depend on which simultaneous recognizer delivered first.
+        guard !rail.contains(point) else { return .ignore }
         let horizontal = abs(delta.width) > abs(delta.height) * 1.15
-        let edge = start.x - bounds.minX < 44
+        let edge = point.x < 44
         if horizontal && edge && delta.width > 0 { return .edgeBack }
-        let controls = start.y > bounds.maxY - (bounds.height < 450 ? 164 : 230)
-        guard !lyrics, !controls else { return .ignore }
+        guard !lyrics, artwork.contains(point) else { return .ignore }
         if horizontal && !edge { return .skip }
         return delta.height > abs(delta.width) ? .pullDown : .ignore
     }
