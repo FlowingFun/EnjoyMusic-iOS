@@ -76,7 +76,8 @@ struct HomeView: View {
             LazyHStack(alignment: .top, spacing: EnjoyLayout.margin) {
                 ForEach(albums) { album in
                     Button { open(album) } label: {
-                        CoverImage(url: URL(string: album.coverUrl), cornerRadius: 0, side: cardSide)
+                        CoverImage(url: URL(string: album.coverUrl), cornerRadius: 0, side: cardSide,
+                                   requestPixels: ArtworkSizing.posterPixels)
                             .overlay(alignment: .bottomLeading) { featuredCaption(album) }
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

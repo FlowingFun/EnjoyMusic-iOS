@@ -469,6 +469,17 @@ struct SettingsView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    // The account service stores a centered 256px square. Avoid decoding a
+    // full camera photo on the main thread or uploading its original bytes.
+    private nonisolated static func avatarJPEG(_ data: Data) async -> Data? {
+        guard let bitmap = ArtworkSizing.thumbnail(data, pixels: 768) else { return nil }
+        let side = min(bitmap.width, bitmap.height)
+        let square = CGRect(x: (bitmap.width - side) / 2, y: (bitmap.height - side) / 2,
+                            width: side, height: side)
+        guard let cropped = bitmap.cropping(to: square) else { return nil }
+        return UIImage(cgImage: cropped).jpegData(compressionQuality: 0.9)
+    }
+
     private func handlePhotoPick(_ item: PhotosPickerItem) async {
         isUploadingAvatar = true
         defer {
@@ -477,8 +488,7 @@ struct SettingsView: View {
         }
         do {
             guard let raw = try await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: raw),
-                  let jpeg = image.jpegData(compressionQuality: 0.85) else {
+                  let jpeg = await Self.avatarJPEG(raw) else {
                 account.showToast("无法读取所选图片")
                 return
             }

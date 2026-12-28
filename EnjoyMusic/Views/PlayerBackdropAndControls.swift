@@ -22,7 +22,17 @@ struct CrossfadeCoverArtwork: View {
     let image: UIImage?
     let fallbackURL: URL?
     let cornerRadius: CGFloat
-    enum Presentation { case fixed, poster, thumbnail }
+    enum Presentation {
+        case fixed, poster, thumbnail
+
+        var requestPixels: Int? {
+            switch self {
+            case .fixed: nil
+            case .poster: ArtworkSizing.posterPixels
+            case .thumbnail: ArtworkSizing.tilePixels
+            }
+        }
+    }
     var presentation: Presentation = .fixed
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -46,7 +56,7 @@ struct CrossfadeCoverArtwork: View {
                             .opacity(fadeOpacity)
                     } else {
                         CoverImage(url: fallbackURL, cornerRadius: 0,
-                                   requestPixels: presentation == .fixed ? nil : ArtworkSizing.posterPixels)
+                                   requestPixels: presentation.requestPixels)
                     }
                 }
             }

@@ -108,7 +108,7 @@ struct FloatingMiniPlayer: View {
                 guard let url else { thumbnail = nil; return }
                 guard thumbnail?.url != url else { return }
                 thumbnail = nil
-                guard let image = await ArtworkStore.shared.image(url, pixels: 192),
+                guard let image = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.tilePixels),
                       !Task.isCancelled else { return }
                 thumbnail = (url, image)
             }

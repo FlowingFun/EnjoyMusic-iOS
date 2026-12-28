@@ -10,12 +10,34 @@ import ImageIO
 enum ScrollBenchmark {
     static func main() throws {
         let samples: [(CGFloat, CGFloat, Int)] = [
-            (45, 3, 192), (64, 3, 192), (88, 3, 384), (112, 2, 384),
-            (112, 3, 384), (128, 3, 384), (158, 3, 576), (192, 3, 576), (350, 3, 1440)
+            (45, 3, 150), (64, 3, 300), (88, 3, 300), (112, 2, 300),
+            (112, 3, 500), (128, 3, 500), (158, 3, 500), (192, 3, 800), (212, 3, 800), (350, 3, 1440)
         ]
         for (side, scale, pixels) in samples {
             precondition(ArtworkSizing.pixels(for: side, scale: scale) == pixels)
             precondition(CGFloat(pixels) >= side * scale)
+        }
+
+        let qq = "https://y.gtimg.cn/music/photo_new/T002R500x500M000abc_12.jpg"
+        let artist = qq.replacingOccurrences(of: "T002", with: "T001")
+        let apple = "https://is1-ssl.mzstatic.com/image/thumb/Artist/a/500x500bb.jpg"
+        let netease = "https://p3.music.126.net/a==/42.jpg?param=500y500"
+        for raw in [qq, artist, apple, netease] {
+            let url = URL(string: raw)!
+            for (pixels, sizes) in [(150, [150, 500]), (300, [300, 500]), (500, [500]),
+                                    (800, [800, 500]), (1440, [1200, 800, 500])] {
+                let expected = sizes.map { raw.replacingOccurrences(of: "500", with: String($0)) }
+                precondition(ArtworkSizing.sources(url, pixels: pixels).map(\.absoluteString) == expected)
+            }
+        }
+        let large = qq.replacingOccurrences(of: "500", with: "1200")
+        let full = ArtworkSizing.sources(URL(string: large)!, pixels: 1440)
+        precondition(full.map(\.absoluteString) == [large, qq.replacingOccurrences(of: "500", with: "800"), qq])
+        for raw in [qq + "?sign=x", netease + "&sign=x", apple + "#test",
+                    qq.replacingOccurrences(of: "500x", with: "640x"),
+                    "https://example.org/500x500.jpg"] {
+            let url = URL(string: raw)!
+            precondition(ArtworkSizing.sources(url, pixels: 150) == [url])
         }
 
         let tracks = (0..<1_000).map { i in
@@ -43,7 +65,7 @@ enum ScrollBenchmark {
 
         #if canImport(ImageIO)
         let data = try Data(contentsOf: URL(fileURLWithPath: "scripts/Gallery.jpg"))
-        for pixels in [576, ArtworkSizing.pixels(for: 112, scale: 3)] {
+        for pixels in [150, 300, ArtworkSizing.pixels(for: 112, scale: 3)] {
             let image = ArtworkSizing.thumbnail(data, pixels: pixels)!
             precondition(image.width == pixels && image.height == pixels)
             print("Thumbnail \(pixels)px, decoded bytes per image \(image.bytesPerRow * image.height)")

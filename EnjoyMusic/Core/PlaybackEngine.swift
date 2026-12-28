@@ -617,6 +617,11 @@ final class PlaybackEngine {
 
         // Start fetching high-res cover image concurrently so artwork + backdrop crossfade swiftly.
         if let coverURL = track.resolvedCoverURL {
+            // Reuse a visible row immediately while the lock-screen poster loads.
+            if currentCoverImage == nil, let thumb = track.thumbnailCoverURL,
+               let preview = ArtworkStore.shared.cachedImage(coverURL) ?? ArtworkStore.shared.cachedImage(thumb) {
+                currentCoverImage = preview
+            }
             requestedArtworkURL = coverURL
             Task { @MainActor [weak self] in
                 guard self?.requestedArtworkURL == coverURL else { return }

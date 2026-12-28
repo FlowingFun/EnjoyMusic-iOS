@@ -354,7 +354,7 @@ struct PlayerView: View {
         let width = small ? side : size.width
         let height = small ? side : max(1, size.height + top)
         return artworkButton {
-            CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: track.resolvedCoverURL,
+            CrossfadeCoverArtwork(image: player.currentCoverImage, fallbackURL: small ? track.thumbnailCoverURL : track.resolvedCoverURL,
                                   cornerRadius: small ? EnjoyLayout.coverRadius : 0,
                                   presentation: small ? .thumbnail : .poster)
                 .frame(width: width, height: height)

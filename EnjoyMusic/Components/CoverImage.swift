@@ -16,7 +16,7 @@ private final class ArtworkMemory: @unchecked Sendable {
     }
 
     private func cache(_ pixels: Int) -> NSCache<NSString, UIImage> {
-        pixels <= 576 ? tiles : posters
+        pixels <= ArtworkSizing.largestTile ? tiles : posters
     }
 
     func image(_ url: URL, pixels: Int) -> UIImage? {
@@ -58,7 +58,7 @@ actor ArtworkStore {
     }
 
     nonisolated func cachedImage(_ url: URL) -> UIImage? {
-        for pixels in [1440, 1200, 576, 384, 192] {
+        for pixels in ArtworkSizing.cachedSizes {
             if let hit = cachedImage(url, pixels: pixels) { return hit }
         }
         return nil
@@ -81,16 +81,27 @@ actor ArtworkStore {
     func image(_ url: URL, pixels: Int = ArtworkSizing.posterPixels) async -> UIImage? {
         guard !Task.isCancelled else { return nil }
         if let hit = cachedImage(url, pixels: pixels) { return hit }
-        guard let data = await download(url), !Task.isCancelled else { return nil }
-
-        // Every visible consumer awaits the shared transfer in its own task.
-        // Skip stale cells after a fling. The check, decode and insert run as
-        // one actor turn so two remaining consumers decode only once.
-        if let hit = cachedImage(url, pixels: pixels) { return hit }
-        guard let bitmap = ArtworkSizing.thumbnail(data, pixels: pixels) else { return nil }
-        let image = UIImage(cgImage: bitmap)
-        memory.insert(image, url: url, pixels: pixels, cost: bitmap.bytesPerRow * bitmap.height)
-        return image
+        // A poster or grid tile already in memory can supply a smaller row
+        // without another transfer or retaining the large bitmap in the cell.
+        if pixels <= ArtworkSizing.largestTile, let larger = cachedImage(url),
+           let bitmap = larger.cgImage, max(bitmap.width, bitmap.height) > pixels,
+           let scaled = larger.preparingThumbnail(of: CGSize(width: pixels, height: pixels)),
+           let small = scaled.cgImage {
+            memory.insert(scaled, url: url, pixels: pixels, cost: small.bytesPerRow * small.height)
+            return scaled
+        }
+        for source in ArtworkSizing.sources(url, pixels: pixels) {
+            guard !Task.isCancelled else { return nil }
+            guard let data = await download(source) else { continue }
+            guard !Task.isCancelled else { return nil }
+            // A second consumer may have completed while we awaited the transfer.
+            if let hit = cachedImage(url, pixels: pixels) { return hit }
+            guard let bitmap = ArtworkSizing.thumbnail(data, pixels: pixels) else { continue }
+            let image = UIImage(cgImage: bitmap)
+            memory.insert(image, url: url, pixels: pixels, cost: bitmap.bytesPerRow * bitmap.height)
+            return image
+        }
+        return nil
     }
 }
 
@@ -145,21 +156,32 @@ struct CoverImage: View {
         } else if let url = request.url, let hit = ArtworkStore.shared.cachedImage(url, pixels: request.pixels) {
             Image(uiImage: hit).resizable().scaledToFill()
         } else {
-            LinearGradient(colors: [.primary.opacity(0.04), .primary.opacity(0.09)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .overlay {
-                    Image(systemName: "opticaldisc")
-                        .resizable().scaledToFit()
-                        .foregroundStyle(.secondary.opacity(0.4))
-                        .frame(width: max(0, width) * 0.42)
+            Group {
+                if request.pixels > ArtworkSizing.largestTile, let url = request.url,
+                   let preview = ArtworkStore.shared.cachedImage(url) {
+                    Image(uiImage: preview).resizable().scaledToFill()
+                } else {
+                    placeholder(width)
                 }
-                .task(id: request) {
-                    guard let url = request.url,
-                          let image = await ArtworkStore.shared.image(url, pixels: request.pixels),
-                          !Task.isCancelled else { return }
-                    loaded = (request, image)
-                }
+            }
+            .task(id: request) {
+                guard let url = request.url,
+                      let image = await ArtworkStore.shared.image(url, pixels: request.pixels),
+                      !Task.isCancelled else { return }
+                loaded = (request, image)
+            }
         }
+    }
+
+    private func placeholder(_ width: CGFloat) -> some View {
+        LinearGradient(colors: [.primary.opacity(0.04), .primary.opacity(0.09)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                Image(systemName: "opticaldisc")
+                    .resizable().scaledToFit()
+                    .foregroundStyle(.secondary.opacity(0.4))
+                    .frame(width: max(0, width) * 0.42)
+            }
     }
 }
 
@@ -237,7 +259,7 @@ struct PosterBackground: View {
             guard !opaque else { poster = nil; return }
             var image = cover
             if image == nil, let url {
-                image = await ArtworkStore.shared.image(url, pixels: 192)
+                image = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.tilePixels)
             }
             guard !Task.isCancelled else { return }
             let next: UIImage?
