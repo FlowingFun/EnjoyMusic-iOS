@@ -56,10 +56,15 @@ struct ExploreView: View {
                     }
                 }
                 .playerClearance()
+                .keyboardBackdrop(active: searchFocused) { searchFocused = false }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .onDisappear { searchFocused = false }
+        .onChange(of: player.isPlayerPresented) { _, visible in
+            if visible { searchFocused = false }
+        }
         .onChange(of: query) { _, newValue in
             let q = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if q.isEmpty {
@@ -94,6 +99,7 @@ struct ExploreView: View {
                 .submitLabel(.search)
                 .focused($searchFocused)
                 .onSubmit {
+                    searchFocused = false
                     if !trimmedQuery.isEmpty {
                         account.addSearchHistory(trimmedQuery)
                         runSearch(trimmedQuery, immediate: true)
@@ -129,6 +135,7 @@ struct ExploreView: View {
                 Spacer()
                 if isEditingHistory {
                     Button("全部删除") {
+                        searchFocused = false
                         account.clearSearchHistory()
                         isEditingHistory = false
                     }
@@ -138,6 +145,7 @@ struct ExploreView: View {
                     .padding(.trailing, 8)
                 }
                 Button {
+                    searchFocused = false
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { isEditingHistory.toggle() }
                 } label: {
                     if isEditingHistory {
@@ -161,6 +169,7 @@ struct ExploreView: View {
                 HStack(spacing: 8) {
                     ForEach(account.searchHistory, id: \.self) { term in
                         Button {
+                            searchFocused = false
                             if isEditingHistory {
                                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                                     account.removeSearchHistory(term)
@@ -173,9 +182,10 @@ struct ExploreView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "magnifyingglass")
                                     .enjoyIcon(.small)
-                                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                                    .foregroundStyle(accentColor)
                                 Text(term)
                                     .font(EnjoyType.metadata)
+                                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                     .lineLimit(1)
                                 if isEditingHistory {
                                     Image(systemName: "xmark.circle")
@@ -185,14 +195,12 @@ struct ExploreView: View {
                             }
                             .padding(.horizontal, 13)
                             .frame(minHeight: 40)
-                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
-                            .overlay(
-                                Capsule().strokeBorder(EnjoyTheme.cardBorder(for: colorScheme), lineWidth: 0.6)
-                            )
+                            .background(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
+                            .enjoyGlass(cornerRadius: 24, interactive: true)
                             .frame(minHeight: EnjoyLayout.buttonSide)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(EnjoyPressStyle())
+                        .buttonStyle(EnjoyPressStyle(hasGlass: true))
                         .accessibilityLabel(isEditingHistory ? "移除搜索记录，\(term)" : "搜索，\(term)")
                     }
                 }
@@ -232,7 +240,10 @@ struct ExploreView: View {
                 } description: {
                     Text(chartsError)
                 } actions: {
-                    Button("重试") { Task { await loadCharts() } }
+                    Button("重试") {
+                        searchFocused = false
+                        Task { await loadCharts() }
+                    }
                         .buttonStyle(EnjoyPressStyle(pill: true))
                 }
                 .padding(.top, 24)
@@ -241,6 +252,7 @@ struct ExploreView: View {
                     ForEach(charts, id: \.id) { chart in
                         let tone = chartTone(chart)
                         Button {
+                            searchFocused = false
                             onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name, cover: chart.coverUrl))
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
@@ -324,7 +336,7 @@ struct ExploreView: View {
                             LazyHStack(alignment: .top, spacing: 14) {
                                 ForEach(artists) { artist in
                                     Button {
-                                        account.addSearchHistory(trimmedQuery)
+                                        selectResult()
                                         onOpenCollection(.artist(source: artist.source, id: artist.id, title: artist.name, cover: artist.coverUrl))
                                     } label: {
                                         VStack(spacing: 8) {
@@ -353,7 +365,7 @@ struct ExploreView: View {
                             LazyHStack(alignment: .top, spacing: 14) {
                                 ForEach(albums) { album in
                                     Button {
-                                        account.addSearchHistory(trimmedQuery)
+                                        selectResult()
                                         onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
                                     } label: {
                                         VStack(alignment: .leading, spacing: 6) {
@@ -389,11 +401,12 @@ struct ExploreView: View {
                                 TrackRowView(
                                     track: track,
                                     onTap: {
-                                        account.addSearchHistory(trimmedQuery)
+                                        selectResult()
                                         player.play(tracks: result.tracks, startIndex: idx, openPlayer: true)
                                     },
                                     onAddToPlaylist: onAddToPlaylist,
-                                    onOpenCollection: onOpenCollection
+                                    onOpenCollection: onOpenCollection,
+                                    onShowOptions: { searchFocused = false }
                                 )
                             }
                         }
@@ -402,6 +415,11 @@ struct ExploreView: View {
                 }
             }
         }
+    }
+
+    private func selectResult() {
+        searchFocused = false
+        account.addSearchHistory(trimmedQuery)
     }
 
     private func runSearch(_ text: String, immediate: Bool) {

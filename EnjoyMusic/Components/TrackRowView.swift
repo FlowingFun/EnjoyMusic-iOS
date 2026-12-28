@@ -18,6 +18,8 @@ struct TrackRowView: View {
     var onOpenCollection: ((CollectionRoute) -> Void)? = nil
     var onRemoveFromPlaylist: (() -> Void)? = nil
 
+    var onShowOptions: (() -> Void)? = nil
+
     @State private var showingOptions = false
     @State private var pendingAction: (() -> Void)?
 
@@ -87,6 +89,7 @@ struct TrackRowView: View {
             .buttonStyle(EnjoyPressStyle())
 
             Button {
+                onShowOptions?()
                 showingOptions = true
             } label: {
                 Image(systemName: "ellipsis")

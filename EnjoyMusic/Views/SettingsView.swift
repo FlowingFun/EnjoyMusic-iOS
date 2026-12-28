@@ -528,7 +528,7 @@ private struct PasswordSheet: View {
     @FocusState private var focus: Field?
 
     var body: some View {
-        FrostedPanel(title: "修改密码", busy: saving) {
+        FrostedPanel(title: "修改密码", busy: saving, endEditing: { focus = nil }) {
             VStack(spacing: 0) {
                 SecureField("当前密码", text: $current)
                     .textContentType(.password)
@@ -563,6 +563,7 @@ private struct PasswordSheet: View {
 
     private func save() {
         guard valid, !saving else { return }
+        focus = nil
         saving = true
         Task {
             defer { saving = false }

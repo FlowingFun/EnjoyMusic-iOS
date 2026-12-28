@@ -77,7 +77,7 @@ struct NameEditorSheet: View {
     private var valid: Bool { (nickname || !trimmed.isEmpty) && trimmed.count <= limit }
 
     var body: some View {
-        FrostedPanel(title: title, coverURL: coverURL, busy: saving) {
+        FrostedPanel(title: title, coverURL: coverURL, busy: saving, endEditing: { focused = false }) {
             TextField(nickname ? "昵称" : "歌单名称", text: $value)
                 .font(EnjoyType.row)
                 .focused($focused)
@@ -108,6 +108,7 @@ struct NameEditorSheet: View {
 
     private func submit() {
         guard valid, !saving else { return }
+        focused = false
         saving = true
         Task {
             defer { saving = false }

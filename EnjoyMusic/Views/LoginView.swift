@@ -59,6 +59,8 @@ struct LoginView: View {
                 VStack(spacing: 0) {
                     LoginArtwork(artwork: $loginCover, statusHeight: top, formDepth: formHeight + bottom, initialAlbum: initialAlbum)
                         .frame(height: hero)
+                        .contentShape(Rectangle())
+                        .onTapGesture { focus = nil }
                         .overlay(alignment: .topTrailing) {
                             serverButton
                                 .padding(.top, top + 6)
@@ -82,6 +84,7 @@ struct LoginView: View {
                     .padding(.bottom, 24 + bottom)
                     .frame(maxWidth: .infinity)
                 }
+                .keyboardBackdrop(active: focus != nil) { focus = nil }
                 .disabled(isSubmitting)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: errorMessage)
             }
@@ -411,7 +414,8 @@ private struct ServerSettingsView: View {
     let onSave: () -> Void
 
     var body: some View {
-        FrostedPanel(title: "服务器设置", cover: cover ?? UIImage(named: "LoginCoast")) {
+        FrostedPanel(title: "服务器设置", cover: cover ?? UIImage(named: "LoginCoast"),
+                     endEditing: { editing = false }) {
             TextField("https://…", text: $address)
                 .accessibilityLabel("服务器地址")
                 .font(EnjoyType.row)
@@ -431,6 +435,7 @@ private struct ServerSettingsView: View {
                 .padding(.horizontal, 6)
             if !APIClient.bundledBaseURL.isEmpty {
                 Button {
+                    editing = false
                     address = APIClient.bundledBaseURL
                 } label: {
                     Text("使用默认地址").font(EnjoyType.row).frame(minHeight: EnjoyLayout.buttonSide)
@@ -448,9 +453,11 @@ private struct ServerSettingsView: View {
               let host = url.host, !host.isEmpty, url.url != nil,
               url.user == nil, url.password == nil,
               url.query == nil, url.fragment == nil else {
+            editing = true
             invalidAddress = true
             return
         }
+        editing = false
         APIClient.shared.baseURL = value
         onSave()
         dismiss()

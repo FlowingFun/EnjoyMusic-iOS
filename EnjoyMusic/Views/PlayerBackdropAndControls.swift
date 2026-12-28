@@ -291,6 +291,20 @@ struct GlassDismissButton: View {
     }
 }
 
+extension View {
+    // Only unoccupied space participates. A tap inside an input must still
+    // position the caret, and controls keep their own gestures.
+    func keyboardBackdrop(active: Bool, dismiss: @escaping () -> Void) -> some View {
+        background {
+            if active {
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture(perform: dismiss)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 struct FrostedPanel<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -299,6 +313,7 @@ struct FrostedPanel<Content: View>: View {
     var cover: UIImage? = nil
     var coverURL: URL? = nil
     var busy = false
+    var endEditing: (() -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -329,6 +344,7 @@ struct FrostedPanel<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 18)
+                .keyboardBackdrop(active: endEditing != nil) { endEditing?() }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
@@ -341,7 +357,9 @@ struct FrostedPanel<Content: View>: View {
     }
 
     private func close() {
-        if !busy { dismiss() }
+        guard !busy else { return }
+        endEditing?()
+        dismiss()
     }
 }
 
