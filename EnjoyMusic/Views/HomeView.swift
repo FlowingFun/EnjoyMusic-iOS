@@ -27,8 +27,8 @@ struct HomeView: View {
                         PageHeading(tab: .home, onOpenProfile: onOpenProfile)
 
                         if page == nil && errorMessage == nil {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(Color.primary.opacity(0.07))
+                            CoverPlaceholder()
+                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 .frame(width: featuredSide, height: featuredSide)
                                 .padding(.horizontal, EnjoyLayout.margin)
                                 .accessibilityHidden(true)
@@ -77,7 +77,7 @@ struct HomeView: View {
                 ForEach(albums) { album in
                     Button { open(album) } label: {
                         CoverImage(url: URL(string: album.coverUrl), cornerRadius: 0, side: cardSide,
-                                   requestPixels: ArtworkSizing.posterPixels)
+                                   requestPixels: ArtworkSizing.homeCoverPixels)
                             .overlay(alignment: .bottomLeading) { featuredCaption(album) }
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -86,18 +86,12 @@ struct HomeView: View {
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
                     .accessibilityHint("打开专辑")
                     .task(id: album.coverUrl) {
-                        if album.id == albums.first?.id {
-                            try? await Task.sleep(for: .milliseconds(400))
-                            guard !Task.isCancelled else { return }
-                            await CatalogCache.shared.warm(.album(source: album.source, id: album.id, title: album.name))
-                        }
-                        // Warm only the adjacent poster when the user pauses on a card.
-                        guard let index = albums.firstIndex(where: { $0.id == album.id }),
-                              index + 1 < albums.count,
-                              let next = URL(string: albums[index + 1].coverUrl) else { return }
-                        try? await Task.sleep(for: .milliseconds(180))
+                        // LazyHStack already loads nearby cards. Do not start a
+                        // second chain of image downloads for their neighbours.
+                        guard album.id == albums.first?.id else { return }
+                        try? await Task.sleep(for: .milliseconds(400))
                         guard !Task.isCancelled else { return }
-                        _ = await ArtworkStore.shared.image(next)
+                        await CatalogCache.shared.warm(.album(source: album.source, id: album.id, title: album.name))
                     }
                 }
             }
@@ -149,7 +143,8 @@ struct HomeView: View {
                         let track = recent[index]
                         Button { player.play(tracks: recent, startIndex: index, openPlayer: true) } label: {
                             VStack(alignment: .leading, spacing: 9) {
-                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12, side: 112)
+                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12, side: 112,
+                                           requestPixels: ArtworkSizing.recentPixels)
                                 Text(track.title).font(EnjoyType.caption).lineLimit(1)
                             }
                             .frame(width: 112, alignment: .leading)

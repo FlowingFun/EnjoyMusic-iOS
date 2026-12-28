@@ -4,9 +4,11 @@ import CoreGraphics
 import ImageIO
 #endif
 
-/// Share a few resolutions between cells. Keep hero artwork at the same
-/// resolution as the player and the launch prefetch.
+/// Launch and the home carousel share one tile. Detail and playback request
+/// a separate poster only when that larger surface needs it.
 enum ArtworkSizing {
+    static let homeCoverPixels = 500
+    static let recentPixels = 300
     static let posterPixels = 1440
 
     static let tilePixels = 150

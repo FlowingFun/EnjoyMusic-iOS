@@ -104,7 +104,9 @@ final class AccountStore {
             self?.homePage = page
             Task(priority: .utility) { await PageSnapshots.shared.save(page, key: key) }
             if let first = page.featuredAlbums.first, let url = URL(string: first.coverUrl) {
-                Task { _ = await ArtworkStore.shared.image(url) }
+                Task(priority: .userInitiated) {
+                    _ = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.homeCoverPixels)
+                }
             }
             return page
         }

@@ -33,6 +33,15 @@ actor ArtworkStore {
     private nonisolated let memory = ArtworkMemory()
     private var downloads: [URL: Task<Data?, Never>] = [:]
 
+    // Keep reusable public covers separate from streams and account API traffic.
+    // URLCache respects the origin's freshness and no-store directives.
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 4 * 1024 * 1024,
+                                   diskCapacity: 96 * 1024 * 1024, diskPath: "CoverArt")
+        return URLSession(configuration: config)
+    }()
+
     private lazy var blurContext = CIContext(options: [.cacheIntermediates: false])
     private weak var posterSource: UIImage?
     private var lastPoster: UIImage?
@@ -69,7 +78,7 @@ actor ArtworkStore {
     private func download(_ url: URL) async -> Data? {
         if let task = downloads[url] { return await task.value }
         let task = Task<Data?, Never> {
-            guard let (data, response) = try? await URLSession.shared.data(from: url),
+            guard let (data, response) = try? await session.data(from: url),
                   let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return nil }
             return data
         }
@@ -107,6 +116,7 @@ actor ArtworkStore {
 
 struct CoverImage: View {
     @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let url: URL?
     var cornerRadius: CGFloat = 11
     var isCircle = false
@@ -157,31 +167,41 @@ struct CoverImage: View {
             Image(uiImage: hit).resizable().scaledToFill()
         } else {
             Group {
-                if request.pixels > ArtworkSizing.largestTile, let url = request.url,
+                if request.pixels >= ArtworkSizing.recentPixels, let url = request.url,
                    let preview = ArtworkStore.shared.cachedImage(url) {
                     Image(uiImage: preview).resizable().scaledToFill()
                 } else {
-                    placeholder(width)
+                    CoverPlaceholder()
                 }
             }
             .task(id: request) {
                 guard let url = request.url,
                       let image = await ArtworkStore.shared.image(url, pixels: request.pixels),
                       !Task.isCancelled else { return }
-                loaded = (request, image)
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    loaded = (request, image)
+                }
             }
         }
     }
+}
 
-    private func placeholder(_ width: CGFloat) -> some View {
-        LinearGradient(colors: [.primary.opacity(0.04), .primary.opacity(0.09)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay {
-                Image(systemName: "opticaldisc")
-                    .resizable().scaledToFit()
-                    .foregroundStyle(.secondary.opacity(0.4))
-                    .frame(width: max(0, width) * 0.42)
-            }
+// A quiet, static tint preserves cover geometry without an icon or a spinner.
+struct CoverPlaceholder: View {
+    @Environment(AccountStore.self) private var account: AccountStore?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let accent = account?.accentPreset ?? EnjoyTheme.accentPresets[0]
+        let dark = scheme == .dark
+        LinearGradient(colors: [
+            accent.swatchColor.opacity(dark ? 0.20 : 0.12),
+            Color.primary.opacity(dark ? 0.07 : 0.035),
+            accent.companion.opacity(dark ? 0.16 : 0.10)
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        .background(EnjoyTheme.pageBase(for: scheme))
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }
 

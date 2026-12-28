@@ -31,6 +31,15 @@ enum ScrollBenchmark {
             }
         }
         let large = qq.replacingOccurrences(of: "500", with: "1200")
+        // Home must not try a poster before the inline cover, even when
+        // the response contains a high-resolution URL.
+        for raw in [qq, large] {
+            let url = URL(string: raw)!
+            let hero = ArtworkSizing.sources(url, pixels: ArtworkSizing.homeCoverPixels)
+            precondition(hero.first?.absoluteString == qq)
+            let recent = ArtworkSizing.sources(url, pixels: ArtworkSizing.recentPixels)
+            precondition(recent.first?.absoluteString == qq.replacingOccurrences(of: "500", with: "300"))
+        }
         let full = ArtworkSizing.sources(URL(string: large)!, pixels: 1440)
         precondition(full.map(\.absoluteString) == [large, qq.replacingOccurrences(of: "500", with: "800"), qq])
         for raw in [qq + "?sign=x", netease + "&sign=x", apple + "#test",
