@@ -48,13 +48,13 @@ struct LibraryView: View {
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
                         NavigationLink(value: Destination.favorites) {
-                            categoryTile(icon: "heart", title: "收藏歌曲", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart", tone: .rose, title: "收藏歌曲", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.playlists) {
                             categoryTile(
-                                icon: "music.note.list",
+                                icon: "music.note.list", tone: .mint,
                                 title: "歌单",
                                 count: "\(account.library.playlists.count + savedPlaylists.count) 个"
                             )
@@ -62,12 +62,12 @@ struct LibraryView: View {
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.albums) {
-                            categoryTile(icon: "opticaldisc", title: "专辑", count: "\(savedAlbums.count) 个")
+                            categoryTile(icon: "opticaldisc", tone: .sky, title: "专辑", count: "\(savedAlbums.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.artists) {
-                            categoryTile(icon: "person.2", title: "歌手", count: "\(savedArtists.count) 个")
+                            categoryTile(icon: "person.2", tone: .violet, title: "歌手", count: "\(savedArtists.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
                     }
@@ -195,12 +195,12 @@ struct LibraryView: View {
         }
     }
 
-    private func categoryTile(icon: String, title: String, count: String) -> some View {
+    private func categoryTile(icon: String, tone: AccentTone, title: String, count: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .enjoyIcon(.category)
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(tone.ink(colorScheme))
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
                 Text(count)
