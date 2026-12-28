@@ -23,6 +23,10 @@ struct SimulatorGallery: App {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
         }
         if screen == "explore" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
+        if screen == "library" {
+            account.library = LibrarySectionData(collections: [SavedCollection(kind: "artist", source: "demo", id: "0", name: "林夏", coverUrl: nil, artist: nil)])
+        }
+        if screen == "settings" { account.user = UserProfile(id: 1, username: "demo", role: "superadmin", nickname: nil, avatarVersion: nil) }
         account.recent = screen.hasPrefix("recommend") ? [] : Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
