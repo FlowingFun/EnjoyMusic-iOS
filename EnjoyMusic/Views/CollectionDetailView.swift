@@ -248,8 +248,7 @@ struct CollectionDetailView: View {
     private func loadingState(fullWidth: CGFloat, safeTop: CGFloat, posterHeight: CGFloat) -> some View {
         VStack(spacing: 16) {
             ZStack(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color.primary.opacity(0.065))
+                CoverPlaceholder()
                     .overlay {
                         if let decodedHeroImage {
                             Image(uiImage: decodedHeroImage).resizable().scaledToFill()
@@ -564,8 +563,8 @@ struct CollectionDetailView: View {
                                             Image(uiImage: hero)
                                                 .resizable()
                                                 .scaledToFill()
-                                        } else if heroImageURL == nil {
-                                            BrandMark(side: 72).opacity(0.65)
+                                        } else {
+                                            CoverPlaceholder()
                                         }
                                     }
                                     .frame(width: fullWidth, height: posterHeight)

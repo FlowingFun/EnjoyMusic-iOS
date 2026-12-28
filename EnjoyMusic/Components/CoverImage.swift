@@ -178,7 +178,7 @@ struct CoverImage: View {
                 guard let url = request.url,
                       let image = await ArtworkStore.shared.image(url, pixels: request.pixels),
                       !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                     loaded = (request, image)
                 }
             }
@@ -186,7 +186,7 @@ struct CoverImage: View {
     }
 }
 
-// A quiet, static tint preserves cover geometry without an icon or a spinner.
+// Match the mini program cover-art disc, including the 16% and 43% insets.
 struct CoverPlaceholder: View {
     @Environment(AccountStore.self) private var account: AccountStore?
     @Environment(\.colorScheme) private var scheme
@@ -194,12 +194,29 @@ struct CoverPlaceholder: View {
     var body: some View {
         let accent = account?.accentPreset ?? EnjoyTheme.accentPresets[0]
         let dark = scheme == .dark
-        LinearGradient(colors: [
-            accent.swatchColor.opacity(dark ? 0.20 : 0.12),
-            Color.primary.opacity(dark ? 0.07 : 0.035),
-            accent.companion.opacity(dark ? 0.16 : 0.10)
+        let raised = Color(hex: dark ? "#30343c" : "#eaeef3")
+        let line = Color(hex: dark ? "#b7c9f5" : "#465b8e").opacity(dark ? 0.15 : 0.16)
+        let tint = accent.swatchColor
+        LinearGradient(stops: [
+            .init(color: tint.opacity(dark ? 0.14 : 0.11), location: 0),
+            .init(color: .clear, location: 0.55),
+            .init(color: line, location: 1)
         ], startPoint: .topLeading, endPoint: .bottomTrailing)
-        .background(EnjoyTheme.pageBase(for: scheme))
+        .background(tint.opacity(0.08))
+        .background(raised)
+        .overlay {
+            Canvas { context, size in
+                let diameter = min(size.width, size.height) * 0.56
+                let disc = CGRect(x: (size.width - diameter) / 2, y: (size.height - diameter) / 2,
+                                  width: diameter, height: diameter)
+                for fraction: CGFloat in [0, 0.16, 0.43] {
+                    let inset = diameter * fraction
+                    let ring = Path(ellipseIn: disc.insetBy(dx: inset, dy: inset))
+                    if fraction == 0.43 { context.fill(ring, with: .color(line)) }
+                    context.stroke(ring, with: .color(line), lineWidth: 1)
+                }
+            }
+        }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
