@@ -116,16 +116,18 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
                 try? await Task.sleep(for: .milliseconds(250))
             }
             try? await Task.sleep(for: .seconds(1))
-            for index in 0..<3 {
-                if index == 0 { panel = .queue }
-                if index == 1 { panel = .quality }
-                if index == 2 { panel = .more }
-                try? await Task.sleep(for: .seconds(1.7))
-                panel = nil
-                try? await Task.sleep(for: .seconds(1))
-            }
+            openFullLyricsIfAvailable()
+            try? await Task.sleep(for: .seconds(9))
+            closeFullLyrics()
+            try? await Task.sleep(for: .seconds(9))
+            openFullLyricsIfAvailable()
+            try? await Task.sleep(for: .seconds(1.4))
+            closeFullLyrics()
         }
         .onChange(of: player.lyrics.isEmpty)""")
+seed("Views/PlayerView.swift", ".smooth(duration: 0.45)", ".smooth(duration: 0.45).speed(0.07)")
+seed("Views/PlayerView.swift", ".delay(delay)", ".delay(delay).speed(0.07)")
+seed("Views/PlayerView.swift", ".opacity.animation(.easeOut(duration: 0.12))", ".opacity.animation(.easeOut(duration: 0.12).speed(0.07))")
 GALLERY
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -158,9 +160,13 @@ for screen in "$@"; do
         xcrun simctl io "$udid" recordVideo --codec=h264 "screens/motion.mp4" &
         recorder=$!
         # Wait for the recorder to warm up before triggering the panels.
-        sleep 9
-        touch "$container/Documents/record-motion"
         sleep 15
+        touch "$container/Documents/record-motion"
+        for shot in {1..14}; do
+            sleep 1
+            xcrun simctl io "$udid" screenshot "screens/step-$shot.png"
+        done
+        sleep 10
         kill -INT "$recorder"
         wait "$recorder" || true
         xcrun simctl terminate "$udid" app.enjoymusic.ios
