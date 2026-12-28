@@ -7,6 +7,12 @@ struct FloatingMiniPlayer: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    // The inset is outside the scrolling content, so its buttons do not
+    // inherit a scroll view's cancellation when a finger starts moving.
+    @GestureState private var dragging = false
+    @State private var suppressRelease = false
+    private var canTap: Bool { !dragging && !suppressRelease }
+
     @State private var thumbnail: (url: URL, image: UIImage)?
 
     var body: some View {
@@ -18,6 +24,7 @@ struct FloatingMiniPlayer: View {
             let artwork = (thumbnail?.url == url ? thumbnail?.image : nil) ?? player.currentCoverImage
             HStack(spacing: 2) {
                 Button {
+                    guard canTap else { return }
                     player.isPlayerPresented = true
                 } label: {
                     HStack(spacing: EnjoyLayout.rowGap) {
@@ -50,6 +57,7 @@ struct FloatingMiniPlayer: View {
                 .buttonStyle(EnjoyPressStyle())
 
                 Button {
+                    guard canTap else { return }
                     Task { await account.toggleFavorite(track) }
                 } label: {
                     FavoriteHeart(isSaved: favorite, ink: EnjoyTheme.ink(scheme))
@@ -58,6 +66,7 @@ struct FloatingMiniPlayer: View {
                 .accessibilityLabel(favorite ? "取消收藏" : "收藏")
 
                 Button {
+                    guard canTap else { return }
                     player.togglePlayPause()
                 } label: {
                     Group {
@@ -80,6 +89,21 @@ struct FloatingMiniPlayer: View {
             .frame(minHeight: 60)
             .background { MiniPlayerBackdrop(artwork: artwork) }
             .contentShape(Capsule())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                    .updating($dragging) { _, active, _ in active = true }
+                    .onChanged { _ in
+                        if !suppressRelease { suppressRelease = true }
+                    }
+                    .onEnded { _ in
+                        DispatchQueue.main.async { suppressRelease = false }
+                    }
+            )
+            .onChange(of: dragging) { _, active in
+                // A native back gesture can cancel tracking without onEnded.
+                if !active { DispatchQueue.main.async { suppressRelease = false } }
+            }
+            .onDisappear { suppressRelease = false }
             .task(id: url) {
                 guard let url else { thumbnail = nil; return }
                 guard thumbnail?.url != url else { return }

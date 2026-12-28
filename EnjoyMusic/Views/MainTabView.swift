@@ -47,9 +47,11 @@ struct MainTabView: View {
     @State private var showFullLyrics = false
     #endif
 
-    @State private var homeRoutes: [CollectionRoute] = []
-    @State private var exploreRoutes: [CollectionRoute] = []
-    @State private var libraryRoutes: [CollectionRoute] = []
+    // Directory and artist-list links share the same path as detail pushes.
+    // Appending a value would otherwise pop intervening view-based links.
+    @State private var homeRoutes = NavigationPath()
+    @State private var exploreRoutes = NavigationPath()
+    @State private var libraryRoutes = NavigationPath()
     @State private var playlistPickerTrack: Track?
     var body: some View {
         ZStack {
@@ -137,9 +139,7 @@ struct MainTabView: View {
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { homeRoutes.append($0) }
                 )
-                .navigationDestination(for: CollectionRoute.self) { route in
-                    collection(route) { homeRoutes.append($0) }
-                }
+                .collectionDestinations(add: { playlistPickerTrack = $0 }, open: { homeRoutes.append($0) })
             }
         case .explore:
             NavigationStack(path: $exploreRoutes) {
@@ -147,9 +147,7 @@ struct MainTabView: View {
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { exploreRoutes.append($0) }
                 )
-                .navigationDestination(for: CollectionRoute.self) { route in
-                    collection(route) { exploreRoutes.append($0) }
-                }
+                .collectionDestinations(add: { playlistPickerTrack = $0 }, open: { exploreRoutes.append($0) })
             }
         case .library:
             NavigationStack(path: $libraryRoutes) {
@@ -157,17 +155,23 @@ struct MainTabView: View {
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { libraryRoutes.append($0) }
                 )
-                .navigationDestination(for: CollectionRoute.self) { route in
-                    collection(route) { libraryRoutes.append($0) }
-                }
+                .collectionDestinations(add: { playlistPickerTrack = $0 }, open: { libraryRoutes.append($0) })
             }
         case .settings:
             NavigationStack { SettingsView() }
         }
     }
+}
 
-    private func collection(_ route: CollectionRoute, open: @escaping (CollectionRoute) -> Void) -> some View {
-        CollectionDetailView(route: route, onAddToPlaylist: { playlistPickerTrack = $0 }, onOpenCollection: open)
+private extension View {
+    func collectionDestinations(add: @escaping (Track) -> Void,
+                                open: @escaping (CollectionRoute) -> Void) -> some View {
+        navigationDestination(for: CollectionRoute.self) { route in
+            CollectionDetailView(route: route, onAddToPlaylist: add, onOpenCollection: open)
+        }
+        .navigationDestination(for: ArtistListRoute.self) { list in
+            CollectionDetailView(route: list.artist, onAddToPlaylist: add, onOpenCollection: open, list: list)
+        }
     }
 }
 

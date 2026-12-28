@@ -263,6 +263,7 @@ struct LoginView: View {
 private struct LoginArtwork: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var horizontalSwipe: Bool? = nil
     @State private var selection: LoginAlbum?
     @Binding var artwork: UIImage?
     @State private var displayedAlbum: LoginAlbum?
@@ -336,11 +337,20 @@ private struct LoginArtwork: View {
                 }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
-            let delta = value.translation
-            guard abs(delta.width) > max(44, abs(delta.height)) else { return }
-            advance(delta.width < 0 ? 1 : -1)
-        })
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16, coordinateSpace: .global)
+                .updating($horizontalSwipe) { value, horizontal, _ in
+                    // Keep a vertical form scroll vertical even if it curves.
+                    guard horizontal == nil else { return }
+                    horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.3
+                }
+                .onEnded { value in
+                    let delta = value.translation
+                    guard horizontalSwipe == true,
+                          abs(delta.width) > max(44, abs(delta.height) * 1.3) else { return }
+                    advance(delta.width < 0 ? 1 : -1)
+                }
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("专辑封面")
         .accessibilityValue(displayedAlbum?.caption ?? "海边")

@@ -28,11 +28,11 @@ seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
 seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initialHome = initialHome
         let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
         if screen.hasPrefix("artist") {
-            _homeRoutes = State(initialValue: [.artist(source: "demo", id: "0", title: "林夏")])
+            _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.artist(source: "demo", id: "0", title: "林夏")]))
         } else if screen.hasPrefix("playlist") {
-            _homeRoutes = State(initialValue: [.playlist(source: "demo", id: "0", title: "山海之间")])
+            _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.playlist(source: "demo", id: "0", title: "山海之间")]))
         } else if screen.hasPrefix("album") {
-            _homeRoutes = State(initialValue: [.album(source: "demo", id: "0", title: "风停以前")])
+            _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.album(source: "demo", id: "0", title: "风停以前")]))
         }""")
 seed("Views/LibraryView.swift", "struct LibraryView: View {", """struct LibraryView: View {
     @State private var previewReport = false

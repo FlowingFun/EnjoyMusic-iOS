@@ -1,6 +1,23 @@
 import SwiftUI
 import UIKit
 
+// Carry the loaded snapshot, but never hash hundreds of songs on navigation.
+struct ArtistListRoute: Hashable {
+    enum Mode: Hashable { case allSongs, allAlbums }
+    let artist: CollectionRoute
+    let mode: Mode
+    let page: CatalogPage
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.artist == rhs.artist && lhs.mode == rhs.mode
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(artist)
+        hasher.combine(mode)
+    }
+}
+
 struct CollectionDetailView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -10,10 +27,7 @@ struct CollectionDetailView: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
-    private enum ArtistSubMode: Equatable {
-        case allSongs
-        case allAlbums
-    }
+    var list: ArtistListRoute? = nil
 
     struct OwnedPlaylist {
         let playlist: UserPlaylist
@@ -24,6 +38,7 @@ struct CollectionDetailView: View {
 
     @State private var remotePage: CatalogPage?
     private var page: CatalogPage? {
+        if let list { return list.page }
         guard let playlist = owned?.playlist else { return remotePage }
         return CatalogPage(
             source: route.source, id: playlist.id, name: playlist.name,
@@ -101,6 +116,27 @@ struct CollectionDetailView: View {
     }
 
     var body: some View {
+        Group {
+            if let list {
+                artistList(list.mode, page: list.page)
+            } else {
+                detail
+            }
+        }
+        .task(id: heroImageURL) {
+            guard usesFullBleedPoster, let url = heroImageURL else {
+                decodedHeroImage = nil
+                return
+            }
+            let preview = ArtworkStore.shared.cachedImage(url)
+            guard !Task.isCancelled else { return }
+            decodedHeroImage = preview
+            let image = await ArtworkStore.shared.image(url)
+            if !Task.isCancelled, let image { decodedHeroImage = image }
+        }
+    }
+
+    private var detail: some View {
         GeometryReader { proxy in
             let fullWidth = max(proxy.size.width, 320)
             let safeTop = proxy.safeAreaInsets.top
@@ -189,17 +225,6 @@ struct CollectionDetailView: View {
         }
         .task {
             if page == nil { await load() } else { isLoading = false }
-        }
-        .task(id: heroImageURL) {
-            guard usesFullBleedPoster, let url = heroImageURL else {
-                decodedHeroImage = nil
-                return
-            }
-            let preview = ArtworkStore.shared.cachedImage(url)
-            guard !Task.isCancelled else { return }
-            decodedHeroImage = preview
-            let image = await ArtworkStore.shared.image(url)
-            if !Task.isCancelled, let image { decodedHeroImage = image }
         }
     }
 
@@ -338,10 +363,11 @@ struct CollectionDetailView: View {
         }
     }
 
-    private func artistList(_ mode: ArtistSubMode, page: CatalogPage) -> some View {
+    private func artistList(_ mode: ArtistListRoute.Mode, page: CatalogPage) -> some View {
         ScrollView {
             artistListContent(mode, page: page)
                 .padding(.vertical, 16)
+                .playerClearance()
         }
         .background { pageBackdrop.ignoresSafeArea() }
         .navigationTitle(mode == .allSongs ? "全部歌曲" : "全部专辑")
@@ -350,7 +376,7 @@ struct CollectionDetailView: View {
     }
 
     @ViewBuilder
-    private func artistListContent(_ mode: ArtistSubMode, page: CatalogPage) -> some View {
+    private func artistListContent(_ mode: ArtistListRoute.Mode, page: CatalogPage) -> some View {
         switch mode {
         case .allSongs:
             VStack(alignment: .leading, spacing: 12) {
@@ -406,9 +432,7 @@ struct CollectionDetailView: View {
                     .foregroundStyle(Color.primary)
                 Spacer()
                 if page.tracks.count > 0 {
-                    NavigationLink {
-                        artistList(.allSongs, page: page)
-                    } label: {
+                    NavigationLink(value: ArtistListRoute(artist: route, mode: .allSongs, page: page)) {
                         SeeAllLabel()
                     }
                     .buttonStyle(EnjoyPressStyle())
@@ -430,9 +454,7 @@ struct CollectionDetailView: View {
                     .foregroundStyle(Color.primary)
                 Spacer()
                 if albums.count > 4 {
-                    NavigationLink {
-                        artistList(.allAlbums, page: page)
-                    } label: {
+                    NavigationLink(value: ArtistListRoute(artist: route, mode: .allAlbums, page: page)) {
                         SeeAllLabel()
                     }
                     .buttonStyle(EnjoyPressStyle())

@@ -26,6 +26,11 @@ struct LibraryView: View {
         account.collectionIndex["playlist"]
     }
 
+    fileprivate enum Destination: Hashable {
+        case favorites, playlists, albums, artists, report, recent
+        case playlist(String)
+    }
+
     var body: some View {
         ZStack {
             EnjoyPageBackground()
@@ -42,26 +47,12 @@ struct LibraryView: View {
                     PageHeading(tab: .library)
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 16) {
-                        NavigationLink {
-                            TrackCollectionListView(
-                                title: "收藏的歌曲",
-                                tracks: account.favorites,
-                                showDuration: true,
-                                onAddToPlaylist: onAddToPlaylist,
-                                onOpenCollection: onOpenCollection
-                            )
-                        } label: {
+                        NavigationLink(value: Destination.favorites) {
                             categoryTile(icon: "heart.fill", tone: .rose, title: "收藏", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(EnjoyPressStyle())
 
-                        NavigationLink {
-                            PlaylistsDirectoryView(
-                                savedPlaylists: savedPlaylists,
-                                onAddToPlaylist: onAddToPlaylist,
-                                onOpenCollection: onOpenCollection
-                            )
-                        } label: {
+                        NavigationLink(value: Destination.playlists) {
                             categoryTile(
                                 icon: "music.note.list", tone: .mint,
                                 title: "歌单",
@@ -70,26 +61,12 @@ struct LibraryView: View {
                         }
                         .buttonStyle(EnjoyPressStyle())
 
-                        NavigationLink {
-                            SavedCollectionsListView(
-                                title: "收藏的专辑",
-                                items: savedAlbums,
-                                isCircle: false,
-                                onOpenCollection: onOpenCollection
-                            )
-                        } label: {
+                        NavigationLink(value: Destination.albums) {
                             categoryTile(icon: "opticaldisc", tone: .sky, title: "专辑", count: "\(savedAlbums.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle())
 
-                        NavigationLink {
-                            SavedCollectionsListView(
-                                title: "收藏的歌手",
-                                items: savedArtists,
-                                isCircle: true,
-                                onOpenCollection: onOpenCollection
-                            )
-                        } label: {
+                        NavigationLink(value: Destination.artists) {
                             categoryTile(icon: "person.2.fill", tone: .violet, title: "歌手", count: "\(savedArtists.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle())
@@ -97,9 +74,7 @@ struct LibraryView: View {
                     .enjoyGlassGroup()
                     .padding(.horizontal, EnjoyLayout.margin)
 
-                    NavigationLink {
-                        ListeningReportView()
-                    } label: {
+                    NavigationLink(value: Destination.report) {
                         HStack(spacing: EnjoyLayout.rowGap) {
                             Image(systemName: "chart.bar.xaxis").enjoyIcon(.action).foregroundStyle(accentColor)
                             Text("听歌统计").font(EnjoyType.title)
@@ -122,15 +97,7 @@ struct LibraryView: View {
                             ShelfHeading(title: "最近播放", symbol: "clock.arrow.circlepath")
                             Spacer()
                             if account.recent.count > 6 {
-                                NavigationLink {
-                                    TrackCollectionListView(
-                                        title: "最近播放",
-                                        tracks: account.recent,
-                                        showDuration: false,
-                                        onAddToPlaylist: onAddToPlaylist,
-                                        onOpenCollection: onOpenCollection
-                                    )
-                                } label: {
+                                NavigationLink(value: Destination.recent) {
                                     SeeAllLabel()
                                 }
                                 .buttonStyle(EnjoyPressStyle(compact: true))
@@ -173,6 +140,59 @@ struct LibraryView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(for: Destination.self) { destination in
+            libraryPage(destination)
+        }
+    }
+
+    @ViewBuilder
+    private func libraryPage(_ destination: Destination) -> some View {
+        switch destination {
+        case .favorites:
+            TrackCollectionListView(
+                title: "收藏的歌曲",
+                tracks: account.favorites,
+                showDuration: true,
+                onAddToPlaylist: onAddToPlaylist,
+                onOpenCollection: onOpenCollection
+            )
+        case .playlists:
+            PlaylistsDirectoryView(
+                savedPlaylists: savedPlaylists,
+                onAddToPlaylist: onAddToPlaylist,
+                onOpenCollection: onOpenCollection
+            )
+        case .albums:
+            SavedCollectionsListView(
+                title: "收藏的专辑",
+                items: savedAlbums,
+                isCircle: false,
+                onOpenCollection: onOpenCollection
+            )
+        case .artists:
+            SavedCollectionsListView(
+                title: "收藏的歌手",
+                items: savedArtists,
+                isCircle: true,
+                onOpenCollection: onOpenCollection
+            )
+        case .report:
+            ListeningReportView()
+        case .recent:
+            TrackCollectionListView(
+                title: "最近播放",
+                tracks: account.recent,
+                showDuration: false,
+                onAddToPlaylist: onAddToPlaylist,
+                onOpenCollection: onOpenCollection
+            )
+        case .playlist(let id):
+            UserPlaylistDetailView(
+                playlistId: id,
+                onAddToPlaylist: onAddToPlaylist,
+                onOpenCollection: onOpenCollection
+            )
+        }
     }
 
     private func categoryTile(icon: String, tone: AccentTone, title: String, count: String) -> some View {
@@ -321,13 +341,7 @@ private struct PlaylistsDirectoryView: View {
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
                                 ForEach(account.library.playlists) { list in
-                                    NavigationLink {
-                                        UserPlaylistDetailView(
-                                            playlistId: list.id,
-                                            onAddToPlaylist: onAddToPlaylist,
-                                            onOpenCollection: onOpenCollection
-                                        )
-                                    } label: {
+                                    NavigationLink(value: LibraryView.Destination.playlist(list.id)) {
                                         playlistCard(coverURL: list.tracks.first?.thumbnailCoverURL, title: list.name)
                                     }
                                     .buttonStyle(EnjoyPressStyle())
