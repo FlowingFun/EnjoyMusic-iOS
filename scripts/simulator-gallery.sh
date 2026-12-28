@@ -126,6 +126,21 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
             }
         }
         .onChange(of: player.lyrics.isEmpty)""")
+seed("Components/AudioWaveView.swift", "            await onRefresh()", """            logPull("request")
+            await onRefresh()""")
+seed("Components/AudioWaveView.swift", "        guard next != feedback else { return }", """        guard next != feedback else { return }
+        logPull("state-\(next)")""")
+seed("Components/AudioWaveView.swift", "                send?(.release(pull))", """                logPull("lift-\(pull)")
+                send?(.release(pull))""")
+with Path("EnjoyMusic/Components/AudioWaveView.swift").open("a") as output:
+    output.write(r"""
+@MainActor private func logPull(_ note: String) {
+    let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? "unknown"
+    let name = "trace-" + screen + "-" + String(ProcessInfo.processInfo.systemUptime) + "-" + note
+    try? Data().write(to: URL.documentsDirectory.appending(path: name))
+}
+""")
+
 GALLERY
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -134,40 +149,46 @@ print(next(d["udid"] for key in sorted(devices, reverse=True) if "iOS" in key
            for d in devices[key] if d["name"].startswith("iPhone")))
 ')
 xcrun simctl boot "$udid" || true
-xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
-  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData build
-xcrun simctl bootstatus "$udid" -b
-xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
-container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
-if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic lyrics immersive library settings; fi
-for screen in "$@"; do
-    ready="$container/Documents/ready-$screen"
-    rm -f "$ready" "$container/Documents/record-motion"
-    if [[ "$screen" == reopen-* ]]; then
-        ready="$container/Documents/restored-$screen"
-        rm -f "$ready" "$container/Documents/closed-$screen"
-    fi
-    SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
-    # Under load the launch screen can still be visible after a fixed delay.
-    for attempt in {1..90}; do
-        [[ -f "$ready" ]] && break
+cp ../../scripts/GestureTests.swift .
+if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
+  gem install --no-document --user-install xcodeproj -v 1.27.0
+fi
+ruby ../../scripts/gesture-target.rb
+sed -i '' 's/\.accessibilityHint("打开播放页")/.accessibilityIdentifier("miniOpen")/' EnjoyMusic/Components/FloatingMiniPlayer.swift
+sed -i '' 's/\.accessibilityHint("查看歌手")/.accessibilityIdentifier("artistLink")/' EnjoyMusic/Views/PlayerView.swift
+
+(
+    for i in {1..900}; do
+        container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data 2>/dev/null || true)
+        if [[ -n "$container" && -e "$container/Documents/ready-home" ]]; then
+            xcrun simctl io "$udid" recordVideo --codec=h264 screens/refresh.mov &
+            recorder=$!
+            sleep 18
+            kill -INT "$recorder" || true
+            wait "$recorder" || true
+            break
+        fi
         sleep 1
     done
-    [[ -f "$ready" ]] || { echo "View did not appear: $screen"; exit 1; }
-    if [[ "$screen" == motion ]]; then
-        xcrun simctl io "$udid" recordVideo --codec=h264 "screens/motion.mp4" &
-        recorder=$!
-        # Wait for the recorder to warm up before triggering the panels.
-        sleep 9
-        touch "$container/Documents/record-motion"
-        sleep 15
-        kill -INT "$recorder"
-        wait "$recorder" || true
-        xcrun simctl terminate "$udid" app.enjoymusic.ios
-        continue
-    fi
-    # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* ]]; then sleep 12; else sleep 5; fi
-    xcrun simctl io "$udid" screenshot "screens/$screen.png"
-    xcrun simctl terminate "$udid" app.enjoymusic.ios
-done
+) &
+watcher=$!
+set +e
+xcodebuild -project EnjoyMusic.xcodeproj -scheme Gestures -configuration Debug \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData \
+    -resultBundlePath Swipe.xcresult -parallel-testing-enabled NO test
+status=$?
+container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
+set -e
+
+kill "$watcher" 2>/dev/null || true
+ls "$container"/Documents/trace-* | sed 's,^.*/,,' | tee screens/traces.txt
+python3 - <<'VERIFY'
+for tab in ['home','explore','library']:
+    rows=[row.strip().split('-',3) for row in open("screens/traces.txt") if row.startswith("trace-"+tab+"-")]
+    events=[r[3] for r in sorted(rows,key=lambda r:float(r[2]))]
+    assert events.count('request')==1, events
+    assert events.index('state-ready')<events.index('state-refreshing')<events.index('request'),events
+    assert events[events.index('state-refreshing')-1].startswith('lift-'),events
+    assert events[-1]=='state-idle',events
+VERIFY
+exit "$status"
