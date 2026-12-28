@@ -27,7 +27,7 @@ jobs:
           swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/FavoriteBenchmark.swift -o "$RUNNER_TEMP/benchmark"
           "$RUNNER_TEMP/benchmark"
       - name: Build unsigned preview without server configuration
-        run: bash scripts/build-ipa.sh 1.1.43 "$GITHUB_RUN_NUMBER"
+        run: bash scripts/build-ipa.sh 1.1.44 "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         with:
           name: EnjoyMusic-preview-${{ github.run_number }}
@@ -47,7 +47,9 @@ jobs:
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
-          if [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
+          if [[ "$GITHUB_REF_NAME" == "codex/ios-library" ]]; then
+            bash scripts/simulator-gallery.sh library-light library library-large
+          elif [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
             bash scripts/simulator-gallery.sh login login-jj login-dark
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-lock" ]]; then
             bash scripts/simulator-gallery.sh immersive immersive-dark classic lyrics long-title player-large instrumental home-purple home-large recommend recommend-dark settings library album queue quality-dark more recommend-options picker

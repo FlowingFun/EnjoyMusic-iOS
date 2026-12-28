@@ -68,7 +68,7 @@ struct SimulatorGallery: App {
     }
 
     private var initialTab: MainTab {
-        if screen.hasPrefix("report") { return .library }
+        if screen.hasPrefix("library") || screen.hasPrefix("report") { return .library }
         let panel = screen.components(separatedBy: "-").first ?? ""
         if ["password", "nickname", "accent", "appearance", "cache", "logout", "settings"].contains(panel) {
             return .settings

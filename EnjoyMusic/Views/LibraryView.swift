@@ -46,15 +46,15 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                     PageHeading(tab: .library)
 
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 16) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
                         NavigationLink(value: Destination.favorites) {
-                            categoryTile(icon: "heart.fill", tone: .rose, title: "收藏", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart", title: "收藏歌曲", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(EnjoyPressStyle())
 
                         NavigationLink(value: Destination.playlists) {
                             categoryTile(
-                                icon: "music.note.list", tone: .mint,
+                                icon: "music.note.list",
                                 title: "歌单",
                                 count: "\(account.library.playlists.count + savedPlaylists.count) 个"
                             )
@@ -62,12 +62,12 @@ struct LibraryView: View {
                         .buttonStyle(EnjoyPressStyle())
 
                         NavigationLink(value: Destination.albums) {
-                            categoryTile(icon: "opticaldisc", tone: .sky, title: "专辑", count: "\(savedAlbums.count) 个")
+                            categoryTile(icon: "opticaldisc", title: "专辑", count: "\(savedAlbums.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle())
 
                         NavigationLink(value: Destination.artists) {
-                            categoryTile(icon: "person.2.fill", tone: .violet, title: "歌手", count: "\(savedArtists.count) 个")
+                            categoryTile(icon: "person.2", title: "歌手", count: "\(savedArtists.count) 个")
                         }
                         .buttonStyle(EnjoyPressStyle())
                     }
@@ -195,23 +195,30 @@ struct LibraryView: View {
         }
     }
 
-    private func categoryTile(icon: String, tone: AccentTone, title: String, count: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: icon)
-                .enjoyIcon(.category)
-                .foregroundStyle(tone.ink(colorScheme))
-                .frame(width: 54, height: 54)
-                .background(
-                    LinearGradient(colors: [tone.wash.opacity(0.11), tone.wash.opacity(0.27)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: Circle()
-                )
-                .enjoyGlassCircle()
-                .padding(.bottom, 4)
-            Text(title).font(EnjoyType.row.weight(.medium))
-            Text(count).font(EnjoyType.counter).foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+    private func categoryTile(icon: String, title: String, count: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .enjoyIcon(.category)
+                    .foregroundStyle(accentColor)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Text(count)
+                    .font(EnjoyType.counter)
+                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+            }
+            Text(title)
+                .font(EnjoyType.row.weight(.semibold))
+                .foregroundStyle(EnjoyTheme.ink(colorScheme))
         }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+        .enjoyGlass(cornerRadius: 16, interactive: true)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(count)
     }
 }
 
