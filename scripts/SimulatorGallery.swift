@@ -93,6 +93,20 @@ struct SimulatorGallery: App {
             }
                 .dynamicTypeSize(screen.hasSuffix("-large") ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
+                .task {
+                    guard screen == "home-bottom" else { return }
+                    let cache = PageSnapshots.shared
+                    await cache.save(GalleryProtocol.home, key: ["demo","home","alice"])
+                    let hit = await cache.read(HomeResponse.self, key: ["demo","home","alice"])
+                    let miss = await cache.read(HomeResponse.self, key: ["demo","home","bob"])
+                    await cache.remove(["demo","home","alice"])
+                    let cleared = await cache.read(HomeResponse.self, key: ["demo","home","alice"])
+                    let key = ["demo","album","demo","0"]
+                    await cache.save(GalleryProtocol.album, key: key)
+                    let album = await cache.read(CatalogPage.self, key: key)
+                    let ok = hit?.tracks.count == 4 && miss == nil && cleared == nil && album == GalleryProtocol.album
+                    try? Data((ok ? "PASS" : "FAIL").utf8).write(to: URL.documentsDirectory.appending(path: "snapshots"))
+                }
                 .onAppear {
                     if screen.hasSuffix("-wide"), let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
                         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))

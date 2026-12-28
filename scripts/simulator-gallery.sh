@@ -126,6 +126,7 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
             }
         }
         .onChange(of: player.lyrics.isEmpty)""")
+seed("Components/AudioWaveView.swift", ".scrollBounceBehavior(.always, axes: .vertical)", ".defaultScrollAnchor(.bottom).scrollBounceBehavior(.always, axes: .vertical)")
 GALLERY
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -167,7 +168,8 @@ for screen in "$@"; do
         continue
     fi
     # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* ]]; then sleep 12; else sleep 5; fi
+    if [[ "$screen" == login* ]]; then sleep 12; else sleep 12; fi
     xcrun simctl io "$udid" screenshot "screens/$screen.png"
     xcrun simctl terminate "$udid" app.enjoymusic.ios
 done
+cp "$container/Documents/snapshots" screens/checks.txt
