@@ -158,6 +158,11 @@ struct PlayerView: View {
                 }
             }
         }
+        .task(id: track?.id) {
+            guard let track, let artist = track.resolvedArtists.first, let id = artist.id else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            await CatalogCache.shared.warm(.artist(source: track.catalogSource, id: id, title: artist.name))
+        }
         .onChange(of: player.lyrics.isEmpty) { _, empty in
             if empty && showFullLyrics {
                 withAnimation(lyricTransition) { showFullLyrics = false }

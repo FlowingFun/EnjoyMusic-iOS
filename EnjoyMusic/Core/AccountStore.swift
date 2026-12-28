@@ -78,8 +78,7 @@ final class AccountStore {
         }
     }
 
-    // Only hold recommendations in memory for the current session. Startup
-    // and the first visible HomeView share the same network request.
+    // Startup and the first visible HomeView share the same network request.
     private(set) var homePage: HomeResponse?
     @ObservationIgnored private var homeRequest: Task<HomeResponse, Error>?
     @ObservationIgnored private var profileTask: Task<Void, Never>?
@@ -87,12 +86,23 @@ final class AccountStore {
     private func prefetchHome() {
         guard homeRequest == nil, let token = api.token else { return }
         let server = api.baseURL
+        let key = [server, "home", token]
         homeRequest = Task { [weak self, api] in
-            let page = try await api.fetchHome()
+            defer {
+                if !Task.isCancelled && api.token == token && api.baseURL == server {
+                    self?.homeRequest = nil
+                }
+            }
+            async let fresh = api.fetchHome()
+            if self?.homePage == nil, let saved = await PageSnapshots.shared.read(HomeResponse.self, key: key),
+               !Task.isCancelled, api.token == token, api.baseURL == server {
+                self?.homePage = saved
+            }
+            let page = try await fresh
             try Task.checkCancellation()
             guard api.token == token, api.baseURL == server else { throw CancellationError() }
             self?.homePage = page
-            self?.homeRequest = nil
+            Task(priority: .utility) { await PageSnapshots.shared.save(page, key: key) }
             if let first = page.featuredAlbums.first, let url = URL(string: first.coverUrl) {
                 Task { _ = await ArtworkStore.shared.image(url) }
             }
@@ -131,6 +141,9 @@ final class AccountStore {
         api.token = token
         if let cached = KeychainStore.loadUser() {
             self.user = cached
+            // The launch screen still enforces its minimum duration. A slow
+            // full-library sync should not also block a returning listener.
+            isBootstrapping = false
             loadSearchHistory(for: cached.id)
         }
         prefetchHome()
@@ -183,6 +196,10 @@ final class AccountStore {
         pendingPosition = nil
         profileTask?.cancel()
         profileTask = nil
+        if let token = api.token {
+            let key = [api.baseURL, "home", token]
+            Task { await PageSnapshots.shared.remove(key) }
+        }
         homeRequest?.cancel()
         homeRequest = nil
         homePage = nil

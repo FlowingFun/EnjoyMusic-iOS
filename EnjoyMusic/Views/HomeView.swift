@@ -58,7 +58,7 @@ struct HomeView: View {
                             }
                         }
                     }
-                    .padding(.bottom, 32)
+                    .playerClearance()
                 }
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
             }
@@ -85,6 +85,11 @@ struct HomeView: View {
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
                     .accessibilityHint("打开专辑")
                     .task(id: album.coverUrl) {
+                        if album.id == albums.first?.id {
+                            try? await Task.sleep(for: .milliseconds(400))
+                            guard !Task.isCancelled else { return }
+                            await CatalogCache.shared.warm(.album(source: album.source, id: album.id, title: album.name))
+                        }
                         // Warm only the adjacent poster when the user pauses on a card.
                         guard let index = albums.firstIndex(where: { $0.id == album.id }),
                               index + 1 < albums.count,
@@ -202,6 +207,11 @@ struct HomeView: View {
                                     .multilineTextAlignment(.leading)
                             }
                             .frame(width: 158, alignment: .leading)
+                        }
+                        .task(id: item.id) {
+                            guard item.id == playlists.first?.id else { return }
+                            try? await Task.sleep(for: .milliseconds(500))
+                            await CatalogCache.shared.warm(.playlist(source: item.source, id: item.id, title: item.name))
                         }
                         .buttonStyle(EnjoyPressStyle())
                     }

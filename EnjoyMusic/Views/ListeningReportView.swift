@@ -130,7 +130,7 @@ struct ListeningReportView: View {
                         .buttonStyle(EnjoyPressStyle(pill: true))
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
-                    .padding(.bottom, 24)
+                    .playerClearance()
                 }
             }
             .padding(.top, 12)

@@ -169,7 +169,7 @@ struct LibraryView: View {
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
                 }
-                .padding(.bottom, 32)
+                .playerClearance()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -256,7 +256,7 @@ private struct TrackCollectionListView: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 32)
+                .playerClearance()
             }
         }
         .navigationTitle(title)
@@ -355,7 +355,7 @@ private struct PlaylistsDirectoryView: View {
                     }
                 }
                 .padding(.top, 10)
-                .padding(.bottom, 32)
+                .playerClearance()
             }
         }
         .navigationTitle("歌单")
@@ -500,7 +500,7 @@ private struct SavedCollectionsListView: View {
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
                     .padding(.top, 8)
-                    .padding(.bottom, 32)
+                    .playerClearance()
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 18) {
                         ForEach(items, id: \.uniqueKey) { item in
@@ -526,7 +526,7 @@ private struct SavedCollectionsListView: View {
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
                     .padding(.top, 8)
-                    .padding(.bottom, 32)
+                    .playerClearance()
                 }
             }
         }

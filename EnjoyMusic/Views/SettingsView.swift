@@ -48,7 +48,7 @@ struct SettingsView: View {
                     updatesSection
                     logoutSection
                 }
-                .padding(.bottom, 32)
+                .playerClearance()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -642,7 +642,7 @@ struct InviteManagementView: View {
                 }
             }
             .padding(EnjoyLayout.margin)
-            .padding(.bottom, 20)
+            .playerClearance()
         }
         .background(EnjoyPageBackground())
         .foregroundStyle(ink)

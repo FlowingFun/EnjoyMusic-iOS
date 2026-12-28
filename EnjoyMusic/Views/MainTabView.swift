@@ -170,3 +170,18 @@ struct MainTabView: View {
         CollectionDetailView(route: route, onAddToPlaylist: { playlistPickerTrack = $0 }, onOpenCollection: open)
     }
 }
+
+
+// Keep the final action clear of the floating player even when the system
+// tab bar collapses. Only apply this to the end of vertical page content.
+private struct PlayerClearance: ViewModifier {
+    @Environment(PlaybackEngine.self) private var player: PlaybackEngine?
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, player?.currentTrack == nil ? 32 : 84)
+    }
+}
+
+extension View {
+    func playerClearance() -> some View { modifier(PlayerClearance()) }
+}

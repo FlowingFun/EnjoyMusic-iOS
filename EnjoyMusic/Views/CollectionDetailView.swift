@@ -137,7 +137,7 @@ struct CollectionDetailView: View {
                         }
                     }
                     .frame(width: fullWidth, alignment: .leading)
-                    .padding(.bottom, 32)
+                    .playerClearance()
                 }
                 .clearPosterEdge(usesFullBleedPoster && !showsNavigationTitle)
                 .coordinateSpace(name: "collectionScroll")
@@ -775,18 +775,26 @@ struct CollectionDetailView: View {
 
     // MARK: - Data Loading
 
+    private func display(_ loaded: CatalogPage) {
+        if route.kind == "artist" { hotArtistTracks = rankedTracks(loaded) }
+        remotePage = loaded
+        if route.kind == "album" {
+            albumMinutes = Int(loaded.tracks.reduce(Int64(0)) { $0 + max(0, $1.durationMs) } / 60000)
+        }
+    }
+
     private func load(force: Bool = false) async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
+        if !force, page == nil, let saved = await CatalogCache.shared.snapshot(for: route) {
+            guard !Task.isCancelled else { return }
+            display(saved)
+        }
         do {
             let loaded = try await CatalogCache.shared.page(for: route, force: force)
             guard !Task.isCancelled else { return }
-            if route.kind == "artist" { hotArtistTracks = rankedTracks(loaded) }
-            remotePage = loaded
-            if route.kind == "album" {
-                albumMinutes = Int(loaded.tracks.reduce(Int64(0)) { $0 + max(0, $1.durationMs) } / 60000)
-            }
+            if remotePage != loaded { display(loaded) }
         } catch {
             guard !Task.isCancelled else { return }
             if page != nil { account.showToast(error.localizedDescription) }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum APIError: LocalizedError {
@@ -378,6 +379,40 @@ private struct AnyEncodable: Encodable {
     }
 }
 
+// One small, disposable snapshot per page. Scope private recommendations to
+// the authenticated session and never include credentials in file names.
+actor PageSnapshots {
+    static let shared = PageSnapshots()
+    private let directory = URL.cachesDirectory.appending(path: "PageSnapshots-v1", directoryHint: .isDirectory)
+    private let files = FileManager.default
+
+    private func file(_ key: [String]) -> URL {
+        let bytes = SHA256.hash(data: Data(key.joined(separator: "\u{0}").utf8))
+        return directory.appending(path: bytes.map { String(format: "%02x", $0) }.joined())
+    }
+
+    func read<T: Decodable & Sendable>(_ type: T.Type, key: [String]) -> T? {
+        let url = file(key)
+        guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+              (0..<86400).contains(Date().timeIntervalSince(date)),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    func save<T: Encodable & Sendable>(_ value: T, key: [String]) {
+        guard let data = try? JSONEncoder().encode(value), data.count <= 1_500_000 else { return }
+        try? files.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: file(key), options: [.atomic, .completeFileProtection])
+        let urls = (try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        if urls.count > 32 {
+            let dated = urls.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+            for item in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(32) { try? files.removeItem(at: item.0) }
+        }
+    }
+
+    func remove(_ key: [String]) { try? files.removeItem(at: file(key)) }
+}
+
 /// Public catalog data only. Bound memory by both result count and track count.
 actor CatalogCache {
     static let shared = CatalogCache()
@@ -389,6 +424,20 @@ actor CatalogCache {
     }
     private var pages: [Key: (page: CatalogPage, fetched: ContinuousClock.Instant)] = [:]
     private var pending: [Key: Task<CatalogPage, Error>] = [:]
+
+    func snapshot(for route: CollectionRoute) async -> CatalogPage? {
+        let server = APIClient.shared.baseURL
+        let key = Key(server: server, kind: route.kind, source: route.source, id: route.id)
+        if let cached = pages[key] { return cached.page }
+        let saved = await PageSnapshots.shared.read(CatalogPage.self, key: [server, route.kind, route.source, route.id])
+        guard server == APIClient.shared.baseURL else { return nil }
+        return pages[key]?.page ?? saved
+    }
+
+    func warm(_ route: CollectionRoute) async {
+        guard !Task.isCancelled, !route.id.isEmpty else { return }
+        _ = try? await page(for: route)
+    }
 
     func page(for route: CollectionRoute, force: Bool = false) async throws -> CatalogPage {
         let api = APIClient.shared
@@ -403,6 +452,11 @@ actor CatalogCache {
         let result = try await task.value
         guard api.baseURL == key.server else { throw CancellationError() }
         pages[key] = (result, .now)
+        if result.tracks.count <= 1500 && result.albumsFailed != true {
+            Task(priority: .utility) {
+                await PageSnapshots.shared.save(result, key: [key.server, key.kind, key.source, key.id])
+            }
+        }
         while pages.count > 10 || pages.values.reduce(0, { $0 + $1.page.tracks.count }) > 4000 {
             guard let oldest = pages.min(by: { $0.value.fetched < $1.value.fetched }) else { break }
             pages.removeValue(forKey: oldest.key)

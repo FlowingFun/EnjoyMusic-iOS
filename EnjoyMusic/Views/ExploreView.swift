@@ -55,7 +55,7 @@ struct ExploreView: View {
                         searchResultsSection
                     }
                 }
-                .padding(.bottom, 32)
+                .playerClearance()
             }
             .scrollDismissesKeyboard(.interactively)
         }
