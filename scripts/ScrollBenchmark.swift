@@ -11,11 +11,11 @@ enum ScrollBenchmark {
     static func main() throws {
         let samples: [(CGFloat, CGFloat, Int)] = [
             (45, 3, 150), (64, 3, 300), (88, 3, 300), (112, 2, 300),
-            (112, 3, 500), (128, 3, 500), (158, 3, 500), (192, 3, 800), (212, 3, 800), (350, 3, 1440)
+            (112, 3, 500), (128, 3, 500), (158, 3, 500), (192, 3, 600), (212, 3, 600), (350, 3, 600)
         ]
         for (side, scale, pixels) in samples {
             precondition(ArtworkSizing.pixels(for: side, scale: scale) == pixels)
-            precondition(CGFloat(pixels) >= side * scale)
+            precondition(CGFloat(pixels) >= min(600, side * scale))
         }
 
         let qq = "https://y.gtimg.cn/music/photo_new/T002R500x500M000abc_12.jpg"
@@ -25,7 +25,7 @@ enum ScrollBenchmark {
         for raw in [qq, artist, apple, netease] {
             let url = URL(string: raw)!
             for (pixels, sizes) in [(150, [150, 500]), (300, [300, 500]), (500, [500]),
-                                    (800, [800, 500]), (1440, [1200, 800, 500])] {
+                                    (600, raw == qq || raw == artist ? [500] : [600, 500])] {
                 let expected = sizes.map { raw.replacingOccurrences(of: "500", with: String($0)) }
                 precondition(ArtworkSizing.sources(url, pixels: pixels).map(\.absoluteString) == expected)
             }
@@ -40,8 +40,14 @@ enum ScrollBenchmark {
             let recent = ArtworkSizing.sources(url, pixels: ArtworkSizing.recentPixels)
             precondition(recent.first?.absoluteString == qq.replacingOccurrences(of: "500", with: "300"))
         }
-        let full = ArtworkSizing.sources(URL(string: large)!, pixels: 1440)
-        precondition(full.map(\.absoluteString) == [large, qq.replacingOccurrences(of: "500", with: "800"), qq])
+        for raw in [qq, artist, apple, netease] {
+            let high = URL(string: raw.replacingOccurrences(of: "500", with: "1200"))!
+            let expected = raw == qq || raw == artist ? raw : raw.replacingOccurrences(of: "500", with: "600")
+            for pixels in [ArtworkSizing.homeCoverPixels, ArtworkSizing.posterPixels, 800, 1440] {
+                precondition(ArtworkSizing.sources(high, pixels: pixels).map(\.absoluteString) == [expected])
+            }
+            precondition(ArtworkSizing.sources(high, pixels: 150).last?.absoluteString == expected)
+        }
         for raw in [qq + "?sign=x", netease + "&sign=x", apple + "#test",
                     qq.replacingOccurrences(of: "500x", with: "640x"),
                     "https://example.org/500x500.jpg"] {

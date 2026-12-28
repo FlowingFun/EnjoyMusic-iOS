@@ -352,8 +352,8 @@ private struct LoginArtwork: View {
             advance(direction == .increment ? 1 : -1)
         }
         .task(id: album) { [album] in
-            guard let url = URL(string: "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000\(album.rawValue).jpg"),
-                  let image = await ArtworkStore.shared.image(url, pixels: 1200),
+            guard let url = URL(string: "https://y.gtimg.cn/music/photo_new/T002R500x500M000\(album.rawValue).jpg"),
+                  let image = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.largestTile),
                   !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
                 artwork = image
