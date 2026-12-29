@@ -12,7 +12,7 @@ struct SimulatorGallery: App {
         URLProtocol.registerClass(GalleryProtocol.self)
         account = AccountStore()
         player = PlaybackEngine()
-        account.settings.accentColor = (screen == "home" || screen == "settings-dark") ? "blue" : "imac_purple"
+        account.settings.accentColor = (screen == "home" || (screen.hasPrefix("settings") && screen.hasSuffix("-dark"))) ? "blue" : "imac_purple"
         if screen.hasPrefix("login") { return }
         if screen.hasPrefix("invites") {
             KeychainStore.saveInviteCodes(["A3kveX": "Demo_Invite_For_Previews"], scope: "gallery")

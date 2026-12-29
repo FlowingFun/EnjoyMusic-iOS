@@ -393,6 +393,18 @@ extension View {
         #endif
     }
 
+    // The library tile is a single button. Settings apply the same material
+    // behind their rows so each control keeps its own hit target and feedback.
+    func categoryGlass(_ tone: AccentTone, interactive: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+        return self
+            .background(LinearGradient(colors: [tone.wash.opacity(0.21), tone.wash.opacity(0.045)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(shape)
+            .enjoyGlass(cornerRadius: 21, interactive: interactive)
+            .contentShape(shape)
+    }
+
     func listeningPanel(_ accent: AccentPreset, scheme: ColorScheme) -> some View {
         let dark = scheme == .dark
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -402,11 +414,6 @@ extension View {
                                                accent.companion.opacity(dark ? 0.21 : 0.23)],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
         }
-    }
-
-    func paperPanel(_ scheme: ColorScheme) -> some View {
-        background(EnjoyTheme.cardSurface(for: scheme).opacity(0.88),
-                   in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 

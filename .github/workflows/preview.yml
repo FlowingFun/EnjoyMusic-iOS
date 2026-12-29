@@ -28,7 +28,7 @@ jobs:
           swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/FavoriteBenchmark.swift -o "$RUNNER_TEMP/benchmark"
           "$RUNNER_TEMP/benchmark"
       - name: Build unsigned preview without server configuration
-        run: bash scripts/build-ipa.sh 1.1.61 "$GITHUB_RUN_NUMBER"
+        run: bash scripts/build-ipa.sh 1.1.62 "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         with:
           name: EnjoyMusic-preview-${{ github.run_number }}
@@ -49,7 +49,7 @@ jobs:
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
           if [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-settings" ]]; then
-            bash scripts/simulator-gallery.sh settings settings-dark settings-large settings-account settings-bottom settings-wide
+            bash scripts/simulator-gallery.sh settings settings-bottom settings-dark settings-bottom-dark settings-account settings-large settings-wide library-light
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-captions" ]]; then
             bash scripts/simulator-gallery.sh home artist home-long home-dark artist-dark artist-pull home-large home-wide
           elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves* ]]; then

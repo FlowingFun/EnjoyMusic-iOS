@@ -237,8 +237,7 @@ struct LibraryView: View {
     }
 
     private func categoryTile(icon: String, tone: AccentTone, art: [URL], title: String, count: String) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
-        return VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 5) {
             Image(systemName: icon).enjoyIcon(.category).foregroundStyle(tone.ink(colorScheme))
                 .padding(.bottom, 6)
             Text(title).font(EnjoyType.row.weight(.semibold)).foregroundStyle(EnjoyTheme.ink(colorScheme))
@@ -253,11 +252,7 @@ struct LibraryView: View {
                     .allowsHitTesting(false)
             }
         }
-        .background(LinearGradient(colors: [tone.wash.opacity(0.21), tone.wash.opacity(0.045)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing))
-        .clipShape(shape)
-        .enjoyGlass(cornerRadius: 21, interactive: true)
-        .contentShape(shape)
+        .categoryGlass(tone, interactive: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(count)

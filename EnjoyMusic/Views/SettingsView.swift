@@ -204,7 +204,7 @@ struct SettingsView: View {
             .listeningPanel(account.accentPreset, scheme: colorScheme)
 
             if managingAccount {
-                settingsGroup {
+                settingsGroup(tone: .sky) {
                     settingsRow("昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
                         nicknameInput = account.user?.nickname ?? ""
                         panel = .nickname
@@ -271,7 +271,7 @@ struct SettingsView: View {
     private var secondaryInk: Color { EnjoyTheme.secondaryInk(colorScheme) }
 
     private func appearanceSection(stacked: Bool) -> some View {
-        sectionBlock(title: "外观") {
+        sectionBlock(title: "外观", tone: .violet) {
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
             layout {
                 ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
@@ -279,7 +279,7 @@ struct SettingsView: View {
                 }
             }
             .padding(4)
-            .background(account.accentPreset.swatchColor.opacity(0.10),
+            .background(Color.primary.opacity(0.045),
                         in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: account.themePreference.rawValue)
 
@@ -290,7 +290,7 @@ struct SettingsView: View {
     }
 
     private var playbackSection: some View {
-        sectionBlock(title: "播放") {
+        sectionBlock(title: "播放", tone: .mint) {
             settingsRow("播放页样式", icon: "rectangle.portrait.on.rectangle.portrait", value: account.playerAppearance.label) {
                 panel = .appearance
             }
@@ -301,7 +301,6 @@ struct SettingsView: View {
             )) {
                 rowTitle("锁屏歌词", icon: "lock.display")
             }
-            .tint(accentColor)
             .frame(minHeight: EnjoyLayout.buttonSide)
             Text("在锁屏和控制中心用歌词替换歌手名，部分车载设备也会同步显示。")
                 .font(EnjoyType.metadata).foregroundStyle(secondaryInk)
@@ -337,19 +336,15 @@ struct SettingsView: View {
     }
 
     private var cacheSection: some View {
-        sectionBlock(title: "音频缓存") {
+        sectionBlock(title: "音频缓存", tone: .sky) {
             settingsRow("缓存上限", icon: "internaldrive", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
                 panel = .cache
-            }
-            if cacheLimitMB > 0 {
-                ProgressView(value: min(1, Double(cacheUsedBytes) / Double(cacheLimitMB * 1024 * 1024)))
-                    .tint(accentColor).accessibilityLabel("缓存使用比例")
-                    .padding(.vertical, 4)
             }
             let used = ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .binary)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
                 Text("已使用 \(used)").font(EnjoyType.metadata).foregroundStyle(secondaryInk)
+                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : 34)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("清除缓存") {
                     Task {
@@ -368,7 +363,7 @@ struct SettingsView: View {
     }
 
     private var updatesSection: some View {
-        sectionBlock(title: "应用与更新") {
+        sectionBlock(title: "应用与更新", tone: .apricot) {
             Button {
                 Task { await checkUpdates() }
             } label: {
@@ -408,23 +403,26 @@ struct SettingsView: View {
 
     // MARK: - Shared rows
 
-    private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func sectionBlock<Content: View>(title: String, tone: AccentTone, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ShelfHeading(title: title)
-            settingsGroup(content: content)
+            settingsGroup(tone: tone, content: content)
         }
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
-    private func settingsGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func settingsGroup<Content: View>(tone: AccentTone, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) { content() }
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .paperPanel(colorScheme)
+            .tint(tone.ink(colorScheme))
+            .background {
+                Color.clear.categoryGlass(tone).allowsHitTesting(false)
+            }
     }
 
     private func rowTitle(_ title: String, icon: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).enjoyIcon(.action).foregroundStyle(accentColor)
+            Image(systemName: icon).enjoyIcon(.action).foregroundStyle(.tint)
                 .frame(width: 24).accessibilityHidden(true)
             Text(title).font(EnjoyType.row)
                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
