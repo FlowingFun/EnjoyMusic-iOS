@@ -40,16 +40,22 @@ struct SettingsView: View {
         ZStack {
             EnjoyPageBackground()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-                    heading
-                    accountSection
-                    appearanceSection
-                    cacheSection
-                    updatesSection
-                    logoutSection
+            GeometryReader { bounds in
+                let compact = bounds.size.width < 350 || typeSize > .xLarge
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                        heading
+                        accountSection(showRecord: !compact)
+                        appearanceSection(stacked: compact)
+                        playbackSection
+                        cacheSection
+                        updatesSection
+                        logoutSection
+                    }
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
+                    .playerClearance()
                 }
-                .playerClearance()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -137,7 +143,7 @@ struct SettingsView: View {
 
     // MARK: - Profile
 
-    @ViewBuilder private var heading: some View {
+    private var heading: some View {
         HStack(spacing: 0) {
             PageHeading(tab: .settings)
             if let user = account.user, user.isSuperAdmin {
@@ -158,7 +164,7 @@ struct SettingsView: View {
         }
     }
 
-    private var accountSection: some View {
+    private func accountSection(showRecord: Bool) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 14) {
                 avatar
@@ -187,10 +193,10 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, 18)
-            .padding(.trailing, typeSize > .large ? 18 : 116)
+            .padding(.trailing, showRecord ? 116 : 18)
             .padding(.top, 18).padding(.bottom, 12)
             .background(alignment: .trailing) {
-                if typeSize <= .large {
+                if showRecord {
                     profileRecord.offset(x: 54, y: 12)
                 }
             }
@@ -263,9 +269,8 @@ struct SettingsView: View {
 
     private var secondaryInk: Color { EnjoyTheme.secondaryInk(colorScheme) }
 
-    @ViewBuilder private var appearanceSection: some View {
+    private func appearanceSection(stacked: Bool) -> some View {
         sectionBlock(title: "外观") {
-            let stacked = typeSize > .large
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
             layout {
                 ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
@@ -281,7 +286,9 @@ struct SettingsView: View {
                 panel = .accent
             }
         }
+    }
 
+    private var playbackSection: some View {
         sectionBlock(title: "播放") {
             settingsRow("播放页样式", icon: "rectangle.portrait.on.rectangle.portrait", value: account.playerAppearance.label) {
                 panel = .appearance
@@ -419,6 +426,7 @@ struct SettingsView: View {
             Image(systemName: icon).enjoyIcon(.action).foregroundStyle(accentColor)
                 .frame(width: 24).accessibilityHidden(true)
             Text(title).font(EnjoyType.row)
+                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
