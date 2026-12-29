@@ -252,7 +252,7 @@ struct LibraryView: View {
                     .allowsHitTesting(false)
             }
         }
-        .categoryGlass(tone, interactive: true)
+        .categoryGlass(tone.wash, interactive: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(count)

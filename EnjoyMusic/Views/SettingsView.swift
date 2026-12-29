@@ -204,7 +204,7 @@ struct SettingsView: View {
             .listeningPanel(account.accentPreset, scheme: colorScheme)
 
             if managingAccount {
-                settingsGroup(tone: .sky) {
+                settingsGroup {
                     settingsRow("昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
                         nicknameInput = account.user?.nickname ?? ""
                         panel = .nickname
@@ -271,7 +271,7 @@ struct SettingsView: View {
     private var secondaryInk: Color { EnjoyTheme.secondaryInk(colorScheme) }
 
     private func appearanceSection(stacked: Bool) -> some View {
-        sectionBlock(title: "外观", tone: .violet) {
+        sectionBlock(title: "外观") {
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
             layout {
                 ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
@@ -290,7 +290,7 @@ struct SettingsView: View {
     }
 
     private var playbackSection: some View {
-        sectionBlock(title: "播放", tone: .mint) {
+        sectionBlock(title: "播放") {
             settingsRow("播放页样式", icon: "rectangle.portrait.on.rectangle.portrait", value: account.playerAppearance.label) {
                 panel = .appearance
             }
@@ -336,7 +336,7 @@ struct SettingsView: View {
     }
 
     private var cacheSection: some View {
-        sectionBlock(title: "音频缓存", tone: .sky) {
+        sectionBlock(title: "音频缓存") {
             settingsRow("缓存上限", icon: "internaldrive", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
                 panel = .cache
             }
@@ -363,7 +363,7 @@ struct SettingsView: View {
     }
 
     private var updatesSection: some View {
-        sectionBlock(title: "应用与更新", tone: .apricot) {
+        sectionBlock(title: "应用与更新") {
             Button {
                 Task { await checkUpdates() }
             } label: {
@@ -403,26 +403,28 @@ struct SettingsView: View {
 
     // MARK: - Shared rows
 
-    private func sectionBlock<Content: View>(title: String, tone: AccentTone, @ViewBuilder content: () -> Content) -> some View {
+    private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ShelfHeading(title: title)
-            settingsGroup(tone: tone, content: content)
+            settingsGroup(content: content)
         }
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
-    private func settingsGroup<Content: View>(tone: AccentTone, @ViewBuilder content: () -> Content) -> some View {
+    private func settingsGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) { content() }
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .tint(tone.ink(colorScheme))
+            .tint(accentColor)
             .background {
-                Color.clear.categoryGlass(tone).allowsHitTesting(false)
+                // Leave the stronger, two-colour gradient to the profile.
+                let wash = account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.42 : 0.32)
+                Color.clear.categoryGlass(wash).allowsHitTesting(false)
             }
     }
 
     private func rowTitle(_ title: String, icon: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).enjoyIcon(.action).foregroundStyle(.tint)
+            Image(systemName: icon).enjoyIcon(.action).foregroundStyle(accentColor.opacity(0.8))
                 .frame(width: 24).accessibilityHidden(true)
             Text(title).font(EnjoyType.row)
                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
