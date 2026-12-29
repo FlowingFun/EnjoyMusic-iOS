@@ -285,7 +285,7 @@ struct PlayerView: View {
                 .padding(.top, landscape ? 0 : (compact ? 10 : 14))
             if count > 0 {
                 lyricPreview(count: count, compact: compact)
-                    .padding(.top, compact ? 8 : 18)
+                    .padding(.top, compact ? 9 : 20)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -428,7 +428,7 @@ struct PlayerView: View {
     private func trackInfo(_ track: Track) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                MarqueeTitleText(text: track.title, font: EnjoyType.page, color: inkColor, tracking: 0)
+                MarqueeTitleText(text: track.title, font: .title2.bold(), color: inkColor, tracking: -0.2)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 let artist = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
                 let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -458,7 +458,7 @@ struct PlayerView: View {
                         }
                     }
                     .buttonStyle(EnjoyPressStyle())
-                    .font(EnjoyType.row)
+                    .font(.subheadline)
                     .foregroundStyle(mutedInkColor)
                     .lineLimit(1)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -476,12 +476,12 @@ struct PlayerView: View {
         return Button(action: openFullLyricsIfAvailable) {
             // Measure exactly the same rows during download and playback.
             // No text or spinner may change the remaining height of the poster.
-            VStack(alignment: .leading, spacing: compact ? 4 : 7) {
+            VStack(alignment: .leading, spacing: compact ? 4 : 8) {
                 ForEach(0..<count, id: \.self) { slot in
                     let index = indices.lowerBound + slot
                     let active = index == current
                     Text(indices.contains(index) ? lines[index].text : " ")
-                        .font(.callout.weight(active ? .medium : .regular))
+                        .font(.callout.weight(active ? .semibold : .regular))
                         .foregroundStyle(active ? inkColor : mutedInkColor)
                         .opacity(active ? 1 : (abs(index - current) == 1 ? 0.80 : 0.62))
                         .lineLimit(1, reservesSpace: true)
@@ -548,7 +548,7 @@ struct PlayerView: View {
                         .foregroundStyle(mutedInkColor)
                         .padding(.top, 140)
                 } else {
-                    LazyVStack(alignment: .leading, spacing: 22) {
+                    LazyVStack(alignment: .leading, spacing: 25) {
                         Color.clear.frame(height: 18)
                         ForEach(player.lyrics.indices, id: \.self) { idx in
                             let line = player.lyrics[idx]
@@ -560,7 +560,7 @@ struct PlayerView: View {
                                 if isCurrent { centerLyric(idx, in: proxy) }
                             } label: {
                                 Text(line.text)
-                                    .font(.title2.weight(isCurrent ? .semibold : .regular))
+                                    .font(.title2.weight(isCurrent ? .bold : .regular))
                                     .lineSpacing(6)
                                     .foregroundStyle(inkColor)
                                     .opacity(lyricOpacity(index: idx, browsing: browsingLyrics))
@@ -637,8 +637,7 @@ struct PlayerView: View {
     private func lyricOpacity(index: Int, browsing: Bool) -> Double {
         if index == player.activeLyricIndex { return 1.0 }
         if browsing { return 0.85 }
-        if index < player.activeLyricIndex { return 0.34 }
-        switch index - player.activeLyricIndex {
+        switch abs(index - player.activeLyricIndex) {
         case 1: return 0.68
         case 2, 3: return 0.53
         default: return 0.43
@@ -673,7 +672,7 @@ struct PlayerView: View {
             .disabled(!player.canGoForward)
             .opacity(player.canGoForward ? 1 : 0.4)
             Spacer(minLength: 0)
-            transportKey("list.bullet", diameter: 45, size: 21, weight: .heavy, label: "播放队列") {
+            transportKey("music.note.list", diameter: 45, size: 22, weight: .bold, label: "播放队列") {
                 panel = .queue
             }
         }
@@ -818,7 +817,7 @@ private struct PlaybackTimeline: View {
     // The two 45 pt rows remain adjacent, with no competing drag and tap zones.
     private var inwardShift: CGFloat {
         if typeSize >= .xxLarge { return 3 }
-        return typeSize == .xLarge ? 5 : 7
+        return typeSize == .xLarge ? 6 : 8
     }
 
     var body: some View {
@@ -831,8 +830,8 @@ private struct PlaybackTimeline: View {
 
         return VStack(spacing: 0) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 9 : 5.5
-                let thumb: CGFloat = isScrubbing ? 17 : 11
+                let barHeight: CGFloat = isScrubbing ? 9 : 6
+                let thumb: CGFloat = isScrubbing ? 17 : 10
                 let width = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -923,19 +922,24 @@ private struct PlaybackTimeline: View {
         } else {
             let available = player.originalAvailable && !player.isSwitchingQuality
             Button(action: showQuality) {
-                Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
+                HStack(spacing: 4) {
+                    if typeSize < .xxLarge {
+                        Image(systemName: "waveform").imageScale(.small).accessibilityHidden(true)
+                    }
+                    Text(player.isSwitchingQuality ? "切换中…" : player.quality.shortBadge)
+                }
                     .font(EnjoyType.caption.weight(.medium))
                     .lineLimit(1)
                     .foregroundStyle(inkColor)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 5)
-                    .background(inkColor.opacity(0.075), in: Capsule())
+                    .enjoyGlass(cornerRadius: 22, interactive: true)
                     .offset(y: -inwardShift)
                     .frame(minHeight: EnjoyLayout.buttonSide)
                     .contentShape(Rectangle())
             }
             .fixedSize()
-            .buttonStyle(EnjoyPressStyle())
+            .buttonStyle(EnjoyPressStyle(hasGlass: true))
             .disabled(!available)
             .accessibilityHint(available ? "切换音乐品质" : "")
         }

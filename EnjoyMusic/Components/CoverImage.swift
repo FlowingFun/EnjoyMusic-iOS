@@ -307,7 +307,8 @@ struct PosterBackground: View {
         let darkness = scheme == .dark
         let stronger = contrast == .increased
         let base = darkness ? 0.49 : 0.53
-        let extra = (stronger ? 0.14 : 0) + (placement == .lyrics ? 0.13 : 0)
+        let wash = placement == .lyrics ? 0.19 : (placement == .immersive ? 0.09 : 0)
+        let extra = (stronger ? 0.14 : 0) + wash
         ZStack {
             EnjoyTheme.cardSurface(for: scheme)
             if !opaque && (placement != .panel || poster != nil) {
@@ -343,7 +344,7 @@ struct PosterBackground: View {
                     LinearGradient(stops: [
                         .init(color: paper.opacity(base + extra), location: 0),
                         .init(color: paper.opacity(base + extra + 0.04), location: 0.64),
-                        .init(color: paper.opacity(base + extra - 0.09), location: 1)
+                        .init(color: paper.opacity(base + extra + (wash > 0 ? 0.05 : -0.09)), location: 1)
                     ], startPoint: .top, endPoint: .bottom)
                 }
             }

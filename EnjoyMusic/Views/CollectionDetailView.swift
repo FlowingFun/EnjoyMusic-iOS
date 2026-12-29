@@ -62,7 +62,7 @@ struct CollectionDetailView: View {
         route.kind != "chart" && colorScheme == .dark
     }
 
-    private var usesFullBleedPoster: Bool {
+    private var usesArtworkHeader: Bool {
         route.kind == "artist" || route.kind == "album" || route.kind == "playlist"
     }
 
@@ -75,7 +75,8 @@ struct CollectionDetailView: View {
             if let banner = page?.bannerUrl, !banner.isEmpty { return URL(string: banner) }
             if isAvatarOnlyArtist { return nil }
         }
-        return page?.coverUrl.flatMap(URL.init) ?? route.initialCover
+        if let raw = page?.coverUrl, !raw.isEmpty, let url = URL(string: raw) { return url }
+        return route.initialCover ?? (route.kind == "playlist" ? page?.tracks.first?.resolvedCoverURL : nil)
     }
 
     private var avatarFallbackURL: URL? {
@@ -124,7 +125,7 @@ struct CollectionDetailView: View {
             }
         }
         .task(id: heroImageURL) {
-            guard usesFullBleedPoster, let url = heroImageURL else {
+            guard usesArtworkHeader, let url = heroImageURL else {
                 decodedHeroImage = nil
                 return
             }
@@ -140,14 +141,15 @@ struct CollectionDetailView: View {
         GeometryReader { proxy in
             let fullWidth = max(proxy.size.width, 320)
             let safeTop = proxy.safeAreaInsets.top
-            let posterHeight = min(fullWidth, 430)
-            let titleOffset: CGFloat = usesFullBleedPoster ? max(160, posterHeight - 120) + 36 : 176
+            let portrait = route.kind == "artist"
+            let posterHeight = portrait ? min(fullWidth, 430) : max(64, safeTop) + 10 + sleeveSide(fullWidth)
+            let titleOffset: CGFloat = usesArtworkHeader ? max(120, posterHeight - safeTop + (portrait ? -28 : 18)) : 176
 
             ZStack(alignment: .top) {
                 pageBackdrop
                     .ignoresSafeArea()
 
-                WaveRefreshScrollView(enabled: !usesFullBleedPoster, onRefresh: { await load(force: true) }) {
+                WaveRefreshScrollView(enabled: !usesArtworkHeader, onRefresh: { await load(force: true) }) {
                     VStack(alignment: .leading, spacing: 0) {
                         // Top scroll tracker
                         Color.clear
@@ -175,7 +177,7 @@ struct CollectionDetailView: View {
                     .frame(width: fullWidth, alignment: .leading)
                     .playerClearance()
                 }
-                .clearPosterEdge(usesFullBleedPoster && !showsNavigationTitle)
+                .clearPosterEdge(usesArtworkHeader && !showsNavigationTitle)
                 .coordinateSpace(name: "collectionScroll")
             }
             .ignoresSafeArea(.container, edges: .top)
@@ -232,12 +234,20 @@ struct CollectionDetailView: View {
 
     @ViewBuilder
     private var pageBackdrop: some View {
-        if usesFullBleedPoster {
+        if usesArtworkHeader {
             // Reuse the visible poster, including its cached preview during loading.
             // A reviewed portrait may be the only artwork available for an artist.
             PosterBackground(cover: decodedHeroImage,
                              url: isAvatarOnlyArtist ? avatarFallbackURL : nil,
                              placement: .classic)
+                .overlay {
+                    let paper = EnjoyTheme.pageBase(for: colorScheme)
+                    LinearGradient(stops: [
+                        .init(color: paper.opacity(0.06), location: 0.18),
+                        .init(color: paper.opacity(0.35), location: 0.43),
+                        .init(color: paper.opacity(0.93), location: 0.69)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
         } else {
             EnjoyPageBackground()
         }
@@ -247,36 +257,18 @@ struct CollectionDetailView: View {
 
     private func loadingState(fullWidth: CGFloat, safeTop: CGFloat, posterHeight: CGFloat) -> some View {
         VStack(spacing: 16) {
-            ZStack(alignment: .bottom) {
-                CoverPlaceholder()
-                    .overlay {
-                        if let decodedHeroImage {
-                            Image(uiImage: decodedHeroImage).resizable().scaledToFill()
-                        }
-                    }
-                    .clipped()
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.78),
-                                                  .init(color: .clear, location: 1)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .posterZoom(enabled: usesFullBleedPoster)
-                if !displayTitle.isEmpty {
-                    Text(displayTitle)
-                        .font(EnjoyType.detail).lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: route.kind == "artist" ? .center : .leading)
-                        .padding(18)
-                        .enjoyGlass(cornerRadius: 24)
-                        .padding(.horizontal, EnjoyLayout.margin)
-                }
-            }
-            .frame(width: fullWidth, height: usesFullBleedPoster ? posterHeight : safeTop + 130)
-
-            if usesFullBleedPoster {
+            if usesArtworkHeader {
+                collectionArtwork(fullWidth: fullWidth, height: posterHeight)
+                collectionHeading(nil)
+                    .padding(.top, route.kind == "artist" ? -60 : 4)
                 HStack(spacing: 20) {
-                    Circle().frame(width: 52, height: 52)
+                    Circle().frame(width: 48, height: 48)
                     Circle().frame(width: 68, height: 68)
-                    Circle().frame(width: 52, height: 52)
+                    Circle().frame(width: 48, height: 48)
                 }
                 .foregroundStyle(Color.primary.opacity(0.075))
+            } else {
+                CoverPlaceholder().frame(width: fullWidth, height: safeTop + 130)
             }
             LoadingRows(covers: route.kind != "album").padding(.horizontal, EnjoyLayout.margin)
         }
@@ -344,7 +336,7 @@ struct CollectionDetailView: View {
         posterHeight: CGFloat
     ) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            fullBleedPosterHeader(
+            collectionHeader(
                 page: page,
                 fullWidth: fullWidth,
                 posterHeight: posterHeight
@@ -481,7 +473,7 @@ struct CollectionDetailView: View {
     ) -> some View {
         let album = route.kind == "album"
         return VStack(alignment: .leading, spacing: 16) {
-            fullBleedPosterHeader(
+            collectionHeader(
                 page: page, fullWidth: fullWidth,
                 posterHeight: posterHeight
             )
@@ -533,123 +525,169 @@ struct CollectionDetailView: View {
         }
     }
 
-    // MARK: - Full-bleed poster
+    // MARK: - Collection artwork
 
-    private func fullBleedPosterHeader(
-        page: CatalogPage,
-        fullWidth: CGFloat,
-        posterHeight: CGFloat
-    ) -> some View {
-        let artist = route.kind == "artist"
-        return VStack(spacing: 16) {
-            ZStack(alignment: .bottom) {
-                // Anchor top edge at physical y = 0 even while pulling down (`DESIGN.md` line 110)
-                Color.clear
-                    .frame(width: fullWidth, height: posterHeight)
-                    .overlay(alignment: .bottom) {
-                        Group {
-                            if isAvatarOnlyArtist {
-                                // Reviewed artist without high-res poster -> keep reserved space + circular avatar
-                                ZStack {
-                                    Color.clear
-                                    CoverImage(url: avatarFallbackURL, isCircle: true, side: min(fullWidth * 0.42, 172))
-                                        .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
-                                }
-                                .frame(width: fullWidth, height: posterHeight)
-                            } else {
-                                EnjoyTheme.pageBase(for: colorScheme)
-                                    .overlay {
-                                        if let hero = decodedHeroImage {
-                                            Image(uiImage: hero)
-                                                .resizable()
-                                                .scaledToFill()
-                                        } else {
-                                            CoverPlaceholder()
-                                        }
-                                    }
-                                    .frame(width: fullWidth, height: posterHeight)
-                                    .overlay(alignment: .top) {
-                                        // Contrast for the clock, without blurring or cutting the artwork.
-                                        LinearGradient(colors: [(colorScheme == .dark ? Color.black : .white).opacity(0.38), .clear],
-                                                       startPoint: .top, endPoint: .bottom)
-                                            .frame(height: 112)
-                                            .allowsHitTesting(false)
-                                    }
-                                    .clipped()
-                                    // Exact 5-stop Web App feather curve (`mobile.css` line 978: 79%->84%->89%->94%->99%)
-                                    .mask(
-                                        LinearGradient(
-                                            stops: [
-                                                .init(color: .black, location: 0.0),
-                                                .init(color: .black, location: 0.79),
-                                                .init(color: .black.opacity(0.844), location: 0.84),
-                                                .init(color: .black.opacity(0.50), location: 0.89),
-                                                .init(color: .black.opacity(0.156), location: 0.94),
-                                                .init(color: .clear, location: 0.99),
-                                            ],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                            }
+    private func sleeveSide(_ width: CGFloat) -> CGFloat {
+        route.kind == "album" ? min(width * 0.61, 288) : min(width * 0.53, 252)
+    }
+
+    @ViewBuilder private var posterPixels: some View {
+        if let decodedHeroImage {
+            Image(uiImage: decodedHeroImage).resizable().scaledToFill()
+        } else {
+            CoverPlaceholder()
+        }
+    }
+
+    private func collectionArtwork(fullWidth: CGFloat, height: CGFloat) -> some View {
+        let side = sleeveSide(fullWidth)
+        return Color.clear
+            .frame(width: fullWidth, height: height)
+            .overlay(alignment: .bottom) {
+                if isAvatarOnlyArtist {
+                    CoverImage(url: avatarFallbackURL, isCircle: true, side: min(fullWidth * 0.50, 194))
+                        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+                        .padding(.bottom, 68)
+                } else if route.kind == "artist" {
+                    Color.clear.overlay { posterPixels }
+                        .clipped()
+                        .overlay(alignment: .top) {
+                            LinearGradient(colors: [(colorScheme == .dark ? Color.black : .white).opacity(0.38), .clear],
+                                           startPoint: .top, endPoint: .bottom)
+                                .frame(height: 112)
                         }
-                    }
-                    .posterZoom(enabled: usesFullBleedPoster)
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.61),
+                                                     .init(color: .clear, location: 1)],
+                                             startPoint: .top, endPoint: .bottom))
+                } else if route.kind == "album" {
+                    recordSleeve(side: side)
+                } else {
+                    playlistSleeves(side: side)
+                }
+            }
+            .posterZoom(enabled: true)
+            .accessibilityHidden(true)
+    }
 
-                VStack(alignment: artist ? .center : .leading, spacing: 6) {
-                    Text(displayTitle)
-                        .font(EnjoyType.detail)
-                        .foregroundStyle(Color.primary)
-                        .multilineTextAlignment(artist ? .center : .leading)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .accessibilityAddTraits(.isHeader)
-
-                    if route.kind == "playlist" {
-                        Text("共 \(page.trackCount ?? page.tracks.count) 首")
-                            .font(EnjoyType.metadata)
-                            .foregroundStyle(.secondary)
-                    } else if route.kind == "album" {
-                        HStack(spacing: 4) {
-                            if let artists = page.artists, !artists.isEmpty {
-                                ForEach(Array(artists.enumerated()), id: \.offset) { idx, artist in
-                                    if idx > 0 {
-                                        Text("/")
-                                            .foregroundStyle(Color.secondary)
-                                    }
-                                    if let aid = artist.id, !aid.isEmpty {
-                                        Button(artist.name) {
-                                            onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
-                                        }
-                                        .font(EnjoyType.row)
-                                        .foregroundStyle(Color.secondary)
-                                        .buttonStyle(EnjoyPressStyle())
-                                    } else {
-                                        Text(artist.name)
-                                            .font(EnjoyType.row)
-                                            .foregroundStyle(Color.secondary)
-                                    }
-                                }
-                            }
-                            if let date = page.releaseDate, !date.isEmpty {
-                                if !(page.artists ?? []).isEmpty {
-                                    Text("·")
-                                        .foregroundStyle(Color.secondary)
-                                }
-                                Text(String(date.prefix(4)))
-                                    .font(EnjoyType.row)
-                                    .foregroundStyle(Color.secondary)
-                            }
+    private func recordSleeve(side: CGFloat) -> some View {
+        let glint = Color(white: 0.29)
+        let charcoal = Color(white: 0.075)
+        return ZStack {
+            Circle()
+                .fill(AngularGradient(colors: [charcoal, glint, charcoal, .black, charcoal, glint, charcoal, .black, charcoal],
+                                      center: .center))
+                .overlay {
+                    Canvas { context, size in
+                        let rect = CGRect(origin: .zero, size: size)
+                        for inset in stride(from: CGFloat(2), to: size.width * 0.34, by: 2) {
+                            context.stroke(Path(ellipseIn: rect.insetBy(dx: inset, dy: inset)),
+                                           with: .color(.white.opacity(0.12)), lineWidth: 0.5)
                         }
-                        .lineLimit(1)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: artist ? .center : .leading)
-                .padding(18)
-                .enjoyGlass(cornerRadius: 24)
-                .padding(.horizontal, EnjoyLayout.margin)
+                .frame(width: side * 0.94, height: side * 0.94)
+                .offset(x: side * 0.29)
+            Color.clear.frame(width: side, height: side)
+                .overlay { posterPixels }
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+        }
+        .offset(x: -side * 0.13)
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
+    }
+
+    private var companionCovers: [URL] {
+        guard let tracks = page?.tracks, let front = heroImageURL else { return [] }
+        var used: Set<URL> = [front]
+        var result: [URL] = []
+        for track in tracks.prefix(40) {
+            guard let thumb = track.thumbnailCoverURL else { continue }
+            let large = track.resolvedCoverURL ?? thumb
+            let duplicate = used.contains(thumb) || used.contains(large)
+            used.formUnion([thumb, large])
+            if !duplicate { result.append(thumb) }
+            if result.count == 2 { break }
+        }
+        return result
+    }
+
+    private func playlistSleeves(side: CGFloat) -> some View {
+        let covers = companionCovers
+        return ZStack {
+            ForEach(covers.indices, id: \.self) { index in
+                let direction: CGFloat = index == 0 ? -1 : 1
+                CoverImage(url: covers[index], cornerRadius: 13, side: side * 0.83, requestPixels: 300)
+                    .rotationEffect(.degrees(Double(direction) * 11))
+                    .offset(x: side * direction * 0.36, y: side * 0.025)
+                    .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
             }
-            .frame(width: fullWidth, height: posterHeight)
+            Color.clear.frame(width: side, height: side)
+                .overlay { posterPixels }
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(color: .black.opacity(0.24), radius: 14, y: 7)
+        }
+        .offset(x: covers.count == 1 ? side * 0.17 : 0)
+    }
+
+    private func collectionHeading(_ page: CatalogPage?) -> some View {
+        VStack(spacing: 6) {
+            Text(displayTitle.isEmpty ? " " : displayTitle)
+                .font(.title.bold())
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            if let page, route.kind == "playlist" {
+                HStack(spacing: 6) {
+                    if owned != nil, let name = account.user?.displayName {
+                        Text(name).lineLimit(1)
+                        Text("·")
+                    }
+                    Text("\(page.trackCount ?? page.tracks.count) 首歌曲").fixedSize()
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            } else if let page, route.kind == "album" {
+                HStack(spacing: 4) {
+                    if let artists = page.artists, !artists.isEmpty {
+                        ForEach(Array(artists.enumerated()), id: \.offset) { idx, artist in
+                            if idx > 0 {
+                                Text("/")
+                            }
+                            if let aid = artist.id, !aid.isEmpty {
+                                Button(artist.name) {
+                                    onOpenCollection(.artist(source: page.source, id: aid, title: artist.name))
+                                }
+                                .buttonStyle(EnjoyPressStyle())
+                            } else {
+                                Text(artist.name)
+                            }
+                        }
+                    }
+                    if let date = page.releaseDate, !date.isEmpty {
+                        if !(page.artists ?? []).isEmpty {
+                            Text("·")
+                        }
+                        Text(String(date.prefix(4)))
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            } else if page == nil, route.kind != "artist" {
+                Text("歌手与专辑").font(.subheadline).redacted(reason: .placeholder)
+                    .accessibilityHidden(true)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, EnjoyLayout.margin)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func collectionHeader(page: CatalogPage, fullWidth: CGFloat, posterHeight: CGFloat) -> some View {
+        VStack(spacing: 16) {
+            collectionArtwork(fullWidth: fullWidth, height: posterHeight)
+            collectionHeading(page)
+                .padding(.top, route.kind == "artist" ? -60 : 4)
 
             HStack(spacing: 20) {
                 aboutCircleButton(onDark: isImmersive)
@@ -661,7 +699,7 @@ struct CollectionDetailView: View {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 21, weight: .semibold, design: .rounded))
                             .foregroundStyle(.primary)
-                            .mediaDisc(52)
+                            .mediaDisc(48)
                     }
                     .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
                     .accessibilityLabel("管理歌单")
@@ -693,10 +731,10 @@ struct CollectionDetailView: View {
         Button {
             showDescription = true
         } label: {
-            Image(systemName: "info")
+            Image(systemName: "info.circle")
                 .font(.system(size: 21, weight: .semibold, design: .rounded))
                 .foregroundStyle(onDark ? .white : .primary)
-                .mediaDisc(52)
+                .mediaDisc(48)
         }
         .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
         .accessibilityLabel("查看简介")
@@ -731,7 +769,7 @@ struct CollectionDetailView: View {
             Task { await account.toggleSavedCollection(item) }
         } label: {
             FavoriteHeart(isSaved: isSaved, ink: onDark ? .white : .primary)
-                .mediaDisc(52)
+                .mediaDisc(48)
         }
         .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
         .accessibilityLabel(isSaved ? "取消收藏" : "收藏")
