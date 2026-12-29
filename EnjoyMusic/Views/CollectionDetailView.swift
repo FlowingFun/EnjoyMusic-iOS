@@ -565,21 +565,8 @@ struct CollectionDetailView: View {
     }
 
     private func recordSleeve(side: CGFloat) -> some View {
-        let glint = Color(white: 0.29)
-        let charcoal = Color(white: 0.075)
-        return ZStack {
-            Circle()
-                .fill(AngularGradient(colors: [charcoal, glint, charcoal, .black, charcoal, glint, charcoal, .black, charcoal],
-                                      center: .center))
-                .overlay {
-                    Canvas { context, size in
-                        let rect = CGRect(origin: .zero, size: size)
-                        for inset in stride(from: CGFloat(2), to: size.width * 0.34, by: 2) {
-                            context.stroke(Path(ellipseIn: rect.insetBy(dx: inset, dy: inset)),
-                                           with: .color(.white.opacity(0.12)), lineWidth: 0.5)
-                        }
-                    }
-                }
+        ZStack {
+            VinylDisc()
                 .frame(width: side * 0.94, height: side * 0.94)
                 .offset(x: side * 0.29)
             Color.clear.frame(width: side, height: side)

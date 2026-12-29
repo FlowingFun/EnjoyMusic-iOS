@@ -211,6 +211,25 @@ struct ListeningWave: View {
     }
 }
 
+struct VinylDisc: View {
+    var body: some View {
+        let glint = Color(white: 0.29)
+        let charcoal = Color(white: 0.075)
+        return Circle()
+            .fill(AngularGradient(colors: [charcoal, glint, charcoal, .black, charcoal, glint, charcoal, .black, charcoal],
+                                  center: .center))
+            .overlay {
+                Canvas { context, size in
+                    let rect = CGRect(origin: .zero, size: size)
+                    for inset in stride(from: CGFloat(2), to: size.width * 0.34, by: 2) {
+                        context.stroke(Path(ellipseIn: rect.insetBy(dx: inset, dy: inset)),
+                                       with: .color(.white.opacity(0.12)), lineWidth: 0.5)
+                    }
+                }
+            }
+    }
+}
+
 struct AccountAvatar: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme

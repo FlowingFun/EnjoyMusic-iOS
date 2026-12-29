@@ -42,7 +42,7 @@ struct SettingsView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-                    PageHeading(tab: .settings)
+                    heading
                     accountSection
                     appearanceSection
                     cacheSection
@@ -135,348 +135,323 @@ struct SettingsView: View {
         count == 0 ? "不显示" : "\(count) 行"
     }
 
-    // MARK: - Sections
+    // MARK: - Profile
+
+    @ViewBuilder private var heading: some View {
+        HStack(spacing: 0) {
+            PageHeading(tab: .settings)
+            if let user = account.user, user.isSuperAdmin {
+                NavigationLink {
+                    InviteManagementView(scope: account.api.baseURL + "/" + String(user.id))
+                } label: {
+                    Label("邀请码", systemImage: "ticket")
+                        .font(EnjoyType.caption.weight(.medium))
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .enjoyGlass(cornerRadius: 20, interactive: true)
+                        .frame(minHeight: EnjoyLayout.buttonSide)
+                }
+                .accessibilityLabel("邀请码管理")
+                .buttonStyle(EnjoyPressStyle(hasGlass: true))
+                .padding(.top, 8).padding(.trailing, EnjoyLayout.margin)
+                .layoutPriority(1)
+            }
+        }
+    }
 
     private var accountSection: some View {
-        let uploading = isUploadingAvatar
-        let uploadColor = accentColor
-
-        return Group {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                        ZStack {
-                            AccountAvatar(side: 60)
-                            if uploading {
-                                AudioWaveView(color: uploadColor, height: 16)
-                                    .frame(width: 60, height: 60)
-                                    .background(.ultraThinMaterial, in: Circle())
-                            }
-                        }
+        VStack(spacing: 8) {
+            HStack(spacing: 14) {
+                avatar
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(account.user?.displayName ?? "未登录")
+                        .font(EnjoyType.detail)
+                        .lineLimit(1)
+                    if let username = account.user?.username {
+                        Text("@\(username)").font(EnjoyType.metadata)
+                            .foregroundStyle(secondaryInk).lineLimit(1)
                     }
-                    .buttonStyle(EnjoyPressStyle(compact: true))
-                    .accessibilityLabel("更换头像")
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(account.user?.displayName ?? "未登录")
-                            .font(EnjoyType.section)
-                        Text("@\(account.user?.username ?? "")")
-                            .font(EnjoyType.metadata)
-                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                    }
-
-                    Spacer()
-
                     Button {
                         withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { managingAccount.toggle() }
                     } label: {
-                        Text(managingAccount ? "完成" : "账号管理")
-                            .font(EnjoyType.caption)
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                            .enjoyGlass(cornerRadius: 19, interactive: true)
-                            .frame(minHeight: EnjoyLayout.buttonSide)
+                        HStack(spacing: 6) {
+                            Text(managingAccount ? "收起" : "账号管理").font(EnjoyType.caption.weight(.medium))
+                            Image(systemName: "chevron.down").enjoyIcon(.small)
+                                .rotationEffect(.degrees(managingAccount ? 180 : 0))
+                        }
+                        .padding(.horizontal, 13).padding(.vertical, 7)
+                        .enjoyGlass(cornerRadius: 20, interactive: true)
+                        .frame(minHeight: EnjoyLayout.buttonSide)
                     }
                     .buttonStyle(EnjoyPressStyle(hasGlass: true))
                 }
-                .padding(.vertical, 6)
-                if managingAccount {
-                    VStack(spacing: 0) {
-                        settingsRow(title: "昵称", value: account.user?.displayName ?? "设置昵称") {
-                            nicknameInput = account.user?.nickname ?? ""
-                            panel = .nickname
-                        }
-                        settingsRow(title: "修改密码") { panel = .password }
-                        if account.avatarImage != nil {
-                            Button("移除头像") {
-                                Task {
-                                    do {
-                                        try await account.removeAvatar()
-                                    } catch {
-                                        account.showToast(error.localizedDescription)
-                                    }
-                                }
-                            }
-                            .font(EnjoyType.caption)
-                            .foregroundStyle(accentColor)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(accentColor.opacity(0.12), in: Capsule())
-                            .buttonStyle(EnjoyPressStyle())
-                        }
-                    }
-                    .transition(.opacity)
-                }
-                if let user = account.user, user.isSuperAdmin {
-                    Divider().padding(.top, 10)
-                    NavigationLink {
-                        InviteManagementView(scope: account.api.baseURL + "/" + String(user.id))
-                    } label: {
-                        settingsLabel(title: "邀请码管理", value: nil)
-                    }
-                    .buttonStyle(EnjoyPressStyle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, typeSize > .large ? 18 : 116)
+            .padding(.top, 18).padding(.bottom, 12)
+            .background(alignment: .trailing) {
+                if typeSize <= .large {
+                    profileRecord.offset(x: 54, y: 12)
                 }
             }
-            .padding(.horizontal, EnjoyLayout.margin)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .listeningPanel(account.accentPreset, scheme: colorScheme)
+
+            if managingAccount {
+                settingsGroup {
+                    settingsRow("昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
+                        nicknameInput = account.user?.nickname ?? ""
+                        panel = .nickname
+                    }
+                    settingsRow("修改密码", icon: "lock") { panel = .password }
+                    if account.avatarImage != nil {
+                        settingsRow("移除头像", icon: "person.crop.circle.badge.minus", navigates: false) {
+                            Task {
+                                do { try await account.removeAvatar() }
+                                catch { account.showToast(error.localizedDescription) }
+                            }
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
         }
+        .padding(.horizontal, EnjoyLayout.margin)
     }
+
+    private var avatar: some View {
+        let uploading = isUploadingAvatar
+        let uploadColor = accentColor
+        return PhotosPicker(selection: $selectedPhoto, matching: .images) {
+            AccountAvatar(side: 62)
+                .background(EnjoyTheme.pageBase(for: colorScheme), in: Circle())
+                .overlay {
+                    if uploading {
+                        AudioWaveView(color: uploadColor, height: 16)
+                            .frame(width: 62, height: 62)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                }
+        }
+        .buttonStyle(EnjoyPressStyle(compact: true))
+        .accessibilityLabel("更换头像")
+    }
+
+    private var profileRecord: some View {
+        VinylDisc()
+            .frame(width: 164, height: 164)
+            .overlay {
+                Group {
+                    if let artwork = player.currentCoverImage {
+                        Image(uiImage: artwork).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "music.note").enjoyIcon(.category)
+                            .foregroundStyle(accentColor)
+                    }
+                }
+                .frame(width: 68, height: 68)
+                .background(EnjoyTheme.pageBase(for: colorScheme))
+                .clipShape(Circle())
+                .overlay(Circle().fill(.black).frame(width: 6, height: 6))
+            }
+            .shadow(color: .black.opacity(0.16), radius: 9, y: 4)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+
+    // MARK: - Preferences
+
+    private var secondaryInk: Color { EnjoyTheme.secondaryInk(colorScheme) }
 
     @ViewBuilder private var appearanceSection: some View {
         sectionBlock(title: "外观") {
-            VStack(spacing: 12) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
-                                         count: typeSize.isAccessibilitySize ? 1 : 3), spacing: 12) {
-                    ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
-                        themePreviewCard(pref)
-                    }
+            let stacked = typeSize > .large
+            let layout = stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+            layout {
+                ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
+                    themeButton(pref)
                 }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: account.themePreference.rawValue)
-                selectionRow("主题色", value: account.accentPreset.label, panel: .accent)
+            }
+            .padding(4)
+            .background(account.accentPreset.swatchColor.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: account.themePreference.rawValue)
+
+            settingsRow("主题色", icon: "paintpalette", value: account.accentPreset.label, swatch: account.accentPreset.swatchColor) {
+                panel = .accent
             }
         }
-        sectionBlock(title: "播放") {
-            VStack(spacing: 0) {
-                selectionRow("播放页样式", value: account.playerAppearance.label, panel: .appearance)
-                selectionRow("播放页歌词", value: lyricLabel(previewLines), panel: .lyrics)
 
-                Toggle(isOn: Binding(
-                    get: { player.showsLockScreenLyrics },
-                    set: { player.showsLockScreenLyrics = $0 }
-                )) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("锁屏歌词").font(EnjoyType.row)
-                        Text("用当前歌词替换锁屏和控制中心的歌手名，部分车载设备也会同步显示。")
-                            .font(EnjoyType.metadata)
-                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .tint(accentColor)
-                .padding(.vertical, 12)
+        sectionBlock(title: "播放") {
+            settingsRow("播放页样式", icon: "rectangle.portrait.on.rectangle.portrait", value: account.playerAppearance.label) {
+                panel = .appearance
             }
+            settingsRow("播放页歌词", icon: "quote.bubble", value: lyricLabel(previewLines)) { panel = .lyrics }
+            Toggle(isOn: Binding(
+                get: { player.showsLockScreenLyrics },
+                set: { player.showsLockScreenLyrics = $0 }
+            )) {
+                rowTitle("锁屏歌词", icon: "lock.display")
+            }
+            .tint(accentColor)
+            .frame(minHeight: EnjoyLayout.buttonSide)
+            Text("在锁屏和控制中心用歌词替换歌手名，部分车载设备也会同步显示。")
+                .font(EnjoyType.metadata).foregroundStyle(secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 34).padding(.bottom, 9)
         }
     }
 
-    private func selectionRow(_ title: String, value: String, panel selection: Panel) -> some View {
-        Button {
-            panel = selection
+    private func themeButton(_ pref: AppThemePreference) -> some View {
+        let selected = account.themePreference == pref
+        let symbol = switch pref {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max.fill"
+        case .dark: "moon.stars.fill"
+        }
+        return Button {
+            guard !selected else { return }
+            Task { await account.updateTheme(pref) }
         } label: {
-            HStack(spacing: 8) {
-                Text(title).font(EnjoyType.row).foregroundStyle(EnjoyTheme.ink(colorScheme))
-                Spacer()
-                if selection == .accent {
-                    HStack(spacing: 5) {
-                        Circle().fill(account.accentPreset.swatchColor).frame(width: 14, height: 14)
-                        if typeSize <= .large {
-                            ForEach(EnjoyTheme.accentPresets.filter { $0.id != account.accentPreset.id }.prefix(4)) { preset in
-                                Circle().fill(preset.swatchColor).frame(width: 10, height: 10)
-                            }
-                        }
-                    }.accessibilityHidden(true)
-                }
-                Text(value).font(EnjoyType.metadata)
-                Image(systemName: "chevron.right").enjoyIcon(.small)
+            HStack(spacing: 5) {
+                Image(systemName: symbol).enjoyIcon(.compact)
+                Text(pref.label).font(EnjoyType.caption.weight(selected ? .semibold : .regular))
             }
-            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-            .frame(minHeight: EnjoyLayout.actionHeight)
-            .overlay(alignment: .bottom) { Divider() }
+            .foregroundStyle(selected ? accentColor : secondaryInk)
+            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide)
+            .background {
+                if selected { Color.clear.enjoyGlass(cornerRadius: 23, interactive: true) }
+            }
             .contentShape(Rectangle())
         }
-        .buttonStyle(EnjoyPressStyle())
+        .buttonStyle(EnjoyPressStyle(hasGlass: selected))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var cacheSection: some View {
         sectionBlock(title: "音频缓存") {
-            VStack(spacing: 0) {
-                settingsRow(title: "缓存上限", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
-                    panel = .cache
-                }
-
-                HStack {
-                    Text("已占用空间")
-                        .font(EnjoyType.row)
-                    Spacer()
-                    Text(ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .file))
-                        .font(EnjoyType.metadata)
-                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                }
-                .frame(minHeight: EnjoyLayout.actionHeight)
-
-                Button {
+            settingsRow("缓存上限", icon: "internaldrive", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
+                panel = .cache
+            }
+            if cacheLimitMB > 0 {
+                ProgressView(value: min(1, Double(cacheUsedBytes) / Double(cacheLimitMB * 1024 * 1024)))
+                    .tint(accentColor).accessibilityLabel("缓存使用比例")
+                    .padding(.vertical, 4)
+            }
+            let used = ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .binary)
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout {
+                Text("已使用 \(used)").font(EnjoyType.metadata).foregroundStyle(secondaryInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("清除缓存") {
                     Task {
                         await AudioCacheManager.shared.clearAll()
                         cacheUsedBytes = await AudioCacheManager.shared.totalBytes()
                         account.showToast("已清除本地音频缓存")
                     }
-                } label: {
-                    HStack {
-                        Text("清除本地音频缓存")
-                            .font(EnjoyType.row)
-                            .foregroundStyle(cacheUsedBytes == 0 ? Color.secondary : EnjoyTheme.ink(colorScheme))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .enjoyIcon(.small)
-                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                    }
-                    .frame(minHeight: EnjoyLayout.actionHeight)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(EnjoyPressStyle())
+                .font(EnjoyType.row)
+                .foregroundStyle(cacheUsedBytes == 0 ? secondaryInk : EnjoyTheme.ink(colorScheme))
+                .buttonStyle(EnjoyPressStyle(pill: true))
                 .disabled(cacheUsedBytes == 0)
             }
-            .overlay(alignment: .top) { Divider() }
+            .padding(.vertical, 6)
         }
     }
 
     private var updatesSection: some View {
         sectionBlock(title: "应用与更新") {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("当前版本")
-                        .font(EnjoyType.row)
-                    Spacer()
-                    Text("v\(AppUpdateChecker.currentVersion)")
-                        .font(EnjoyType.metadata)
-                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                }
-                .frame(minHeight: EnjoyLayout.actionHeight)
-
-                Button {
-                    Task { await checkUpdates() }
-                } label: {
-                    HStack {
-                        Text("检查新版本 IPA")
-                            .font(EnjoyType.row)
-                            .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                        Spacer()
-                        if isCheckingUpdate {
-                            AudioWaveView(color: accentColor, height: 16)
-                        } else if !updateStatus.isEmpty {
-                            Text(updateStatus)
-                                .font(EnjoyType.metadata)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                        } else {
-                            Image(systemName: "chevron.right")
-                                .enjoyIcon(.small)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                        }
-                    }
-                    .frame(minHeight: EnjoyLayout.actionHeight)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(EnjoyPressStyle())
-                .disabled(isCheckingUpdate)
-
-                if let update = availableUpdate {
-                    settingsRow(title: "发现 v\(update.version)，前往下载页") {
-                        openURL(update.sourcePageURL)
-                    }
-                }
-
-                settingsRow(title: "打开轻柠音乐 iOS 分发页") {
-                    if let url = URL(string: "\(APIClient.shared.baseURL)/ios/") {
-                        openURL(url)
+            Button {
+                Task { await checkUpdates() }
+            } label: {
+                rowLayout {
+                    rowTitle("检查更新", icon: "arrow.triangle.2.circlepath")
+                    if isCheckingUpdate {
+                        AudioWaveView(color: accentColor, height: 16)
+                    } else {
+                        Text(updateStatus.isEmpty ? "当前 v\(AppUpdateChecker.currentVersion)" : updateStatus)
+                            .font(EnjoyType.metadata).foregroundStyle(secondaryInk)
                     }
                 }
             }
-            .overlay(alignment: .top) { Divider() }
+            .buttonStyle(EnjoyPressStyle())
+            .disabled(isCheckingUpdate)
+
+            if let update = availableUpdate {
+                settingsRow("下载 v\(update.version)", icon: "arrow.down.circle") { openURL(update.sourcePageURL) }
+            }
+            settingsRow("轻柠音乐分发页", icon: "safari") {
+                if let url = URL(string: "\(APIClient.shared.baseURL)/ios/") { openURL(url) }
+            }
         }
     }
 
     private var logoutSection: some View {
-        Button {
-            panel = .logout
-        } label: {
+        Button { panel = .logout } label: {
             Text("退出登录")
                 .font(EnjoyType.row)
-                .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: EnjoyLayout.actionHeight)
-                .enjoyGlass(cornerRadius: 24, interactive: true)
+                .enjoyGlass(cornerRadius: 26, interactive: true)
         }
-        .buttonStyle(EnjoyPressStyle())
+        .buttonStyle(EnjoyPressStyle(hasGlass: true))
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
-    // MARK: - Helpers
+    // MARK: - Shared rows
 
-    @ViewBuilder
     private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            content()
+            ShelfHeading(title: title)
+            settingsGroup(content: content)
         }
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
-    private func settingsRow(title: String, value: String? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            settingsLabel(title: title, value: value)
-        }
-        .buttonStyle(EnjoyPressStyle())
+    private func settingsGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .paperPanel(colorScheme)
     }
 
-    private func settingsLabel(title: String, value: String?) -> some View {
-        HStack(spacing: 12) {
-
-            Text(title)
-                .font(EnjoyType.row)
-                .foregroundStyle(EnjoyTheme.ink(colorScheme))
-            Spacer()
-            if let value {
-                Text(value)
-                    .font(EnjoyType.metadata)
-                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                    .lineLimit(1)
-            }
-            Image(systemName: "chevron.right")
-                .enjoyIcon(.small)
-                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+    private func rowTitle(_ title: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).enjoyIcon(.action).foregroundStyle(accentColor)
+                .frame(width: 24).accessibilityHidden(true)
+            Text(title).font(EnjoyType.row)
         }
-        .frame(minHeight: EnjoyLayout.actionHeight)
-        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func themePreviewCard(_ pref: AppThemePreference) -> some View {
-        let selected = account.themePreference == pref
-        let light = Color(hex: "#F2F3EF")
-        let dark = Color(hex: "#292D2D")
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return Button {
-            Task { await account.updateTheme(pref) }
-        } label: {
-            VStack(spacing: 8) {
-                VStack(spacing: 7) {
-                    Group {
-                        if let artwork = player.currentCoverImage {
-                            Image(uiImage: artwork).resizable().scaledToFill()
-                        } else {
-                            Image("LoginCoast").resizable().scaledToFill()
-                        }
-                    }
-                    .frame(width: 56, height: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
-                    Capsule().fill(Color.gray.opacity(0.48)).frame(width: 56, height: 4)
-                }
-                .frame(maxWidth: .infinity, minHeight: 90)
-                .background {
-                    if pref == .system {
-                        LinearGradient(stops: [.init(color: light, location: 0.5), .init(color: dark, location: 0.5)],
-                                       startPoint: .leading, endPoint: UnitPoint(x: 1, y: 0.70))
-                    } else {
-                        pref == .light ? light : dark
-                    }
-                }
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(selected ? accentColor : .secondary.opacity(0.14), lineWidth: selected ? 2 : 1))
-                Text(pref.label).font(EnjoyType.caption.weight(selected ? .medium : .regular))
-            }
-            .foregroundStyle(selected ? accentColor : EnjoyTheme.secondaryInk(colorScheme))
+    private func rowLayout<Content: View>(stackValue: Bool = true, @ViewBuilder content: () -> Content) -> some View {
+        let layout = typeSize.isAccessibilitySize && stackValue
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout { content() }
+            .padding(.vertical, 6)
+            .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
+    }
+
+    private func settingsRow(_ title: String, icon: String, value: String? = nil,
+                             swatch: Color? = nil, navigates: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            rowLayout(stackValue: value != nil) {
+                rowTitle(title, icon: icon)
+                if value != nil || navigates {
+                    HStack(spacing: 7) {
+                        if let swatch {
+                            Circle().fill(swatch).frame(width: 14, height: 14)
+                        }
+                        if let value { Text(value).font(EnjoyType.metadata).lineLimit(1) }
+                        if navigates { Image(systemName: "chevron.right").enjoyIcon(.small) }
+                    }
+                    .foregroundStyle(secondaryInk)
+                    .padding(.leading, typeSize.isAccessibilitySize && value != nil ? 34 : 0)
+                }
+            }
         }
         .buttonStyle(EnjoyPressStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // The account service stores a centered 256px square. Avoid decoding a

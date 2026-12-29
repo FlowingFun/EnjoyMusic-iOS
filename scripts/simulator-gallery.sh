@@ -46,6 +46,7 @@ seed("Views/ExploreView.swift", "if charts.isEmpty {\n", """if !trimmedQuery.isE
 seed("Views/SettingsView.swift", "cacheLimitMB = await AudioCacheManager.shared.limitMB", """let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
             if let screen {
                 if screen.hasSuffix("-wide") { try? await Task.sleep(for: .seconds(1)) }
+                managingAccount = screen == "settings-account"
                 panel = Panel(rawValue: screen.components(separatedBy: "-").first ?? "")
             }
             cacheLimitMB = await AudioCacheManager.shared.limitMB""")
