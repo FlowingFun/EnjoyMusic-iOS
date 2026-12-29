@@ -369,3 +369,43 @@ struct PosterBackground: View {
         .accessibilityHidden(true)
     }
 }
+
+extension EnjoyLayout {
+    static var posterShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(bottomLeadingRadius: 22, bottomTrailingRadius: 22, style: .continuous)
+    }
+}
+
+/// Only the clock and signal areas need a contrast lift. Keep the photo sharp.
+struct PosterStatusContrast: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let tone = scheme == .dark ? Color.black : Color.white
+        LinearGradient(stops: [
+            .init(color: tone.opacity(0.43), location: 0),
+            .init(color: tone.opacity(0.39), location: 0.40),
+            .init(color: .clear, location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+        .mask {
+            LinearGradient(colors: [.black, .black, .clear, .black, .black],
+                           startPoint: .leading, endPoint: .trailing)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func clearPosterEdge(_ hidden: Bool) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(hidden, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}

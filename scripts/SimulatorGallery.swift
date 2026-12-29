@@ -73,6 +73,13 @@ struct SimulatorGallery: App {
         if screen == "recommend-options" {
             return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: [], playlists: [])
         }
+        if screen == "home-long" || screen == "home-large" || screen == "home-dark" {
+            let cover = screen == "home-dark" ? 3 : 2
+            let first = FeaturedAlbum(source: "demo", id: "0", name: "风停以前 / Before the Wind Falls Silent",
+                                      artist: "林夏", coverUrl: "https://gallery.invalid/\(cover)")
+            let albums = [first] + Array(GalleryProtocol.home.featuredAlbums.dropFirst())
+            return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: albums, playlists: [])
+        }
         return screen.hasPrefix("recommend") ? GalleryProtocol.recommendations : GalleryProtocol.home
     }
 

@@ -142,8 +142,8 @@ struct CollectionDetailView: View {
             let fullWidth = max(proxy.size.width, 320)
             let safeTop = proxy.safeAreaInsets.top
             let portrait = route.kind == "artist"
-            let posterHeight = portrait ? min(fullWidth, 430) : max(64, safeTop) + 10 + sleeveSide(fullWidth)
-            let titleOffset: CGFloat = usesArtworkHeader ? max(120, posterHeight - safeTop + (portrait ? -28 : 18)) : 176
+            let posterHeight = portrait ? min(fullWidth * 0.91, 430) : max(64, safeTop) + 10 + sleeveSide(fullWidth)
+            let titleOffset: CGFloat = usesArtworkHeader ? max(120, posterHeight - safeTop + 18) : 176
 
             ZStack(alignment: .top) {
                 pageBackdrop
@@ -242,10 +242,11 @@ struct CollectionDetailView: View {
                              placement: .classic)
                 .overlay {
                     let paper = EnjoyTheme.pageBase(for: colorScheme)
+                    let portrait = route.kind == "artist"
                     LinearGradient(stops: [
                         .init(color: paper.opacity(0.06), location: 0.18),
-                        .init(color: paper.opacity(0.35), location: 0.43),
-                        .init(color: paper.opacity(0.93), location: 0.69)
+                        .init(color: paper.opacity(portrait ? 0.76 : 0.35), location: 0.43),
+                        .init(color: paper.opacity(portrait ? 1 : 0.93), location: 0.69)
                     ], startPoint: .top, endPoint: .bottom)
                 }
         } else {
@@ -260,7 +261,7 @@ struct CollectionDetailView: View {
             if usesArtworkHeader {
                 collectionArtwork(fullWidth: fullWidth, height: posterHeight)
                 collectionHeading(nil)
-                    .padding(.top, route.kind == "artist" ? -60 : 4)
+                    .padding(.top, route.kind == "artist" ? 0 : 4)
                 HStack(spacing: 20) {
                     Circle().frame(width: 48, height: 48)
                     Circle().frame(width: 68, height: 68)
@@ -547,18 +548,12 @@ struct CollectionDetailView: View {
                 if isAvatarOnlyArtist {
                     CoverImage(url: avatarFallbackURL, isCircle: true, side: min(fullWidth * 0.50, 194))
                         .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
-                        .padding(.bottom, 68)
+                        .padding(.bottom, 8)
                 } else if route.kind == "artist" {
-                    Color.clear.overlay { posterPixels }
-                        .clipped()
-                        .overlay(alignment: .top) {
-                            LinearGradient(colors: [(colorScheme == .dark ? Color.black : .white).opacity(0.38), .clear],
-                                           startPoint: .top, endPoint: .bottom)
-                                .frame(height: 112)
-                        }
-                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.61),
-                                                     .init(color: .clear, location: 1)],
-                                             startPoint: .top, endPoint: .bottom))
+                    // Keep the top of the portrait in view and crop excess below the shoulders.
+                    Color.clear.overlay(alignment: .top) { posterPixels }
+                        .clipShape(EnjoyLayout.posterShape)
+                        .overlay(alignment: .top) { PosterStatusContrast().frame(height: 74) }
                 } else if route.kind == "album" {
                     recordSleeve(side: side)
                 } else {
@@ -687,7 +682,7 @@ struct CollectionDetailView: View {
         VStack(spacing: 16) {
             collectionArtwork(fullWidth: fullWidth, height: posterHeight)
             collectionHeading(page)
-                .padding(.top, route.kind == "artist" ? -60 : 4)
+                .padding(.top, route.kind == "artist" ? 0 : 4)
 
             HStack(spacing: 20) {
                 aboutCircleButton(onDark: isImmersive)
@@ -871,18 +866,5 @@ private extension View {
             let scale = 1 + pull / max(1, geometry.size.height)
             return content.scaleEffect(scale, anchor: .bottom)
         }
-    }
-
-    @ViewBuilder
-    func clearPosterEdge(_ hidden: Bool) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            scrollEdgeEffectHidden(hidden, for: .top)
-        } else {
-            self
-        }
-        #else
-        self
-        #endif
     }
 }

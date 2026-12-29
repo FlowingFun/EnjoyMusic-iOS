@@ -63,6 +63,82 @@ enum ArtworkSizing {
     #endif
 }
 
+/// The same local two-colour glass as the small-screen featured gallery.
+/// RGB samples are premultiplied sRGB, in the visible aspect-fill crop.
+struct CaptionGlass: Sendable {
+    typealias RGB = SIMD3<Double>
+    static let side = 64
+    static let fallback = CaptionGlass(left: RGB(16, 20, 28), right: RGB(16, 20, 28), opacity: 0.65)
+    let left: RGB
+    let right: RGB
+    let opacity: Double
+
+    private static let linear = (0...255).map { i -> Double in
+        let v = Double(i) / 255
+        return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+    }
+
+    static func luminance(_ rgb: RGB) -> Double {
+        let r = linear[Int(rgb.x.rounded())], g = linear[Int(rgb.y.rounded())], b = linear[Int(rgb.z.rounded())]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    static func sample(_ pixels: [UInt8], size: CGSize, text: CGRect, bandHeight: CGFloat) -> Self {
+        guard pixels.count == side * side * 4, size.width > 0, size.height > 0, bandHeight > 0,
+              !text.isEmpty else { return fallback }
+        let scaleX = CGFloat(side) / size.width, scaleY = CGFloat(side) / size.height
+        let area = CGRect(x: text.minX * scaleX, y: text.minY * scaleY, width: text.width * scaleX, height: text.height * scaleY).integral
+        let start = max(0, min(side - 1, Int((size.height - bandHeight) * scaleY)))
+        func color(_ x: Int, _ y: Int) -> RGB {
+            let i = (y * side + x) * 4
+            return RGB(Double(pixels[i]), Double(pixels[i+1]), Double(pixels[i+2])) + Double(255 - pixels[i+3])
+        }
+        func tint(_ range: Range<Int>) -> RGB {
+            var sum = RGB.zero
+            for y in start..<side {
+                for x in range { sum += color(x, y) }
+            }
+            let mean = sum / Double((side - start) * range.count)
+            // A white/grey sleeve border should pick up the hue of the photo above it.
+            if mean.max() - mean.min() < 14, start > 8 {
+                var weighted = RGB.zero, total = 0.0, count = 0
+                let end = min(start, 44)
+                for y in 6..<end {
+                    for x in range where x >= 4 && x < side - 4 {
+                        let c = color(x, y)
+                        let weight = c.max() - c.min()
+                        if weight < 16 { continue }
+                        weighted += c * weight
+                        total += weight
+                        count += 1
+                    }
+                }
+                if count >= max(64, (end - 6) * range.count * 18 / 100) {
+                    let c = weighted / total
+                    let base = c.min() * 0.18
+                    return (c - c.min()) * min(1, (66 - base) / max(1, c.max() - c.min())) + base
+                }
+            }
+            return mean * 0.26
+        }
+        let left = tint(0..<32), right = tint(32..<64)
+        // Raise opacity only for bright patches behind actual text. The two
+        // endpoints bound the luminance of every intermediate colour.
+        var alpha = 0.15
+        for y in start..<side {
+            for x in 0..<side where area.contains(CGPoint(x: x, y: y)) {
+                let c = color(x, y)
+                for shade in [left, right] {
+                    while alpha < 0.78 && luminance(c * (1 - alpha) + shade * alpha) > 0.165 {
+                        alpha = min(0.78, alpha + 0.02)
+                    }
+                }
+            }
+        }
+        return Self(left: left, right: right, opacity: alpha)
+    }
+}
+
 /// During a dissolve, leave both visible images intact. At completion only
 /// the most recent pending request is eligible for the next dissolve.
 struct ArtworkBlend<Image: AnyObject> {

@@ -8,7 +8,48 @@ import ImageIO
 // swiftc -swift-version 6 -O EnjoyMusic/Core/{Models,ArtworkSizing}.swift scripts/ScrollBenchmark.swift -o /tmp/scroll
 @main
 enum ScrollBenchmark {
+    // Use the same bright/dark, split-colour and local-highlight fixtures as
+    // the small-screen gallery. A bright edge outside the title should stay local.
+    static func checkCaptionGlass() {
+        let size = CGSize(width: 320, height: 320)
+        let short = CGRect(x: 20, y: 250, width: 90, height: 55)
+        let full = CGRect(x: 0, y: 240, width: 320, height: 80)
+        var pixels = [UInt8](repeating: 255, count: 64 * 64 * 4)
+        func sample(_ text: CGRect) -> CaptionGlass {
+            CaptionGlass.sample(pixels, size: size, text: text, bandHeight: 80)
+        }
+        func checkWhiteType(_ glass: CaptionGlass, on background: CaptionGlass.RGB) {
+            for tint in [glass.left, glass.right] {
+                let composite = background * (1 - glass.opacity) + tint * glass.opacity
+                precondition(1.05 / (CaptionGlass.luminance(composite) + 0.05) >= 4.5)
+            }
+        }
+        checkWhiteType(sample(short), on: .init(repeating: 255))
+        for y in 48..<64 {
+            for x in 0..<63 {
+                let offset = (y * 64 + x) * 4
+                pixels.replaceSubrange(offset..<(offset+4), with: x < 32 ? [150,24,25,255] : [24,32,130,255])
+            }
+        }
+        let split = sample(short)
+        precondition(split.left.x > split.left.z && split.right.z > split.right.x)
+        precondition(split.opacity == 0.15 && sample(full).opacity > split.opacity)
+        checkWhiteType(sample(full), on: .init(repeating: 255))
+        for y in 0..<64 {
+            for x in 0..<64 {
+                let offset = (y * 64 + x) * 4
+                pixels.replaceSubrange(offset..<(offset+4), with: y < 48 ? [105,142,176,255] : [211,210,205,255])
+            }
+        }
+        let light = sample(short)
+        precondition(light.left.z > light.left.y && light.left.y > light.left.x)
+        checkWhiteType(light, on: .init(211,210,205))
+        precondition(sample(.zero).opacity == CaptionGlass.fallback.opacity)
+        print("Caption sample, tint, local highlights and white text contrast passed")
+    }
+
     static func main() throws {
+        checkCaptionGlass()
         let first = NSObject(), second = NSObject(), skipped = NSObject(), last = NSObject()
         var blend = ArtworkBlend(first)
         precondition(blend.select(first, animated: true) == nil)

@@ -17,7 +17,7 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
-            let height = min(width * 1.02, max(246, geo.size.height * 0.69), 560)
+            let height = min(width, max(246, geo.size.height * 0.69), 560)
             let top = geo.safeAreaInsets.top
             let fullBleed = !(page?.featuredAlbums.isEmpty ?? (errorMessage != nil))
             ZStack {
@@ -31,6 +31,7 @@ struct HomeView: View {
                         if page == nil && errorMessage == nil {
                             CoverPlaceholder()
                                 .frame(width: width, height: height)
+                                .clipShape(EnjoyLayout.posterShape)
                                 .overlay(alignment: .top) { heroHeader(top) }
                             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                         } else if let errorMessage, page == nil {
@@ -60,6 +61,7 @@ struct HomeView: View {
                     }
                     .playerClearance()
                 }
+                .clearPosterEdge(fullBleed)
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 .ignoresSafeArea(.container, edges: fullBleed ? .top : [])
             }
@@ -86,15 +88,7 @@ struct HomeView: View {
         .padding(.top, top + 8)
         .shadow(color: .black.opacity(0.28), radius: 5)
         .background(alignment: .top) {
-            // Soften lettering beneath the status icons, never the whole sleeve.
-            Rectangle().fill(.ultraThinMaterial)
-                .frame(height: top + 34)
-                .mask(LinearGradient(stops: [
-                    .init(color: .black.opacity(0.85), location: 0),
-                    .init(color: .black.opacity(0.72), location: 0.54),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .top, endPoint: .bottom))
-                .allowsHitTesting(false)
+            if top > 0 { PosterStatusContrast().frame(height: top + 16) }
         }
     }
 
@@ -103,38 +97,8 @@ struct HomeView: View {
             LazyHStack(spacing: 0) {
                 ForEach(albums) { album in
                     Button { open(album) } label: {
-                        Color.clear.frame(width: width, height: height)
-                            .overlay {
-                                CoverImage(url: URL(string: album.coverUrl), cornerRadius: 0, side: width,
-                                           requestPixels: ArtworkSizing.homeCoverPixels)
-                                    .scaleEffect(max(1.04, height / width))
-                            }
-                            .clipped()
-                            .overlay {
-                                LinearGradient(stops: [
-                                    .init(color: .black.opacity(0.54), location: 0),
-                                    .init(color: .clear, location: 0.39),
-                                    .init(color: .clear, location: 0.58),
-                                    .init(color: .black.opacity(0.48), location: 1)
-                                ], startPoint: .top, endPoint: .bottom)
-                            }
-                            .overlay(alignment: .bottom) {
-                                HStack(alignment: .bottom, spacing: 10) {
-                                    featuredCaption(album)
-                                    Spacer(minLength: 0)
-                                    if albums.count > 1 {
-                                        let index = albums.firstIndex(where: { $0.id == album.id }) ?? 0
-                                        let start = min(max(0, index - 3), max(0, albums.count - 7))
-                                        HStack(spacing: 4) {
-                                            ForEach(start..<min(start + 7, albums.count), id: \.self) { i in
-                                                Capsule().fill(.white.opacity(i == index ? 1 : 0.48))
-                                                    .frame(width: i == index ? 15 : 5, height: 5)
-                                            }
-                                        }.padding(.bottom, 9).accessibilityHidden(true)
-                                    }
-                                }.padding(EnjoyLayout.margin)
-                            }
-                            .contentShape(Rectangle())
+                        FeaturedSleeve(album: album, size: CGSize(width: width, height: height),
+                                       index: albums.firstIndex(where: { $0.id == album.id }) ?? 0, count: albums.count)
                     }
                     .buttonStyle(HeroPress())
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
@@ -153,6 +117,7 @@ struct HomeView: View {
         }
         .frame(width: width, height: height)
         .scrollTargetBehavior(.paging)
+        .clipShape(EnjoyLayout.posterShape)
         .overlay(alignment: .top) { heroHeader(top) }
     }
 
@@ -166,28 +131,6 @@ struct HomeView: View {
 
     private func open(_ album: FeaturedAlbum) {
         onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
-    }
-
-    private func featuredCaption(_ album: FeaturedAlbum) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(album.name)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(2)
-            if !album.artist.isEmpty {
-                Text(album.artist)
-                    .font(EnjoyType.row)
-                    .foregroundStyle(.white.opacity(0.86))
-                    .lineLimit(1)
-            }
-        }
-        .multilineTextAlignment(.leading)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 11)
-        .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 20))
-        .enjoyGlass(cornerRadius: 20)
-        .environment(\.colorScheme, .dark)
     }
 
     private var recentSection: some View {
@@ -295,5 +238,138 @@ struct HomeView: View {
             if page == nil { errorMessage = error.localizedDescription }
             else { account.showToast("首页刷新失败，请稍后重试") }
         }
+    }
+}
+
+private struct FeaturedSleeve: View {
+    let album: FeaturedAlbum
+    let size: CGSize
+    let index: Int
+    let count: Int
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @State private var textSize = CGSize.zero
+    @State private var artwork: (url: URL, image: UIImage, glass: CaptionGlass)?
+
+    private var bottom: CGFloat { size.height < 300 ? 10 : 17 }
+    private var top: CGFloat { size.height < 300 ? 9 : 14 }
+
+    var body: some View {
+        let url = URL(string: album.coverUrl)
+        let loaded = artwork?.url == url ? artwork : nil
+        let box = CGRect(x: EnjoyLayout.margin, y: size.height - bottom - textSize.height,
+                         width: textSize.width, height: textSize.height)
+        let request = SleeveRequest(url: url, size: size, text: box, bandHeight: top + bottom + textSize.height)
+        Color.clear.frame(width: size.width, height: size.height)
+            .overlay {
+                if let image = loaded?.image ?? url.flatMap({ ArtworkStore.shared.cachedImage($0) }) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    CoverPlaceholder()
+                }
+            }
+            .overlay(alignment: .bottom) {
+                HStack(alignment: .bottom, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(album.name)
+                            .font(size.height < 300 ? .headline : .title2.bold())
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.82)
+                        if !album.artist.isEmpty {
+                            Text(album.artist).font(.subheadline.weight(.medium)).lineLimit(1)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { textSize = $0 }
+                    Spacer(minLength: 0)
+                    if count > 1 && !typeSize.isAccessibilitySize { pager.padding(.leading, 12) }
+                }
+                .foregroundStyle(.white)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(.horizontal, EnjoyLayout.margin)
+                .padding(.top, top)
+                .padding(.bottom, bottom)
+                .background { captionBand(loaded?.glass ?? .fallback) }
+            }
+            .clipped()
+            .contentShape(Rectangle())
+            .task(id: request) {
+                guard let url, !box.isEmpty,
+                      let result = await ArtworkStore.shared.sleeve(url, request: request),
+                      !Task.isCancelled else { return }
+                artwork = (url, result.image, result.glass)
+            }
+    }
+
+    private var pager: some View {
+        let start = min(max(0, index - 3), max(0, count - 7))
+        return HStack(spacing: 5) {
+            ForEach(start..<min(start + 7, count), id: \.self) { i in
+                Capsule().fill(.white.opacity(i == index ? 1 : 0.52))
+                    .frame(width: i == index ? 14 : 5, height: 5)
+            }
+        }
+        .padding(.bottom, 7)
+        .accessibilityHidden(true)
+    }
+
+    private func captionBand(_ glass: CaptionGlass) -> some View {
+        let alpha = opaque ? 1 : min(0.9, glass.opacity + (contrast == .increased ? 0.12 : 0))
+        func tint(_ rgb: CaptionGlass.RGB) -> Color {
+            Color(red: rgb.x / 255, green: rgb.y / 255, blue: rgb.z / 255).opacity(alpha)
+        }
+        return ZStack {
+            if !opaque {
+                Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark).opacity(0.58)
+            }
+            LinearGradient(colors: [tint(glass.left), tint(glass.right)],
+                           startPoint: .leading, endPoint: .trailing)
+        }
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 22)
+                Color.black
+            }
+        }
+        .padding(.top, -18)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct SleeveRequest: Equatable, Sendable {
+    let url: URL?
+    let size: CGSize
+    let text: CGRect
+    let bandHeight: CGFloat
+}
+
+private extension ArtworkStore {
+    // Sample the same decoded bitmap as the visible cover, once per layout.
+    func sleeve(_ url: URL, request: SleeveRequest) async -> (image: UIImage, glass: CaptionGlass)? {
+        guard let cover = await image(url, pixels: ArtworkSizing.homeCoverPixels), !Task.isCancelled else { return nil }
+        guard let bitmap = cover.cgImage else { return (cover, .fallback) }
+        let side = CaptionGlass.side
+        let size = request.size
+        let scale = max(size.width / CGFloat(bitmap.width), size.height / CGFloat(bitmap.height))
+        let crop = CGRect(x: (CGFloat(bitmap.width) - size.width / scale) / 2,
+                          y: (CGFloat(bitmap.height) - size.height / scale) / 2,
+                          width: size.width / scale, height: size.height / scale)
+        guard let visible = bitmap.cropping(to: crop.integral.intersection(CGRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height))) else {
+            return (cover, .fallback)
+        }
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let ok = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let ctx = CGContext(data: bytes.baseAddress, width: side, height: side,
+                                      bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(visible, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard ok else { return (cover, .fallback) }
+        return (cover, CaptionGlass.sample(pixels, size: size, text: request.text, bandHeight: request.bandHeight))
     }
 }
