@@ -672,9 +672,20 @@ struct PlayerView: View {
             .disabled(!player.canGoForward)
             .opacity(player.canGoForward ? 1 : 0.4)
             Spacer(minLength: 0)
-            transportKey("music.note.list", diameter: 45, size: 22, weight: .bold, label: "播放队列") {
+            Button {
+                guard canTap else { return }
                 panel = .queue
+            } label: {
+                Image("PlaybackQueue")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 26, height: 26)
+                    .foregroundStyle(inkColor)
+                    .frame(width: EnjoyLayout.buttonSide, height: EnjoyLayout.buttonSide)
+                    .contentShape(Circle())
             }
+            .buttonStyle(EnjoyPressStyle(compact: true))
+            .accessibilityLabel("播放队列")
         }
     }
 
