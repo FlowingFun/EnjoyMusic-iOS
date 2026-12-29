@@ -41,7 +41,7 @@ struct SettingsView: View {
             EnjoyPageBackground()
 
             GeometryReader { bounds in
-                let compact = bounds.size.width < 350 || typeSize > .xLarge
+                let compact = bounds.size.width < 365 || typeSize > .xLarge
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                         heading
@@ -193,11 +193,11 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, 18)
-            .padding(.trailing, showRecord ? 116 : 18)
+            .padding(.trailing, showRecord ? 125 : 18)
             .padding(.top, 18).padding(.bottom, 12)
             .background(alignment: .trailing) {
                 if showRecord {
-                    profileRecord.offset(x: 54, y: 12)
+                    profileRecord.offset(x: 40, y: 9)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -228,9 +228,10 @@ struct SettingsView: View {
     private var avatar: some View {
         let uploading = isUploadingAvatar
         let uploadColor = accentColor
+        let avatarBase = EnjoyTheme.pageBase(for: colorScheme)
         return PhotosPicker(selection: $selectedPhoto, matching: .images) {
             AccountAvatar(side: 62)
-                .background(EnjoyTheme.pageBase(for: colorScheme), in: Circle())
+                .background(avatarBase, in: Circle())
                 .overlay {
                     if uploading {
                         AudioWaveView(color: uploadColor, height: 16)

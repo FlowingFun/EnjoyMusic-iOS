@@ -110,9 +110,13 @@ struct SimulatorGallery: App {
             }
                 .dynamicTypeSize(screen.hasSuffix("-large") ? .accessibility1 : .large)
                 .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
-                .onAppear {
+                .task {
                     if screen.hasSuffix("-wide"), let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
                         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                    }
+                    // Wait for the first render pass before signalling the shell.
+                    if screen.hasPrefix("settings") {
+                        try? await Task.sleep(for: .seconds(2))
                     }
                     let ready = URL.documentsDirectory.appending(path: "ready-" + screen)
                     try? Data().write(to: ready, options: .atomic)

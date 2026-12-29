@@ -28,7 +28,7 @@ jobs:
           swiftc -swift-version 6 -O EnjoyMusic/Core/Models.swift scripts/FavoriteBenchmark.swift -o "$RUNNER_TEMP/benchmark"
           "$RUNNER_TEMP/benchmark"
       - name: Build unsigned preview without server configuration
-        run: bash scripts/build-ipa.sh 1.1.60 "$GITHUB_RUN_NUMBER"
+        run: bash scripts/build-ipa.sh 1.1.61 "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         with:
           name: EnjoyMusic-preview-${{ github.run_number }}
@@ -37,7 +37,7 @@ jobs:
           if-no-files-found: error
 
   gallery:
-    runs-on: ${{ startsWith(github.ref_name, 'codex/ios-shelves') && 'macos-26-intel' || 'macos-15' }}
+    runs-on: ${{ github.ref_name == 'codex/ios-shelves-settings' && 'macos-26' || startsWith(github.ref_name, 'codex/ios-shelves') && 'macos-26-intel' || 'macos-15' }}
     timeout-minutes: 38
     steps:
       - uses: actions/checkout@v5
@@ -49,7 +49,7 @@ jobs:
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
           if [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-settings" ]]; then
-            bash scripts/simulator-gallery.sh settings settings-dark settings-account settings-bottom settings-large settings-wide accent album immersive lyrics
+            bash scripts/simulator-gallery.sh settings settings-dark settings-large settings-account settings-bottom settings-wide
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-captions" ]]; then
             bash scripts/simulator-gallery.sh home artist home-long home-dark artist-dark artist-pull home-large home-wide
           elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves* ]]; then
