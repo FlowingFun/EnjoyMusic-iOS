@@ -74,6 +74,7 @@ struct WaveRefreshScrollView<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var feedback: RefreshFeedback = .idle
+    private var layout: RefreshLayout { RefreshLayout(topInset: refreshInset) }
     private var refreshing: Bool { feedback == .refreshing }
 
     var body: some View {
@@ -83,16 +84,16 @@ struct WaveRefreshScrollView<Content: View>: View {
                     .overlay(alignment: .top) {
                         if feedback != .idle {
                             AudioWaveView(color: account.accentPreset.color(for: scheme),
-                                          height: 22, animating: refreshing)
+                                          height: layout.waveHeight, animating: refreshing)
                                 .opacity(feedback.opacity)
-                                .offset(y: refreshing ? -37 : -37 + min(24, refreshInset))
+                                .offset(y: layout.waveOffset)
                                 .transition(.opacity)
                                 .accessibilityLabel(refreshing ? "正在刷新" :
                                     (feedback == .ready ? "松开刷新" : "继续下拉"))
                                 .allowsHitTesting(false)
                         }
                     }
-                    .padding(.top, refreshing ? 52 + refreshInset : 0)
+                    .padding(.top, refreshing ? layout.heldDistance : 0)
                     .background(alignment: .top) {
                         RefreshPanObserver(refreshing: refreshing, send: update)
                             .frame(width: 1, height: 1)
@@ -106,7 +107,7 @@ struct WaveRefreshScrollView<Content: View>: View {
         .scrollBounceBehavior(.always, axes: .vertical)
         .accessibilityActions {
             if enabled {
-                Button("刷新") { update(.release(RefreshFeedback.threshold)) }
+                Button("刷新") { update(.release(layout.threshold)) }
             }
         }
         .task(id: refreshing) {
@@ -120,7 +121,7 @@ struct WaveRefreshScrollView<Content: View>: View {
     }
 
     private func update(_ event: RefreshFeedback.Event) {
-        let next = feedback.next(event)
+        let next = feedback.next(event, layout: layout)
         guard next != feedback else { return }
         let duration = refreshing || next == .refreshing ? 0.26 : 0.12
         withAnimation(reduceMotion ? nil : .easeOut(duration: duration)) { feedback = next }

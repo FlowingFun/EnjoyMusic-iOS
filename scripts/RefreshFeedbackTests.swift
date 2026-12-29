@@ -21,6 +21,32 @@ enum RefreshFeedbackTests {
                 precondition(state.next(.release(pull)) == (distance >= 88 ? .refreshing : .idle))
             }
         }
+        // The safe area covered by a full-bleed poster is independent of
+        // UIScrollView.adjustedContentInset. Test actual visible distances.
+        for inset: CGFloat in [0, 20, 44, 47, 59, 62, 104] {
+            let layout = RefreshLayout(topInset: inset)
+            let waveTop = layout.heldDistance + layout.waveOffset
+            precondition(waveTop - inset == 15)
+            precondition(layout.heldDistance - waveTop - layout.waveHeight == 15)
+            precondition(layout.threshold == max(88, inset + 64))
+            for step in 0...460 {
+                let pull = CGFloat(step) / 2
+                let state = RefreshFeedback.idle.next(.drag(pull), layout: layout)
+                precondition(state != .refreshing)
+                if state != .idle {
+                    let top = pull + layout.waveOffset
+                    precondition(top >= inset + 8)
+                    precondition(top + layout.waveHeight <= pull - 15)
+                }
+                let ready = pull >= layout.threshold
+                precondition((state == .ready) == ready)
+                precondition(state.next(.release(pull), layout: layout) == (ready ? .refreshing : .idle))
+            }
+            let armed = RefreshFeedback.idle.next(.drag(layout.threshold), layout: layout)
+            precondition(armed.next(.release(layout.threshold - 1), layout: layout) == .idle)
+            precondition(armed.next(.drag(layout.hintDistance), layout: layout) == .idle)
+            precondition(armed.next(.cancel, layout: layout) == .idle)
+        }
         let held = RefreshFeedback.idle.next(.drag(156))
         precondition(held.next(.drag(65)).next(.release(65)) == .idle)
         precondition(held.next(.release(87)) == .idle)
