@@ -14,6 +14,28 @@ struct LibraryView: View {
         account.accentPreset.color(for: colorScheme)
     }
 
+    @State private var creating = false
+    @State private var newPlaylist = ""
+    @State private var month: ListeningReportResponse?
+    @State private var lastRead = Date.distantPast
+
+    private func loadMonth(force: Bool = false) async {
+        guard force || Date().timeIntervalSince(lastRead) > 60 else { return }
+        if let value = try? await account.api.fetchListeningReport(period: "month"), !Task.isCancelled {
+            month = value
+            lastRead = Date()
+        }
+    }
+
+    private var coverGroups: [[URL]] {
+        let favorites = account.favorites.prefix(2).compactMap { $0.thumbnailCoverURL }
+        let lists = account.library.playlists.prefix(2).compactMap { $0.tracks.first?.thumbnailCoverURL }
+        let saved = savedPlaylists.prefix(2).compactMap { $0.coverUrl.flatMap(URL.init) }
+        let albums = savedAlbums.prefix(1).compactMap { $0.coverUrl.flatMap(URL.init) }
+        let artists = savedArtists.prefix(2).compactMap { $0.coverUrl.flatMap(URL.init) }
+        return [favorites, Array((lists + saved).prefix(2)), albums, artists]
+    }
+
     private var savedAlbums: [SavedCollection] {
         account.collectionIndex["album"]
     }
@@ -38,6 +60,7 @@ struct LibraryView: View {
             WaveRefreshScrollView(onRefresh: {
                 do {
                     try await account.refreshState(force: true)
+                    await loadMonth(force: true)
                 } catch {
                     guard !Task.isCancelled, !(error is CancellationError) else { return }
                     account.showToast("音乐库刷新失败，请稍后重试")
@@ -45,29 +68,38 @@ struct LibraryView: View {
             }) {
                 VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                     PageHeading(tab: .library)
+                        .overlay(alignment: .bottomTrailing) {
+                            Button { newPlaylist = ""; creating = true } label: {
+                                Image(systemName: "plus").enjoyIcon(.action).mediaDisc()
+                            }
+                            .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
+                            .accessibilityLabel("新建歌单")
+                            .padding(.trailing, EnjoyLayout.margin)
+                        }
+                    let covers = coverGroups
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
                         NavigationLink(value: Destination.favorites) {
-                            categoryTile(icon: "heart", tone: .rose, title: "收藏歌曲", count: "\(account.favorites.count) 首")
+                            categoryTile(icon: "heart.fill", tone: .rose, art: covers[0], title: "收藏歌曲", count: "\(account.favorites.count) 首")
                         }
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.playlists) {
                             categoryTile(
                                 icon: "music.note.list", tone: .mint,
-                                title: "歌单",
+                                art: covers[1], title: "歌单",
                                 count: "\(account.library.playlists.count + savedPlaylists.count) 个"
                             )
                         }
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.albums) {
-                            categoryTile(icon: "opticaldisc", tone: .sky, title: "专辑", count: "\(savedAlbums.count) 个")
+                            categoryTile(icon: "opticaldisc", tone: .sky, art: covers[2], title: "专辑", count: "\(savedAlbums.count) 张")
                         }
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
 
                         NavigationLink(value: Destination.artists) {
-                            categoryTile(icon: "person.2", tone: .violet, title: "歌手", count: "\(savedArtists.count) 个")
+                            categoryTile(icon: "person.2", tone: .violet, art: covers[3], title: "歌手", count: "\(savedArtists.count) 位")
                         }
                         .buttonStyle(EnjoyPressStyle(hasGlass: true))
                     }
@@ -76,17 +108,20 @@ struct LibraryView: View {
 
                     NavigationLink(value: Destination.report) {
                         HStack(spacing: EnjoyLayout.rowGap) {
-                            Image(systemName: "chart.bar.xaxis").enjoyIcon(.action).foregroundStyle(accentColor)
-                            Text("听歌统计").font(EnjoyType.title)
-                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("听歌统计").font(.headline)
+                                if let month {
+                                    Text("本月已听 " + ListeningReportView.duration(month.totals.ms))
+                                        .font(EnjoyType.metadata).foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer(minLength: 0)
                             if !typeSize.isAccessibilitySize {
-                                ListeningWave().frame(width: 82, height: 28)
+                                ListeningWave().frame(width: 94, height: 46)
                             }
-                            Image(systemName: "chevron.right").enjoyIcon(.small).foregroundStyle(.secondary)
                         }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 56)
+                        .padding(.horizontal, 17).padding(.vertical, 12)
+                        .frame(minHeight: 78)
                         .listeningPanel(account.accentPreset, scheme: colorScheme)
                         .padding(.horizontal, EnjoyLayout.margin)
                     }
@@ -94,7 +129,7 @@ struct LibraryView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
-                            ShelfHeading(title: "最近播放", symbol: "clock.arrow.circlepath")
+                            ShelfHeading(title: "最近播放")
                             Spacer()
                             if account.recent.count > 6 {
                                 NavigationLink(value: Destination.recent) {
@@ -140,6 +175,12 @@ struct LibraryView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .task { await loadMonth() }
+        .sheet(isPresented: $creating) {
+            NameEditorSheet(title: "新建歌单", value: $newPlaylist, submitLabel: "创建") { name in
+                try await account.createPlaylist(name: name)
+            }
+        }
         .navigationDestination(for: Destination.self) { destination in
             libraryPage(destination)
         }
@@ -195,34 +236,60 @@ struct LibraryView: View {
         }
     }
 
-    private func categoryTile(icon: String, tone: AccentTone, title: String, count: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .enjoyIcon(.category)
-                    .foregroundStyle(tone.ink(colorScheme))
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                Text(count)
-                    .font(EnjoyType.counter)
-                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-            }
-            Text(title)
-                .font(EnjoyType.row.weight(.semibold))
-                .foregroundStyle(EnjoyTheme.ink(colorScheme))
+    private func categoryTile(icon: String, tone: AccentTone, art: [URL], title: String, count: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+        return VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: icon).enjoyIcon(.category).foregroundStyle(tone.ink(colorScheme))
+                .padding(.bottom, 6)
+            Text(title).font(EnjoyType.row.weight(.semibold)).foregroundStyle(EnjoyTheme.ink(colorScheme))
+            Text(count).font(EnjoyType.metadata.monospacedDigit()).foregroundStyle(tone.ink(colorScheme))
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-        .enjoyGlass(cornerRadius: 16, interactive: true)
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 122, alignment: .topLeading)
+        .background(alignment: .bottomTrailing) {
+            if !typeSize.isAccessibilitySize {
+                tileArt(art, icon: icon, tone: tone)
+                    .scaleEffect(typeSize > .large ? 0.66 : 1, anchor: .bottomTrailing)
+                    .allowsHitTesting(false)
+            }
+        }
+        .background(LinearGradient(colors: [tone.wash.opacity(0.21), tone.wash.opacity(0.045)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(shape)
+        .enjoyGlass(cornerRadius: 21, interactive: true)
+        .contentShape(shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(count)
     }
+
+    @ViewBuilder private func tileArt(_ art: [URL], icon: String, tone: AccentTone) -> some View {
+        let portrait = icon == "person.2"
+        let side: CGFloat = 56
+        ZStack(alignment: .bottomTrailing) {
+            if art.isEmpty {
+                Image(systemName: icon).font(.system(size: 54)).foregroundStyle(tone.wash.opacity(0.22))
+                    .rotationEffect(.degrees(-14)).offset(x: 6, y: 10)
+            } else {
+                if icon == "opticaldisc" {
+                    Circle().fill(.black.gradient).frame(width: 64, height: 64)
+                        .overlay { Circle().fill(tone.wash).frame(width: 20, height: 20) }
+                        .offset(x: 16, y: 5)
+                }
+                ForEach(art.indices.reversed(), id: \.self) { index in
+                    CoverImage(url: art[index], cornerRadius: 8, isCircle: portrait, side: side, requestPixels: 150)
+                        .overlay { RoundedRectangle(cornerRadius: portrait ? side / 2 : 8)
+                            .stroke(.white.opacity(0.68), lineWidth: 1) }
+                        .shadow(color: .black.opacity(0.13), radius: 4, y: 2)
+                        .rotationEffect(.degrees(portrait ? 0 : (index == 0 ? -9 : 11)))
+                        .offset(x: index == 0 ? -14 : 9, y: index == 0 ? 10 : -3)
+                }
+            }
+        }
+    }
 }
 
-private struct TrackCollectionListView: View {
+struct TrackCollectionListView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
@@ -316,15 +383,9 @@ private struct PlaylistsDirectoryView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
-                    // `#playlist-tools`: segmented pill + circular create button
-                    HStack(spacing: 12) {
-                        HStack(spacing: 0) {
-                            segmentButton(title: "我的歌单", index: 0)
-                            segmentButton(title: "收藏的歌单", index: 1)
-                        }
-                        .padding(4)
-                        .enjoyGlass(cornerRadius: 27)
-
+                    HStack(spacing: 8) {
+                        MusicTabs(labels: ["我的歌单", "收藏的歌单"], selection: $tab)
+                        Spacer(minLength: 0)
                         if tab == 0 {
                             Button {
                                 newName = ""
@@ -349,7 +410,7 @@ private struct PlaylistsDirectoryView: View {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
                                 ForEach(account.library.playlists) { list in
                                     NavigationLink(value: LibraryView.Destination.playlist(list.id)) {
-                                        playlistCard(coverURL: list.tracks.first?.thumbnailCoverURL, title: list.name)
+                                        playlistCard(coverURL: list.tracks.first?.thumbnailCoverURL, title: list.name, count: list.tracks.count)
                                     }
                                     .buttonStyle(EnjoyPressStyle())
                                 }
@@ -389,33 +450,23 @@ private struct PlaylistsDirectoryView: View {
         }
     }
 
-    private func segmentButton(title: String, index: Int) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
-                tab = index
-            }
-        } label: {
-            Text(title)
-                .font(EnjoyType.row.weight(tab == index ? .semibold : .regular))
-                .foregroundStyle(tab == index ? accentColor : .secondary)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: EnjoyLayout.buttonSide)
-                .background(tab == index ? accentColor.opacity(0.12) : .clear, in: Capsule())
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(EnjoyPressStyle())
-        .accessibilityAddTraits(tab == index ? .isSelected : [])
-    }
-
-    private func playlistCard(coverURL: URL?, title: String) -> some View {
+    private func playlistCard(coverURL: URL?, title: String, count: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            CoverImage(url: coverURL, cornerRadius: 19)
+            CoverImage(url: coverURL, cornerRadius: 17)
+                .background(alignment: .top) {
+                    ForEach(1...2, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 17).fill(accentColor.opacity(i == 1 ? 0.20 : 0.11))
+                            .padding(.horizontal, CGFloat(i) * 9).offset(y: CGFloat(i) * -5)
+                    }
+                }
+                .padding(.top, 10)
             Text(title)
                 .font(EnjoyType.section)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let count { Text("\(count) 首").font(.caption).foregroundStyle(.secondary) }
                 .padding(.horizontal, 3)
         }
     }

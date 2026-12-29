@@ -66,7 +66,10 @@ seed("Views/MainTabView.swift", ".sheet(item: $playlistPickerTrack)", """.task {
             }
         }
         .sheet(item: $playlistPickerTrack)""")
-seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task {
+seed("Core/PlaybackEngine.swift", "private(set) var stageArtwork:", "var stageArtwork:")
+seed("Components/CoverImage.swift", "let config = URLSessionConfiguration.default", """let config = URLSessionConfiguration.default
+        config.protocolClasses = [GalleryProtocol.self]""")
+seed("Views/PlayerView.swift", ".task(id: track?.id) {", """.task {
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
             if let scene, scene.hasPrefix("reopen-") {
                 let marker = URL.documentsDirectory.appending(path: "closed-" + scene)
@@ -97,6 +100,7 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
                     if scene == "reopen-changed" {
                         player.currentTrack = GalleryProtocol.tracks[1]
                         player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[1])
+                        player.stageArtwork = player.currentCoverImage
                         player.lyrics = []
                     } else {
                         player.activeLyricIndex = 4
@@ -125,7 +129,7 @@ seed("Views/PlayerView.swift", ".onChange(of: player.lyrics.isEmpty)", """.task 
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        .onChange(of: player.lyrics.isEmpty)""")
+        .task(id: track?.id) {""")
 GALLERY
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys

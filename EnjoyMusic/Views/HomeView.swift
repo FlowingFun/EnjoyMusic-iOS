@@ -16,22 +16,22 @@ struct HomeView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let featuredSide = min(max(1, geo.size.width - 2 * EnjoyLayout.margin), 460)
+            let width = max(1, geo.size.width)
+            let height = min(width * 1.02, max(246, geo.size.height * 0.69), 560)
+            let top = geo.safeAreaInsets.top
+            let fullBleed = !(page?.featuredAlbums.isEmpty ?? (errorMessage != nil))
             ZStack {
                 EnjoyPageBackground()
 
-                WaveRefreshScrollView(onRefresh: { await load() }) {
+                WaveRefreshScrollView(refreshInset: fullBleed ? top : 0, onRefresh: { await load() }) {
                     // Keep the four shelves and their horizontal positions mounted.
                     // Each shelf still creates only the cards near its viewport.
                     VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-                        PageHeading(tab: .home, onOpenProfile: onOpenProfile)
-
+                        if !fullBleed { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
                         if page == nil && errorMessage == nil {
                             CoverPlaceholder()
-                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                .frame(width: featuredSide, height: featuredSide)
-                                .padding(.horizontal, EnjoyLayout.margin)
-                                .accessibilityHidden(true)
+                                .frame(width: width, height: height)
+                                .overlay(alignment: .top) { heroHeader(top) }
                             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                         } else if let errorMessage, page == nil {
                             ContentUnavailableView {
@@ -45,7 +45,7 @@ struct HomeView: View {
                             .padding(.top, 80)
                         } else if let home = page {
                             if !home.featuredAlbums.isEmpty {
-                                featuredSection(home.featuredAlbums, cardSide: featuredSide)
+                                featuredSection(home.featuredAlbums, width: width, height: height, top: top)
                             }
                             if !account.recent.isEmpty {
                                 recentSection
@@ -61,6 +61,7 @@ struct HomeView: View {
                     .playerClearance()
                 }
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                .ignoresSafeArea(.container, edges: fullBleed ? .top : [])
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -71,18 +72,52 @@ struct HomeView: View {
         }
     }
 
-    private func featuredSection(_ albums: [FeaturedAlbum], cardSide: CGFloat) -> some View {
+    private func heroHeader(_ top: CGFloat) -> some View {
+        PageHeading(tab: .home, onOpenProfile: onOpenProfile)
+            .environment(\.colorScheme, .dark)
+            .padding(.top, top)
+            .shadow(color: .black.opacity(0.28), radius: 5)
+    }
+
+    private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: EnjoyLayout.margin) {
+            LazyHStack(spacing: 0) {
                 ForEach(albums) { album in
                     Button { open(album) } label: {
-                        CoverImage(url: URL(string: album.coverUrl), cornerRadius: 0, side: cardSide,
-                                   requestPixels: ArtworkSizing.homeCoverPixels)
-                            .overlay(alignment: .bottomLeading) { featuredCaption(album) }
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        Color.clear.frame(width: width, height: height)
+                            .overlay {
+                                CoverImage(url: URL(string: album.coverUrl), cornerRadius: 0, side: width,
+                                           requestPixels: ArtworkSizing.homeCoverPixels)
+                                    .scaleEffect(max(1.04, height / width))
+                            }
+                            .clipped()
+                            .overlay {
+                                LinearGradient(stops: [
+                                    .init(color: .black.opacity(0.54), location: 0),
+                                    .init(color: .clear, location: 0.39),
+                                    .init(color: .clear, location: 0.58),
+                                    .init(color: .black.opacity(0.48), location: 1)
+                                ], startPoint: .top, endPoint: .bottom)
+                            }
+                            .overlay(alignment: .bottom) {
+                                HStack(alignment: .bottom, spacing: 10) {
+                                    featuredCaption(album)
+                                    Spacer(minLength: 0)
+                                    if albums.count > 1 {
+                                        let index = albums.firstIndex(where: { $0.id == album.id }) ?? 0
+                                        let start = min(max(0, index - 3), max(0, albums.count - 7))
+                                        HStack(spacing: 4) {
+                                            ForEach(start..<min(start + 7, albums.count), id: \.self) { i in
+                                                Capsule().fill(.white.opacity(i == index ? 1 : 0.48))
+                                                    .frame(width: i == index ? 15 : 5, height: 5)
+                                            }
+                                        }.padding(.bottom, 9).accessibilityHidden(true)
+                                    }
+                                }.padding(EnjoyLayout.margin)
+                            }
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(EnjoyPressStyle())
+                    .buttonStyle(HeroPress())
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
                     .accessibilityHint("打开专辑")
                     .task(id: album.coverUrl) {
@@ -97,9 +132,17 @@ struct HomeView: View {
             }
             .scrollTargetLayout()
         }
-        .frame(height: cardSide)
-        .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
+        .frame(width: width, height: height)
+        .scrollTargetBehavior(.paging)
+        .overlay(alignment: .top) { heroHeader(top) }
+    }
+
+    private struct HeroPress: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.overlay {
+                Color.white.opacity(configuration.isPressed ? 0.09 : 0).allowsHitTesting(false)
+            }
+        }
     }
 
     private func open(_ album: FeaturedAlbum) {
@@ -121,33 +164,37 @@ struct HomeView: View {
         }
         .multilineTextAlignment(.leading)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 13)
-        .background(LinearGradient(colors: [.black.opacity(0.32), .black.opacity(0.12)],
-                                   startPoint: .leading, endPoint: .trailing))
-        .enjoyGlass(cornerRadius: 0)
-        .overlay(alignment: .top) {
-            Rectangle().fill(.white.opacity(0.2)).frame(height: 0.5)
-        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 20))
+        .enjoyGlass(cornerRadius: 20)
         .environment(\.colorScheme, .dark)
     }
 
     private var recentSection: some View {
         let recent = account.recent
         return VStack(alignment: .leading, spacing: 12) {
-            ShelfHeading(title: "最近播放", symbol: "clock.arrow.circlepath").padding(.horizontal, EnjoyLayout.margin)
+            HStack {
+                ShelfHeading(title: "最近播放")
+                Spacer()
+                NavigationLink {
+                    TrackCollectionListView(title: "最近播放", tracks: recent, showDuration: false,
+                                            onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                } label: { SeeAllLabel() }
+                .buttonStyle(EnjoyPressStyle(compact: true))
+            }.padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(0..<min(12, recent.count), id: \.self) { index in
                         let track = recent[index]
                         Button { player.play(tracks: recent, startIndex: index, openPlayer: true) } label: {
-                            VStack(alignment: .leading, spacing: 9) {
-                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12, side: 112,
-                                           requestPixels: ArtworkSizing.recentPixels)
+                            VStack(alignment: .leading, spacing: 3) {
+                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14, side: 104,
+                                           requestPixels: ArtworkSizing.recentPixels).padding(.bottom, 4)
                                 Text(track.title).font(EnjoyType.caption).lineLimit(1)
+                                Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
-                            .frame(width: 112, alignment: .leading)
+                            .frame(width: 104, alignment: .leading)
                         }
                         .buttonStyle(EnjoyPressStyle())
                     }
@@ -160,7 +207,7 @@ struct HomeView: View {
     private func recommendedTracksSection(_ tracks: [Track]) -> some View {
         return VStack(spacing: 4) {
             HStack {
-                ShelfHeading(title: "为你推荐", symbol: "sparkles")
+                ShelfHeading(title: "为你推荐")
                 Spacer()
                 Button {
                     player.play(tracks: tracks, startIndex: 0, openPlayer: true)
@@ -188,7 +235,7 @@ struct HomeView: View {
 
     private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ShelfHeading(title: "推荐歌单", symbol: "music.note.list").padding(.horizontal, EnjoyLayout.margin)
+            ShelfHeading(title: "推荐歌单").padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(playlists) { item in

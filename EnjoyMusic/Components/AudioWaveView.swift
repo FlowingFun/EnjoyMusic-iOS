@@ -67,6 +67,7 @@ struct LoadingRows: View {
 struct WaveRefreshScrollView<Content: View>: View {
     var enabled = true
     var showsIndicators = false
+    var refreshInset: CGFloat = 0
     let onRefresh: @MainActor () async -> Void
     @ViewBuilder let content: Content
     @Environment(AccountStore.self) private var account
@@ -84,14 +85,14 @@ struct WaveRefreshScrollView<Content: View>: View {
                             AudioWaveView(color: account.accentPreset.color(for: scheme),
                                           height: 22, animating: refreshing)
                                 .opacity(feedback.opacity)
-                                .offset(y: -37)
+                                .offset(y: refreshing ? -37 : -37 + min(24, refreshInset))
                                 .transition(.opacity)
                                 .accessibilityLabel(refreshing ? "正在刷新" :
                                     (feedback == .ready ? "松开刷新" : "继续下拉"))
                                 .allowsHitTesting(false)
                         }
                     }
-                    .padding(.top, refreshing ? 52 : 0)
+                    .padding(.top, refreshing ? 52 + refreshInset : 0)
                     .background(alignment: .top) {
                         RefreshPanObserver(refreshing: refreshing, send: update)
                             .frame(width: 1, height: 1)

@@ -11,6 +11,7 @@ struct ExploreView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var searchResult: CatalogSearchResponse?
+    @State private var filter = 0
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var searchTask: Task<Void, Never>?
@@ -66,6 +67,7 @@ struct ExploreView: View {
             if visible { searchFocused = false }
         }
         .onChange(of: query) { _, newValue in
+            filter = 0
             let q = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if q.isEmpty {
                 searchTask?.cancel()
@@ -131,7 +133,7 @@ struct ExploreView: View {
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                ShelfHeading(title: "搜索历史", symbol: "clock.arrow.circlepath")
+                ShelfHeading(title: "搜索历史")
                 Spacer()
                 if isEditingHistory {
                     Button("全部删除") {
@@ -180,9 +182,6 @@ struct ExploreView: View {
                             }
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "magnifyingglass")
-                                    .enjoyIcon(.small)
-                                    .foregroundStyle(accentColor)
                                 Text(term)
                                     .font(EnjoyType.metadata)
                                     .foregroundStyle(EnjoyTheme.ink(colorScheme))
@@ -227,7 +226,7 @@ struct ExploreView: View {
     private var chartsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                ShelfHeading(title: "排行榜", symbol: "chart.bar.fill")
+                ShelfHeading(title: "排行榜")
                 Spacer()
             }
             .padding(.horizontal, EnjoyLayout.margin)
@@ -248,173 +247,169 @@ struct ExploreView: View {
                 }
                 .padding(.top, 24)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 16)], spacing: 16) {
-                    ForEach(charts, id: \.id) { chart in
-                        let tone = chartTone(chart)
-                        Button {
-                            searchFocused = false
-                            onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name, cover: chart.coverUrl))
-                        } label: {
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack(spacing: 12) {
-                                    CoverImage(url: chart.coverUrl.flatMap(URL.init), cornerRadius: EnjoyLayout.coverRadius, side: EnjoyLayout.coverSide)
-
-                                    Text(chart.name)
-                                        .font(EnjoyType.title)
-                                        .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-
-                                    Spacer(minLength: 4)
-
-                                    Image(systemName: "chevron.right")
-                                        .enjoyIcon(.small)
-                                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(charts, id: \.id) { chart in
+                            chartCard(chart)
+                                .containerRelativeFrame(.horizontal) { width, _ in
+                                    min(350, max(240, width * 0.83))
                                 }
-
-                                VStack(spacing: 8) {
-                                    ForEach(Array(chart.tracks.prefix(3).enumerated()), id: \.offset) { idx, t in
-                                        HStack(spacing: 8) {
-                                            Text("\(idx + 1)")
-                                                .font(EnjoyType.counter.weight(.medium))
-                                                .foregroundStyle(tone.ink(colorScheme))
-                                                .frame(width: 18, alignment: .leading)
-                                            Text(t.title)
-                                                .font(EnjoyType.row)
-                                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                                                .lineLimit(1)
-                                            Spacer(minLength: 8)
-                                            Text(t.artist)
-                                                .font(EnjoyType.metadata)
-                                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                                                .lineLimit(1)
-                                                .frame(maxWidth: 92, alignment: .trailing)
-                                        }
-                                        .frame(minHeight: 24)
-                                    }
-                                }
-                            }
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background {
-                                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                shape.fill(EnjoyTheme.cardSurface(for: colorScheme))
-                                shape.fill(LinearGradient(colors: [tone.wash.opacity(0.17), tone.wash.opacity(0.025)],
-                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                            }
                         }
-                        .buttonStyle(EnjoyPressStyle())
                     }
+                    .scrollTargetLayout()
                 }
-                .padding(.horizontal, EnjoyLayout.margin)
+                .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
             }
         }
     }
 
-    // MARK: - Search Results
+    private func chartCard(_ chart: CatalogPage) -> some View {
+        let tone = chartTone(chart)
+        let art = chart.tracks.first?.thumbnailCoverURL ?? chart.coverUrl.flatMap(URL.init)
+        return VStack(spacing: 0) {
+            Button {
+                searchFocused = false
+                onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name, cover: chart.coverUrl))
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(chart.name).font(.title2.bold()).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Image(systemName: "arrow.up.right").enjoyIcon(.compact)
+                            .frame(width: 36, height: 36).enjoyGlassCircle()
+                    }
+                    Spacer(minLength: 58)
+                }
+                .padding(18).frame(maxWidth: .infinity, minHeight: 130)
+                .background(alignment: .trailing) {
+                    CoverImage(url: art, cornerRadius: 0, side: 200, requestPixels: 300)
+                        .mask(LinearGradient(colors: [.clear, .black, .black],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .mask(LinearGradient(colors: [.black, .clear],
+                                             startPoint: UnitPoint(x: 0.5, y: 0.63), endPoint: UnitPoint(x: 0.5, y: 0.84)))
+                }
+                .clipped()
+                .background(tone.wash.opacity(0.09))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(EnjoyPressStyle())
+            .accessibilityLabel("查看" + chart.name)
+            ForEach(chart.tracks.prefix(3).indices, id: \.self) { index in
+                HStack(spacing: 8) {
+                    Text(String(index + 1)).font(.callout.monospacedDigit())
+                        .foregroundStyle(tone.ink(colorScheme)).frame(width: 16)
+                    TrackRowView(track: chart.tracks[index], showDuration: false,
+                                 onTap: {
+                                     searchFocused = false
+                                     player.play(tracks: chart.tracks, startIndex: index, openPlayer: true)
+                                 }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                                 onShowOptions: { searchFocused = false })
+                }.padding(.leading, 12).padding(.trailing, 4)
+            }
+        }
+        .padding(.bottom, 10)
+        .background(tone.wash.opacity(colorScheme == .dark ? 0.14 : 0.10))
+        .background(EnjoyTheme.pageBase(for: colorScheme))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
 
-    @ViewBuilder
-    private var searchResultsSection: some View {
+    @ViewBuilder private var searchResultsSection: some View {
         if isSearching && searchResult == nil {
             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
         } else if let searchError {
             ContentUnavailableView("搜索失败", systemImage: "exclamationmark.triangle", description: Text(searchError))
-                .padding(.top, 40)
         } else if let result = searchResult {
             let artists = result.artists ?? []
             let albums = result.albums ?? []
-            if artists.isEmpty && albums.isEmpty && result.tracks.isEmpty {
-                ContentUnavailableView.search(text: trimmedQuery)
-                    .padding(.top, 40)
+            MusicTabs(labels: ["综合", "歌曲", "歌手", "专辑"], selection: $filter)
+                .padding(.horizontal, EnjoyLayout.margin)
+                .onChange(of: filter) { _, _ in searchFocused = false }
+            if filter == 0 {
+                if let first = artists.first { artistRow(first) }
+                if !result.tracks.isEmpty { songs(result.tracks, limit: 4) }
+                if !albums.isEmpty { albumResults(albums, all: false) }
+                if artists.isEmpty && albums.isEmpty && result.tracks.isEmpty {
+                    ContentUnavailableView.search(text: trimmedQuery)
+                }
+            } else if filter == 1 && !result.tracks.isEmpty {
+                songs(result.tracks, limit: result.tracks.count)
+            } else if filter == 2 && !artists.isEmpty {
+                LazyVStack(spacing: 14) {
+                    ForEach(artists.indices, id: \.self) { i in artistRow(artists[i]) }
+                }
+            } else if filter == 3 && !albums.isEmpty {
+                albumResults(albums, all: true)
             } else {
-                if !artists.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("歌手")
-                            .font(EnjoyType.section)
-                            .padding(.horizontal, EnjoyLayout.margin)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(alignment: .top, spacing: 14) {
-                                ForEach(artists) { artist in
-                                    Button {
-                                        selectResult()
-                                        onOpenCollection(.artist(source: artist.source, id: artist.id, title: artist.name, cover: artist.coverUrl))
-                                    } label: {
-                                        VStack(spacing: 8) {
-                                            CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true, side: 88)
-                                            Text(artist.name)
-                                                .font(EnjoyType.caption)
-                                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                                                .lineLimit(1)
-                                        }
-                                        .frame(width: 92)
-                                    }
-                                    .buttonStyle(EnjoyPressStyle())
-                                }
-                            }
-                            .padding(.horizontal, EnjoyLayout.margin)
-                        }
-                    }
-                }
-
-                if !albums.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("专辑")
-                            .font(EnjoyType.section)
-                            .padding(.horizontal, EnjoyLayout.margin)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(alignment: .top, spacing: 14) {
-                                ForEach(albums) { album in
-                                    Button {
-                                        selectResult()
-                                        onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 15, side: 126)
-                                            Text(album.name)
-                                                .font(EnjoyType.caption)
-                                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                                                .lineLimit(1)
-                                            Text(album.artist ?? "")
-                                                .font(EnjoyType.metadata)
-                                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                                                .lineLimit(1, reservesSpace: true)
-                                        }
-                                        .frame(width: 126, alignment: .leading)
-                                    }
-                                    .buttonStyle(EnjoyPressStyle())
-                                }
-                            }
-                            .padding(.horizontal, EnjoyLayout.margin)
-                        }
-                    }
-                }
-
-                if !result.tracks.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("歌曲")
-                            .font(EnjoyType.section)
-                            .padding(.horizontal, EnjoyLayout.margin)
-
-                        LazyVStack(spacing: 0) {
-                            ForEach(result.tracks.indices, id: \.self) { idx in
-                                let track = result.tracks[idx]
-                                TrackRowView(
-                                    track: track,
-                                    onTap: {
-                                        selectResult()
-                                        player.play(tracks: result.tracks, startIndex: idx, openPlayer: true)
-                                    },
-                                    onAddToPlaylist: onAddToPlaylist,
-                                    onOpenCollection: onOpenCollection,
-                                    onShowOptions: { searchFocused = false }
-                                )
-                            }
-                        }
-                        .padding(.horizontal, EnjoyLayout.margin)
-                    }
-                }
+                ContentUnavailableView.search(text: trimmedQuery)
             }
         }
+    }
+
+    private func artistRow(_ artist: SearchCollection) -> some View {
+        Button {
+            selectResult()
+            onOpenCollection(.artist(source: artist.source, id: artist.id, title: artist.name, cover: artist.coverUrl))
+        } label: {
+            HStack(spacing: 14) {
+                CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true, side: 64)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(artist.name).font(.headline)
+                    Text("歌手").font(EnjoyType.metadata).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").enjoyIcon(.compact).mediaDisc()
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .padding(.horizontal, EnjoyLayout.margin)
+    }
+
+    private func resultHeading(_ title: String, more: Bool, tab: Int) -> some View {
+        HStack {
+            ShelfHeading(title: title)
+            Spacer()
+            if more {
+                Button { searchFocused = false; filter = tab } label: { SeeAllLabel() }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
+            }
+        }
+    }
+
+    private func songs(_ tracks: [Track], limit: Int) -> some View {
+        VStack(spacing: 6) {
+            if filter == 0 { resultHeading("歌曲", more: tracks.count > limit, tab: 1) }
+            LazyVStack(spacing: 0) {
+                ForEach(tracks.prefix(limit).indices, id: \.self) { index in
+                    TrackRowView(track: tracks[index], onTap: {
+                        selectResult()
+                        player.play(tracks: tracks, startIndex: index, openPlayer: true)
+                    }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                    onShowOptions: { searchFocused = false })
+                }
+            }
+        }.padding(.horizontal, EnjoyLayout.margin)
+    }
+
+    private func albumResults(_ albums: [SearchCollection], all: Bool) -> some View {
+        VStack(spacing: 12) {
+            if !all { resultHeading("专辑", more: albums.count > 2, tab: 3) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 16)], spacing: 18) {
+                ForEach(albums.prefix(all ? albums.count : 2).indices, id: \.self) { i in
+                    let album = albums[i]
+                    Button {
+                        selectResult()
+                        onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 16)
+                            Text(album.name).font(EnjoyType.title).lineLimit(1)
+                            Text(album.artist ?? "").font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }.buttonStyle(EnjoyPressStyle())
+                }
+            }
+        }.padding(.horizontal, EnjoyLayout.margin)
     }
 
     private func selectResult() {

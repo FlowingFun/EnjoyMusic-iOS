@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var managingAccount = false
     @State private var nicknameInput = ""
     private enum Panel: String, Identifiable {
         case nickname, password, accent, appearance, lyrics, cache, logout
@@ -166,6 +167,25 @@ struct SettingsView: View {
 
                     Spacer()
 
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { managingAccount.toggle() }
+                    } label: {
+                        Text(managingAccount ? "完成" : "账号管理")
+                            .font(EnjoyType.caption)
+                            .padding(.horizontal, 14).padding(.vertical, 9)
+                            .enjoyGlass(cornerRadius: 19, interactive: true)
+                            .frame(minHeight: EnjoyLayout.buttonSide)
+                    }
+                    .buttonStyle(EnjoyPressStyle(hasGlass: true))
+                }
+                .padding(.vertical, 6)
+                if managingAccount {
+                    VStack(spacing: 0) {
+                        settingsRow(title: "昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
+                            nicknameInput = account.user?.nickname ?? ""
+                            panel = .nickname
+                        }
+                        settingsRow(title: "修改密码", icon: "lock") { panel = .password }
                     if account.avatarImage != nil {
                         Button("移除头像") {
                             Task {
@@ -183,20 +203,11 @@ struct SettingsView: View {
                         .background(accentColor.opacity(0.12), in: Capsule())
                         .buttonStyle(EnjoyPressStyle())
                     }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-
-                settingsRow(title: "昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
-                    nicknameInput = account.user?.nickname ?? ""
-                    panel = .nickname
-                }
-
-                settingsRow(title: "修改密码", icon: "lock") {
-                    panel = .password
+                    }
+                    .transition(.opacity)
                 }
                 if let user = account.user, user.isSuperAdmin {
-                    Divider().padding(.leading, 50)
+                    Divider().padding(.top, 10)
                     NavigationLink {
                         InviteManagementView(scope: account.api.baseURL + "/" + String(user.id))
                     } label: {
@@ -205,30 +216,25 @@ struct SettingsView: View {
                     .buttonStyle(EnjoyPressStyle())
                 }
             }
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-                shape.fill(EnjoyTheme.cardSurface(for: colorScheme))
-                shape.fill(LinearGradient(colors: [account.accentPreset.swatchColor.opacity(0.13), .clear],
-                                          startPoint: .topLeading, endPoint: UnitPoint(x: 0.6, y: 0.72)))
-            }
             .padding(.horizontal, EnjoyLayout.margin)
         }
     }
 
-    private var appearanceSection: some View {
+    @ViewBuilder private var appearanceSection: some View {
         sectionBlock(title: "外观") {
             VStack(spacing: 12) {
-                HStack(spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+                                         count: typeSize.isAccessibilitySize ? 1 : 3), spacing: 12) {
                     ForEach(AppThemePreference.allCases, id: \.rawValue) { pref in
                         themePreviewCard(pref)
                     }
                 }
-                .padding(5)
-                .paperPanel(colorScheme)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: account.themePreference.rawValue)
-
-                VStack(spacing: 0) {
-                    selectionRow("主题色", value: account.accentPreset.label, panel: .accent)
+                selectionRow("主题色", value: account.accentPreset.label, panel: .accent)
+            }
+        }
+        sectionBlock(title: "播放") {
+            VStack(spacing: 0) {
                     selectionRow("播放页样式", value: account.playerAppearance.label, panel: .appearance)
                     selectionRow("播放页歌词", value: lyricLabel(previewLines), panel: .lyrics)
 
@@ -245,10 +251,7 @@ struct SettingsView: View {
                         }
                     }
                     .tint(accentColor)
-                    .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                }
-                .paperPanel(colorScheme)
             }
         }
     }
@@ -261,14 +264,21 @@ struct SettingsView: View {
                 Text(title).font(EnjoyType.row).foregroundStyle(EnjoyTheme.ink(colorScheme))
                 Spacer()
                 if selection == .accent {
-                    Circle().fill(account.accentPreset.swatchColor).frame(width: 14, height: 14)
+                    HStack(spacing: 5) {
+                        Circle().fill(account.accentPreset.swatchColor).frame(width: 14, height: 14)
+                        if typeSize <= .large {
+                            ForEach(EnjoyTheme.accentPresets.filter { $0.id != account.accentPreset.id }.prefix(4)) { preset in
+                                Circle().fill(preset.swatchColor).frame(width: 10, height: 10)
+                            }
+                        }
+                    }.accessibilityHidden(true)
                 }
                 Text(value).font(EnjoyType.metadata)
-                Image(systemName: "chevron.up.chevron.down").enjoyIcon(.small)
+                Image(systemName: "chevron.right").enjoyIcon(.small)
             }
             .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-            .padding(.horizontal, 16)
             .frame(minHeight: EnjoyLayout.actionHeight)
+            .overlay(alignment: .bottom) { Divider() }
             .contentShape(Rectangle())
         }
         .buttonStyle(EnjoyPressStyle())
@@ -289,7 +299,6 @@ struct SettingsView: View {
                         .font(EnjoyType.metadata)
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
-                .padding(.horizontal, 16)
                 .frame(minHeight: EnjoyLayout.actionHeight)
 
                 Button {
@@ -308,14 +317,13 @@ struct SettingsView: View {
                             .enjoyIcon(.small)
                             .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                     }
-                    .padding(.horizontal, 16)
                     .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(EnjoyPressStyle())
                 .disabled(cacheUsedBytes == 0)
             }
-            .paperPanel(colorScheme)
+            .overlay(alignment: .top) { Divider() }
         }
     }
 
@@ -330,7 +338,6 @@ struct SettingsView: View {
                         .font(EnjoyType.metadata)
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
-                .padding(.horizontal, 16)
                 .frame(minHeight: EnjoyLayout.actionHeight)
 
                 Button {
@@ -353,7 +360,6 @@ struct SettingsView: View {
                                 .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         }
                     }
-                    .padding(.horizontal, 16)
                     .frame(minHeight: EnjoyLayout.actionHeight)
                     .contentShape(Rectangle())
                 }
@@ -372,7 +378,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .paperPanel(colorScheme)
+            .overlay(alignment: .top) { Divider() }
         }
     }
 
@@ -385,7 +391,7 @@ struct SettingsView: View {
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: EnjoyLayout.actionHeight)
-                .paperPanel(colorScheme)
+                .enjoyGlass(cornerRadius: 24, interactive: true)
         }
         .buttonStyle(EnjoyPressStyle())
         .padding(.horizontal, EnjoyLayout.margin)
@@ -397,8 +403,7 @@ struct SettingsView: View {
     private func sectionBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(EnjoyType.row.weight(.medium))
-                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             content()
         }
@@ -414,10 +419,7 @@ struct SettingsView: View {
 
     private func settingsLabel(title: String, icon: String, value: String?) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .enjoyIcon(.action)
-                .foregroundStyle(accentColor)
-                .frame(width: 22)
+
             Text(title)
                 .font(EnjoyType.row)
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
@@ -432,40 +434,48 @@ struct SettingsView: View {
                 .enjoyIcon(.small)
                 .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
         }
-        .padding(.horizontal, 16)
         .frame(minHeight: EnjoyLayout.actionHeight)
         .contentShape(Rectangle())
     }
 
     private func themePreviewCard(_ pref: AppThemePreference) -> some View {
         let selected = account.themePreference == pref
-        let iconColor: Color = switch pref {
-        case .system: accentColor
-        case .light: AccentTone.apricot.ink(colorScheme)
-        case .dark: AccentTone.violet.ink(colorScheme)
-        }
+        let light = Color(hex: "#F2F3EF")
+        let dark = Color(hex: "#292D2D")
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Button {
             Task { await account.updateTheme(pref) }
         } label: {
-            VStack(spacing: 9) {
-                Image(systemName: pref == .system ? "circle.lefthalf.filled" : pref == .light ? "sun.max.fill" : "moon.stars.fill")
-                    .enjoyIcon(.category)
-                    .foregroundStyle(iconColor)
+            VStack(spacing: 8) {
+                VStack(spacing: 7) {
+                    Group {
+                        if let artwork = player.currentCoverImage {
+                            Image(uiImage: artwork).resizable().scaledToFill()
+                        } else {
+                            Image("LoginCoast").resizable().scaledToFill()
+                        }
+                    }
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    Capsule().fill(Color.gray.opacity(0.48)).frame(width: 56, height: 4)
+                }
+                .frame(maxWidth: .infinity, minHeight: 90)
+                .background {
+                    if pref == .system {
+                        LinearGradient(stops: [.init(color: light, location: 0.5), .init(color: dark, location: 0.5)],
+                                       startPoint: .leading, endPoint: UnitPoint(x: 1, y: 0.70))
+                    } else {
+                        pref == .light ? light : dark
+                    }
+                }
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(selected ? accentColor : .secondary.opacity(0.14), lineWidth: selected ? 2 : 1))
                 Text(pref.label).font(EnjoyType.caption.weight(selected ? .medium : .regular))
             }
-            .foregroundStyle(selected ? EnjoyTheme.ink(colorScheme) : EnjoyTheme.secondaryInk(colorScheme))
-            .frame(maxWidth: .infinity, minHeight: 78)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.22 : 0.16))
-                        .enjoyGlass(cornerRadius: 18, interactive: true)
-                        .transition(.opacity)
-                }
-            }
+            .foregroundStyle(selected ? accentColor : EnjoyTheme.secondaryInk(colorScheme))
             .contentShape(Rectangle())
         }
-        .buttonStyle(EnjoyPressStyle(hasGlass: selected))
+        .buttonStyle(EnjoyPressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -604,23 +614,24 @@ struct InviteManagementView: View {
                 Button {
                     Task { await generate() }
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "ticket").enjoyIcon(.action).foregroundStyle(accent)
-                        VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            if generating { AudioWaveView(color: accent, height: 16).frame(width: 24) }
+                            else { Image(systemName: "plus").enjoyIcon(.compact) }
                             Text("生成邀请码").font(EnjoyType.title)
-                            Text("每个邀请码可使用一次，7 天内有效").font(EnjoyType.metadata).foregroundStyle(muted)
                         }
-                        Spacer(minLength: 0)
-                        if generating {
-                            AudioWaveView(color: accent, height: 16)
-                        } else {
-                            Image(systemName: "plus").enjoyIcon(.action)
-                                .frame(width: 40, height: 40)
-                                .background(accent.opacity(0.12), in: Circle())
-                        }
+                        .padding(.horizontal, 16).frame(minHeight: EnjoyLayout.buttonSide)
+                        .enjoyGlass(cornerRadius: 23, interactive: true)
+                        Text("每个邀请码可使用一次，7 天内有效").font(EnjoyType.metadata).foregroundStyle(muted)
                     }
-                    .padding(16)
-                    .enjoyGlass(cornerRadius: 24, interactive: true)
+                    .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(alignment: .trailing) {
+                        Image(systemName: "ticket").font(.system(size: 92))
+                            .foregroundStyle(accent.opacity(0.10)).rotationEffect(.degrees(-22))
+                            .offset(x: 16, y: -8)
+                    }
+                    .listeningPanel(account.accentPreset, scheme: scheme)
+                    .clipShape(RoundedRectangle(cornerRadius: 24))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(EnjoyPressStyle(hasGlass: true))
@@ -741,7 +752,13 @@ struct InviteManagementView: View {
             }
         }
         .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, active ? 6 : 18)
-        .paperPanel(scheme)
+        .background {
+            if active {
+                RoundedRectangle(cornerRadius: 20).fill(accent.opacity(0.035))
+                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(accent.opacity(0.21)))
+            }
+        }
+        .overlay(alignment: .bottom) { if !active { Divider() } }
     }
 
     private func refresh() async {

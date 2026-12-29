@@ -132,21 +132,48 @@ struct EnjoyPageBackground: View {
 }
 
 struct ShelfHeading: View {
-    @Environment(AccountStore.self) private var account
-    @Environment(\.colorScheme) private var scheme
     let title: String
-    let symbol: String
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: symbol)
-                .enjoyIcon(.compact)
-                .foregroundStyle(account.accentPreset.color(for: scheme))
-                .accessibilityHidden(true)
-            Text(title)
-                .font(EnjoyType.section)
-                .foregroundStyle(EnjoyTheme.ink(scheme))
-                .accessibilityAddTraits(.isHeader)
+        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Compact text navigation shared by discovery, collections and listening history.
+struct MusicTabs: View {
+    let labels: [String]
+    @Binding var selection: Int
+    @Environment(AccountStore.self) private var account
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            options.fixedSize(horizontal: true, vertical: false)
+            ScrollView(.horizontal, showsIndicators: false) { options }
+        }
+    }
+
+    private var options: some View {
+        HStack(spacing: 12) {
+            ForEach(labels.indices, id: \.self) { index in
+                let active = index == selection
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { selection = index }
+                } label: {
+                    Text(labels[index]).font(.callout.weight(active ? .semibold : .regular))
+                        .foregroundStyle(active ? EnjoyTheme.ink(scheme) : EnjoyTheme.secondaryInk(scheme))
+                        .fixedSize()
+                        .frame(minWidth: EnjoyLayout.buttonSide, minHeight: EnjoyLayout.buttonSide)
+                        .overlay(alignment: .bottom) {
+                            Capsule().fill(account.accentPreset.color(for: scheme))
+                                .frame(width: 16, height: 3).opacity(active ? 1 : 0)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(EnjoyPressStyle(compact: true))
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
         }
     }
 }
@@ -312,7 +339,7 @@ struct PageHeading: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(tab.title)
-                .font(.system(size: headingSize, weight: .medium))
+                .font(.system(size: headingSize, weight: .semibold))
                 .foregroundStyle(EnjoyTheme.ink(scheme))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)

@@ -192,9 +192,9 @@ struct LoginView: View {
                 Text(isRegistering ? "注册并登录轻柠音乐" : "登录轻柠音乐")
                     .font(EnjoyType.section)
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(.white)
             .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity, minHeight: 62)
+            .frame(maxWidth: .infinity, minHeight: 56)
             .contentShape(Capsule())
             .modifier(LoginGlass(prominent: true))
         }
@@ -338,6 +338,17 @@ private struct LoginArtwork: View {
                     }
                 }
         }
+        .overlay(alignment: .bottomLeading) {
+            if let displayedAlbum {
+                Label(displayedAlbum.caption, systemImage: "opticaldisc")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .padding(.vertical, 6).padding(.horizontal, 11)
+                    .background(.thinMaterial, in: Capsule())
+                    .padding(.horizontal, EnjoyLayout.margin).padding(.bottom, 14)
+                    .allowsHitTesting(false)
+            }
+        }
         .contentShape(Rectangle())
         .simultaneousGesture(
             DragGesture(minimumDistance: 24, coordinateSpace: .global)
@@ -376,15 +387,16 @@ private struct LoginGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorScheme) private var scheme
     var prominent = false
+    private var ink: Color { Color(hex: "#233E41") }
 
     func body(content: Content) -> some View {
         if opaque {
-            content.background(EnjoyTheme.cardSurface(for: scheme), in: Capsule())
+            content.background(prominent ? ink : EnjoyTheme.cardSurface(for: scheme), in: Capsule())
         } else {
             #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
                 if prominent {
-                    content.glassEffect(.regular.interactive(), in: Capsule())
+                    content.glassEffect(.regular.tint(ink.opacity(0.90)).interactive(), in: Capsule())
                 } else {
                     content.glassEffect(.clear.tint(EnjoyTheme.pageBase(for: scheme).opacity(0.28)).interactive(), in: Capsule())
                 }
@@ -399,7 +411,8 @@ private struct LoginGlass: ViewModifier {
 
     private func material(_ content: Content) -> some View {
         content
-            .background(prominent ? Material.regularMaterial : Material.thinMaterial, in: Capsule())
+            .background(prominent ? ink.opacity(0.90) : Color.clear, in: Capsule())
+            .background(.thinMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.75).allowsHitTesting(false))
             .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
     }

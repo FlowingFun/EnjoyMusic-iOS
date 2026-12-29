@@ -57,6 +57,15 @@ struct SimulatorGallery: App {
             player.currentCoverImage = UIImage(data: GalleryProtocol.artwork[1])
             player.originalAvailable = true
         }
+        player.stageArtwork = player.currentCoverImage
+        if screen.hasPrefix("library") {
+            account.favorites = GalleryProtocol.tracks
+            account.library.playlists = [UserPlaylist(id: "list", name: "山海之间", tracks: account.recent)]
+            account.library.collections = ["artist", "album", "artist", "playlist"].enumerated().map { i, kind in
+                SavedCollection(kind: kind, source: "demo", id: String(i), name: "林夏",
+                                coverUrl: GalleryProtocol.tracks[i].coverUrl, artist: nil)
+            }
+        }
         player.isPlayerPresented = screen.hasPrefix("reopen-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
     }
 

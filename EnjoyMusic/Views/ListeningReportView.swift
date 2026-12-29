@@ -3,7 +3,8 @@ import SwiftUI
 struct ListeningReportView: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme
-    @State private var period = "month"
+    @State private var periodIndex = 2
+    private var period: String { periods[periodIndex].id }
     @State private var group = 0 // 0: tracks, 1: artists, 2: albums
     @State private var report: ListeningReportResponse?
     @State private var isLoading = false
@@ -20,12 +21,7 @@ struct ListeningReportView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-                Picker("周期", selection: $period) {
-                    ForEach(periods, id: \.id) { item in
-                        Text(item.label).tag(item.id)
-                    }
-                }
-                .pickerStyle(.segmented)
+                MusicTabs(labels: periods.map { $0.label }, selection: $periodIndex)
                 .padding(.horizontal, EnjoyLayout.margin)
 
                 if isLoading && report == nil {
@@ -36,22 +32,15 @@ struct ListeningReportView: View {
                 } else if let report {
 
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("收听时长", systemImage: "headphones")
-                                    .font(EnjoyType.title)
-                                    .foregroundStyle(EnjoyTheme.ink(scheme))
-                                Text(formatHoursAndMinutes(ms: report.totals.ms))
-                                    .font(Font.title.weight(.medium).monospacedDigit())
-                                    .foregroundStyle(EnjoyTheme.ink(scheme))
-                            }
-                            .layoutPriority(1)
-                            ListeningWave()
-                                .frame(maxWidth: 108)
-                                .frame(height: 48)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                        HStack(spacing: 16) {
+                        HStack {
+                            Text(periods[periodIndex].label + "收听").font(EnjoyType.title)
+                            Spacer()
+                            Image(systemName: "headphones").enjoyIcon(.action)
+                        }.foregroundStyle(account.accentPreset.color(for: scheme))
+                        Text(Self.duration(report.totals.ms))
+                            .font(.largeTitle.weight(.medium).monospacedDigit())
+                            .minimumScaleFactor(0.68).lineLimit(1)
+                        HStack(spacing: 10) {
                             Label("\(report.totals.plays) 次播放", systemImage: "play.circle")
                             Label("\(report.totals.completed) 次完播", systemImage: "checkmark.circle")
                             Label("\(report.days) 天", systemImage: "calendar")
@@ -64,15 +53,11 @@ struct ListeningReportView: View {
                     .listeningPanel(account.accentPreset, scheme: scheme)
                     .padding(.horizontal, EnjoyLayout.margin)
 
-                    Picker("榜单维度", selection: $group) {
-                        Text("最常听歌曲").tag(0)
-                        Text("常听歌手").tag(1)
-                        Text("常听专辑").tag(2)
-                    }
-                    .pickerStyle(.segmented)
+                    MusicTabs(labels: ["常听歌曲", "歌手", "专辑"], selection: $group)
                     .padding(.horizontal, EnjoyLayout.margin)
 
                     let items = currentRanks(report)
+                    let peak = max(1, items.map(\.ms).max() ?? 0)
                     if items.isEmpty {
                         Text("该周期内暂无听歌记录")
                             .font(.subheadline)
@@ -97,7 +82,7 @@ struct ListeningReportView: View {
                                     }
                                     Spacer()
                                     VStack(alignment: .trailing, spacing: 2) {
-                                        Text(formatHoursAndMinutes(ms: item.ms))
+                                        Text(Self.duration(item.ms))
                                             .font(EnjoyType.counter)
                                         Text("\(item.plays) 次")
                                             .font(.caption2)
@@ -105,13 +90,17 @@ struct ListeningReportView: View {
                                     }
                                 }
                                 .padding(.vertical, 10)
-                                if idx < min(items.count, 30) - 1 {
-                                    Divider().padding(.leading, 36)
+                                GeometryReader { proxy in
+                                    Capsule().fill(Color.secondary.opacity(0.11))
+                                        .overlay(alignment: .leading) {
+                                            Capsule().fill(account.accentPreset.swatchColor.opacity(0.8))
+                                                .frame(width: proxy.size.width * CGFloat(max(0, item.ms)) / CGFloat(peak))
+                                        }
                                 }
+                                .frame(height: 3).padding(.leading, 42).padding(.bottom, 6)
+                                .accessibilityHidden(true)
                             }
                         }
-                        .padding(.horizontal, 14)
-                        .paperPanel(scheme)
                         .padding(.horizontal, EnjoyLayout.margin)
                     }
 
@@ -148,16 +137,10 @@ struct ListeningReportView: View {
     }
 
     private func rankNumber(_ rank: Int) -> some View {
-        let accent = account.accentPreset
-        return Text(String(rank))
-            .font(EnjoyType.counter.weight(rank <= 3 ? .semibold : .regular))
-            .foregroundStyle(rank <= 3 ? EnjoyTheme.ink(scheme) : EnjoyTheme.secondaryInk(scheme))
-            .frame(minWidth: 24, minHeight: 24)
-            .background {
-                if rank <= 3 {
-                    Circle().fill(accent.swatchColor.opacity(0.32 - Double(rank - 1) * 0.08))
-                }
-            }
+        Text(String(format: "%02d", rank))
+            .font(.title3.monospacedDigit())
+            .foregroundStyle(rank <= 3 ? account.accentPreset.color(for: scheme) : EnjoyTheme.secondaryInk(scheme))
+            .frame(minWidth: 30)
     }
 
     private func currentRanks(_ r: ListeningReportResponse) -> [ListeningRank] {
@@ -168,7 +151,7 @@ struct ListeningReportView: View {
         }
     }
 
-    private func formatHoursAndMinutes(ms: Int64) -> String {
+    static func duration(_ ms: Int64) -> String {
         let totalMinutes = Int(ms / 60000)
         if totalMinutes < 1 {
             return "\(max(0, Int(ms / 1000))) 秒"
@@ -183,6 +166,7 @@ struct ListeningReportView: View {
 
     private func load() async {
         isLoading = true
+        report = nil
         errorMessage = nil
         defer { if !Task.isCancelled { isLoading = false } }
         do {
