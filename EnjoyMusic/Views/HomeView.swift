@@ -77,6 +77,17 @@ struct HomeView: View {
             .environment(\.colorScheme, .dark)
             .padding(.top, top)
             .shadow(color: .black.opacity(0.28), radius: 5)
+            .background(alignment: .top) {
+                // Soften lettering beneath the status icons, never the whole sleeve.
+                Rectangle().fill(.ultraThinMaterial)
+                    .frame(height: top + 34)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .black.opacity(0.85), location: 0),
+                        .init(color: .black.opacity(0.72), location: 0.54),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .allowsHitTesting(false)
+            }
     }
 
     private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat) -> some View {

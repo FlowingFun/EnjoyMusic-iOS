@@ -16,13 +16,13 @@ struct LibraryView: View {
 
     @State private var creating = false
     @State private var newPlaylist = ""
-    @State private var month: ListeningReportResponse?
+    @State private var monthlyDuration: Int64?
     @State private var lastRead = Date.distantPast
 
     private func loadMonth(force: Bool = false) async {
         guard force || Date().timeIntervalSince(lastRead) > 60 else { return }
         if let value = try? await account.api.fetchListeningReport(period: "month"), !Task.isCancelled {
-            month = value
+            monthlyDuration = value.totals.ms
             lastRead = Date()
         }
     }
@@ -110,8 +110,8 @@ struct LibraryView: View {
                         HStack(spacing: EnjoyLayout.rowGap) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("听歌统计").font(.headline)
-                                if let month {
-                                    Text("本月已听 " + ListeningReportView.duration(month.totals.ms))
+                                if let monthlyDuration {
+                                    Text("本月已听 " + ListeningReportView.duration(monthlyDuration))
                                         .font(EnjoyType.metadata).foregroundStyle(.secondary)
                                 }
                             }

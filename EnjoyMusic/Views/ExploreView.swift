@@ -309,7 +309,7 @@ struct ExploreView: View {
             }
         }
         .padding(.bottom, 10)
-        .background(tone.wash.opacity(colorScheme == .dark ? 0.14 : 0.10))
+        .background { ChartWash(url: art, fallback: tone.wash) }
         .background(EnjoyTheme.pageBase(for: colorScheme))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
@@ -326,9 +326,13 @@ struct ExploreView: View {
                 .padding(.horizontal, EnjoyLayout.margin)
                 .onChange(of: filter) { _, _ in searchFocused = false }
             if filter == 0 {
-                if let first = artists.first { artistRow(first) }
+                let artist = artists.first { $0.name.localizedCaseInsensitiveCompare(trimmedQuery) == .orderedSame }
+                let albumMatch = albums.first?.name.localizedCaseInsensitiveCompare(trimmedQuery) == .orderedSame
+                if let artist { artistRow(artist) }
+                if albumMatch { albumResults(albums, all: false) }
                 if !result.tracks.isEmpty { songs(result.tracks, limit: 4) }
-                if !albums.isEmpty { albumResults(albums, all: false) }
+                if artist == nil, let first = artists.first { artistRow(first) }
+                if !albumMatch && !albums.isEmpty { albumResults(albums, all: false) }
                 if artists.isEmpty && albums.isEmpty && result.tracks.isEmpty {
                     ContentUnavailableView.search(text: trimmedQuery)
                 }
@@ -450,6 +454,41 @@ struct ExploreView: View {
             guard !Task.isCancelled else { return }
             if charts.isEmpty { chartsError = error.localizedDescription }
             else { account.showToast("榜单刷新失败，请稍后重试") }
+        }
+    }
+}
+
+// Use the same 300px transfer as the chart header. The store coalesces
+// requests; a muted fallback keeps text readable on monochrome covers.
+private struct ChartWash: View {
+    let url: URL?
+    let fallback: Color
+    @State private var tint: Color?
+
+    var body: some View {
+        LinearGradient(colors: [(tint ?? fallback).opacity(0.24), fallback.opacity(0.08)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .task(id: url) {
+                tint = nil
+                guard let url, let color = await ArtworkStore.shared.chartColor(url), !Task.isCancelled else { return }
+                tint = color
+            }
+    }
+}
+
+private extension ArtworkStore {
+    func chartColor(_ url: URL) async -> Color? {
+        guard let bitmap = await image(url, pixels: 300)?.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        return pixel.withUnsafeMutableBytes { bytes -> Color? in
+            guard let ctx = CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                                      bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.interpolationQuality = .high
+            ctx.draw(bitmap, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let rgb = bytes.bindMemory(to: UInt8.self)
+            guard Int(max(rgb[0], rgb[1], rgb[2])) - Int(min(rgb[0], rgb[1], rgb[2])) >= 22 else { return nil }
+            return Color(red: Double(rgb[0]) / 255, green: Double(rgb[1]) / 255, blue: Double(rgb[2]) / 255)
         }
     }
 }

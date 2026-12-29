@@ -77,6 +77,7 @@ struct SimulatorGallery: App {
     }
 
     private var initialTab: MainTab {
+        if screen == "search-dark" { return .explore }
         if screen.hasPrefix("library") || screen.hasPrefix("report") { return .library }
         let panel = screen.components(separatedBy: "-").first ?? ""
         if ["password", "nickname", "accent", "appearance", "cache", "logout", "settings"].contains(panel) {
@@ -184,6 +185,14 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
                              usedAt: i == 1 ? now - 86400 : nil, usedBy: i == 1 ? "summer" : nil, status: state)
             }
             data = try! JSONEncoder().encode(InviteHistory(invites: records))
+            type = "application/json"
+        case "/api/search":
+            let artist = SearchCollection(source: "demo", id: "0", name: "林夏",
+                                          coverUrl: Self.tracks[0].coverUrl, artist: nil, releaseDate: nil)
+            let album = SearchCollection(source: "demo", id: "0", name: "风停以前",
+                                         coverUrl: Self.tracks[1].coverUrl, artist: "林夏", releaseDate: nil)
+            data = try! JSONEncoder().encode(CatalogSearchResponse(tracks: Self.tracks, artists: [artist],
+                                                                  albums: [album], failedSources: nil))
             type = "application/json"
         case "/api/charts":
             data = try! JSONEncoder().encode(Self.charts)

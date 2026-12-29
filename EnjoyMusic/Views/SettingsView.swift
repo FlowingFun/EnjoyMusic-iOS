@@ -181,28 +181,28 @@ struct SettingsView: View {
                 .padding(.vertical, 6)
                 if managingAccount {
                     VStack(spacing: 0) {
-                        settingsRow(title: "昵称", icon: "person", value: account.user?.displayName ?? "设置昵称") {
+                        settingsRow(title: "昵称", value: account.user?.displayName ?? "设置昵称") {
                             nicknameInput = account.user?.nickname ?? ""
                             panel = .nickname
                         }
-                        settingsRow(title: "修改密码", icon: "lock") { panel = .password }
-                    if account.avatarImage != nil {
-                        Button("移除头像") {
-                            Task {
-                                do {
-                                    try await account.removeAvatar()
-                                } catch {
-                                    account.showToast(error.localizedDescription)
+                        settingsRow(title: "修改密码") { panel = .password }
+                        if account.avatarImage != nil {
+                            Button("移除头像") {
+                                Task {
+                                    do {
+                                        try await account.removeAvatar()
+                                    } catch {
+                                        account.showToast(error.localizedDescription)
+                                    }
                                 }
                             }
+                            .font(EnjoyType.caption)
+                            .foregroundStyle(accentColor)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(accentColor.opacity(0.12), in: Capsule())
+                            .buttonStyle(EnjoyPressStyle())
                         }
-                        .font(EnjoyType.caption)
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(accentColor.opacity(0.12), in: Capsule())
-                        .buttonStyle(EnjoyPressStyle())
-                    }
                     }
                     .transition(.opacity)
                 }
@@ -211,7 +211,7 @@ struct SettingsView: View {
                     NavigationLink {
                         InviteManagementView(scope: account.api.baseURL + "/" + String(user.id))
                     } label: {
-                        settingsLabel(title: "邀请码管理", icon: "ticket", value: nil)
+                        settingsLabel(title: "邀请码管理", value: nil)
                     }
                     .buttonStyle(EnjoyPressStyle())
                 }
@@ -235,23 +235,23 @@ struct SettingsView: View {
         }
         sectionBlock(title: "播放") {
             VStack(spacing: 0) {
-                    selectionRow("播放页样式", value: account.playerAppearance.label, panel: .appearance)
-                    selectionRow("播放页歌词", value: lyricLabel(previewLines), panel: .lyrics)
+                selectionRow("播放页样式", value: account.playerAppearance.label, panel: .appearance)
+                selectionRow("播放页歌词", value: lyricLabel(previewLines), panel: .lyrics)
 
-                    Toggle(isOn: Binding(
-                        get: { player.showsLockScreenLyrics },
-                        set: { player.showsLockScreenLyrics = $0 }
-                    )) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("锁屏歌词").font(EnjoyType.row)
-                            Text("用当前歌词替换锁屏和控制中心的歌手名，部分车载设备也会同步显示。")
-                                .font(EnjoyType.metadata)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                Toggle(isOn: Binding(
+                    get: { player.showsLockScreenLyrics },
+                    set: { player.showsLockScreenLyrics = $0 }
+                )) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("锁屏歌词").font(EnjoyType.row)
+                        Text("用当前歌词替换锁屏和控制中心的歌手名，部分车载设备也会同步显示。")
+                            .font(EnjoyType.metadata)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .tint(accentColor)
-                    .padding(.vertical, 12)
+                }
+                .tint(accentColor)
+                .padding(.vertical, 12)
             }
         }
     }
@@ -287,7 +287,7 @@ struct SettingsView: View {
     private var cacheSection: some View {
         sectionBlock(title: "音频缓存") {
             VStack(spacing: 0) {
-                settingsRow(title: "缓存上限", icon: "internaldrive", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
+                settingsRow(title: "缓存上限", value: cacheLimitMB == 0 ? "关闭" : "\(cacheLimitMB) MB") {
                     panel = .cache
                 }
 
@@ -410,14 +410,14 @@ struct SettingsView: View {
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
-    private func settingsRow(title: String, icon: String = "arrow.up.right", value: String? = nil, action: @escaping () -> Void) -> some View {
+    private func settingsRow(title: String, value: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            settingsLabel(title: title, icon: icon, value: value)
+            settingsLabel(title: title, value: value)
         }
         .buttonStyle(EnjoyPressStyle())
     }
 
-    private func settingsLabel(title: String, icon: String, value: String?) -> some View {
+    private func settingsLabel(title: String, value: String?) -> some View {
         HStack(spacing: 12) {
 
             Text(title)
