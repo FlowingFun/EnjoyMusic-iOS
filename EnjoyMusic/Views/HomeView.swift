@@ -59,7 +59,7 @@ struct HomeView: View {
                             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                         } else if let errorMessage, page == nil {
                             ContentUnavailableView {
-                                Label("首页加载失败", systemImage: "wifi.exclamationmark")
+                                Label("推荐加载失败", systemImage: "wifi.exclamationmark")
                             } description: {
                                 Text(errorMessage)
                             } actions: {
@@ -307,7 +307,7 @@ struct HomeView: View {
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             if page == nil { errorMessage = error.localizedDescription }
-            else { account.showToast("首页刷新失败，请稍后重试") }
+            else { account.showToast("推荐刷新失败，请稍后重试") }
         }
     }
 }
