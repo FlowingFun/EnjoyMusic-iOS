@@ -12,6 +12,7 @@ struct HomeView: View {
     var onOpenCollection: (CollectionRoute) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var featuredID: FeaturedAlbum.ID?
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -36,14 +37,18 @@ struct HomeView: View {
                         if !hasHero { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
                         if page == nil && errorMessage == nil {
                             if wide {
+                                let side = LandscapeAlbumCard.width(in: width, height: height)
                                 HStack(spacing: 12) {
-                                    ForEach(0..<2, id: \.self) { _ in
-                                        CoverPlaceholder().clipShape(RoundedRectangle(cornerRadius: 20))
+                                    ForEach(0..<3, id: \.self) { index in
+                                        CoverPlaceholder()
+                                            .frame(width: side, height: height)
+                                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                                            .scaleEffect(index == 1 ? 1 : 0.9)
                                     }
                                 }
-                                .frame(height: height)
-                                .padding(.horizontal, EnjoyLayout.margin)
-                                .overlay(alignment: .top) { heroHeader(0).padding(.trailing, 12) }
+                                .frame(width: width, height: height)
+                                .clipped()
+                                .overlay(alignment: .top) { heroHeader(0) }
                                 .padding(.top, 12)
                             } else {
                                 CoverPlaceholder()
@@ -111,24 +116,33 @@ struct HomeView: View {
     }
 
     private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
-        let inset = wide ? EnjoyLayout.margin : 0
-        let gap: CGFloat = wide ? 12 : 0
-        let columns: CGFloat = wide && albums.count > 1 ? 2 : 1
-        let cardWidth = max(1, (width - 2 * inset - (columns - 1) * gap) / columns)
+        let gap: CGFloat = wide ? 10 : 0
+        let cardWidth = wide ? LandscapeAlbumCard.width(in: width, height: height) : width
+        let inset = (width - cardWidth) / 2
+        let size = CGSize(width: cardWidth, height: height)
+        let current = albums.first(where: { $0.id == featuredID })?.id ?? albums.first?.id
         return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: gap) {
                 ForEach(albums) { album in
-                    Button { open(album) } label: {
+                    let focused = !wide || album.id == current
+                    Button {
+                        if focused { open(album) } else { focus(album) }
+                    } label: {
                         if wide {
-                            LandscapeAlbumCard(album: album, size: CGSize(width: cardWidth, height: height))
+                            GeometryReader { proxy in
+                                let center = proxy.frame(in: .named("home-sleeves")).midX
+                                let distance = (center - width / 2) / (cardWidth + gap)
+                                LandscapeAlbumCard(album: album, size: size, phase: max(-1, min(1, distance)))
+                            }
+                            .frame(width: cardWidth, height: height)
                         } else {
-                            FeaturedSleeve(album: album, size: CGSize(width: width, height: height),
+                            FeaturedSleeve(album: album, size: size,
                                            index: albums.firstIndex(where: { $0.id == album.id }) ?? 0, count: albums.count)
                         }
                     }
                     .buttonStyle(HeroPress(radius: wide ? 20 : 0))
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
-                    .accessibilityHint("打开专辑")
+                    .accessibilityHint(focused ? "打开专辑" : "移到中间")
                     .task(id: album.coverUrl) {
                         // LazyHStack already loads nearby cards. Do not start a
                         // second chain of image downloads for their neighbours.
@@ -140,14 +154,40 @@ struct HomeView: View {
                 }
             }
             .scrollTargetLayout()
+            // Keep the first and last stops centered. The two side previews
+            // are outside the scroll targets, with no duplicate album IDs.
+            .overlay(alignment: .leading) {
+                if wide, albums.count > 1, let last = albums.last {
+                    edgePreview(last, size: size, direction: -1, gap: gap)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if wide, albums.count > 1, let first = albums.first {
+                    edgePreview(first, size: size, direction: 1, gap: gap)
+                }
+            }
         }
         .safeAreaPadding(.horizontal, inset)
         .frame(width: width, height: height)
         .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-        .scrollPosition(id: $featuredID, anchor: .leading)
+        .scrollPosition(id: $featuredID, anchor: .center)
+        .coordinateSpace(name: "home-sleeves")
         .clipShape(EnjoyLayout.posterShape)
-        .overlay(alignment: .top) { heroHeader(wide ? 0 : top).padding(.trailing, wide ? 12 : 0) }
+        .overlay(alignment: .top) { heroHeader(wide ? 0 : top) }
         .padding(.top, wide ? 12 : 0)
+    }
+
+    private func focus(_ album: FeaturedAlbum) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { featuredID = album.id }
+    }
+
+    private func edgePreview(_ album: FeaturedAlbum, size: CGSize, direction: CGFloat, gap: CGFloat) -> some View {
+        Button { featuredID = album.id } label: {
+            LandscapeAlbumCard(album: album, size: size, phase: direction)
+        }
+        .buttonStyle(HeroPress(radius: 20))
+        .offset(x: direction * (size.width + gap))
+        .accessibilityHidden(true)
     }
 
     private struct HeroPress: ButtonStyle {
@@ -273,8 +313,14 @@ struct HomeView: View {
 }
 
 private struct LandscapeAlbumCard: View {
+    static func width(in viewport: CGFloat, height: CGFloat) -> CGFloat {
+        max(1, min(viewport * 0.46, height * 2.12))
+    }
+
     let album: FeaturedAlbum
     let size: CGSize
+    let phase: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var artwork: (url: URL, image: UIImage)?
 
@@ -282,6 +328,7 @@ private struct LandscapeAlbumCard: View {
         let url = URL(string: album.coverUrl)
         let loaded = artwork?.url == url ? artwork?.image : nil
         let image = loaded ?? url.flatMap { ArtworkStore.shared.cachedImage($0) }
+        let distance = abs(phase)
         let side = min(size.height * 0.78, size.width * 0.4)
         let inset = min(20, size.width * 0.04)
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -296,10 +343,12 @@ private struct LandscapeAlbumCard: View {
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: side * 0.08, style: .continuous))
             .shadow(color: .black.opacity(0.14), radius: 6, y: 3)
+            .scaleEffect(1 - distance * 0.14)
+            .offset(x: max(0, -phase) * (size.width - 2 * inset - side),
+                    y: max(0, phase) * max(0, 56 - (size.height - side * 0.8) / 2))
+            .zIndex(1)
 
             VStack(alignment: .leading, spacing: 0) {
-                // Either card can pass under the avatar as the shelf scrolls.
-                Spacer(minLength: 54)
                 Text(album.name)
                     .font(size.width < 330 ? .headline : .title3.bold())
                     .lineLimit(2)
@@ -311,8 +360,8 @@ private struct LandscapeAlbumCard: View {
                         .lineLimit(1)
                         .padding(.top, 5)
                 }
-                Spacer(minLength: 8)
             }
+            .opacity(max(0, 1 - distance * 2.4))
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,6 +372,10 @@ private struct LandscapeAlbumCard: View {
         .background { PosterBackground(cover: image) }
         .clipShape(shape)
         .contentShape(shape)
+        .scaleEffect(reduceMotion ? 1 : 1 - distance * 0.10)
+        .rotation3DEffect(.degrees(reduceMotion ? 0 : -13 * Double(phase)),
+                          axis: (x: 0, y: 1, z: 0), perspective: 0.38)
+        .opacity(1 - distance * 0.12)
         .task(id: url) {
             guard let url, let bitmap = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.homeCoverPixels),
                   !Task.isCancelled else { return }
