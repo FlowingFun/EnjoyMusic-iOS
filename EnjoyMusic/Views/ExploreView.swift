@@ -16,6 +16,7 @@ struct ExploreView: View {
     @State private var searchError: String?
     @State private var searchTask: Task<Void, Never>?
 
+    private static let chartPreviewCount = 8
     @State private var charts: [CatalogPage] = []
     @State private var isLoadingCharts = false
     @State private var chartsError: String?
@@ -232,7 +233,7 @@ struct ExploreView: View {
             .padding(.horizontal, EnjoyLayout.margin)
 
             if isLoadingCharts && charts.isEmpty {
-                LoadingRows().padding(.horizontal, EnjoyLayout.margin)
+                LoadingRows(count: Self.chartPreviewCount).padding(.horizontal, EnjoyLayout.margin)
             } else if let chartsError, charts.isEmpty {
                 ContentUnavailableView {
                     Label("榜单暂不可用", systemImage: "chart.bar.xaxis")
@@ -295,7 +296,7 @@ struct ExploreView: View {
             }
             .buttonStyle(EnjoyPressStyle())
             .accessibilityLabel("查看" + chart.name)
-            ForEach(chart.tracks.prefix(3).indices, id: \.self) { index in
+            ForEach(chart.tracks.prefix(Self.chartPreviewCount).indices, id: \.self) { index in
                 HStack(spacing: 8) {
                     Text(String(index + 1)).font(.callout.monospacedDigit())
                         .foregroundStyle(tone.ink(colorScheme)).frame(width: 16)

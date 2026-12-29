@@ -164,11 +164,19 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     }
 
     static let album = page(name: "风停以前", index: 0, songs: tracks)
-    static let charts = ChartsResponse(charts: [
-        page(name: "新歌榜", index: 2, songs: [tracks[2], tracks[0], tracks[3]]),
-        page(name: "热歌榜", index: 1, songs: [tracks[1], tracks[3], tracks[0]]),
-        page(name: "飙升榜", index: 3, songs: [tracks[3], tracks[1], tracks[2]])
-    ], partial: false)
+    // Keep more entries than the discovery preview to exercise its cutoff.
+    static let charts: ChartsResponse = {
+        let extra = ["回声", "夜航", "六月来信", "蓝色海岸", "远行", "晴天以后"].enumerated().map { i, title in
+            Track(source: "demo", trackId: String(i + tracks.count), title: title, artist: "林夏",
+                  artists: nil, album: "山色", albumId: "1", coverUrl: tracks[i % tracks.count].coverUrl,
+                  coverUrlLarge: nil, durationMs: 215000, rank: nil, catalog: nil)
+        }
+        return ChartsResponse(charts: [
+            page(name: "新歌榜", index: 2, songs: [tracks[2], tracks[0], tracks[3], tracks[1]] + extra),
+            page(name: "热歌榜", index: 1, songs: [tracks[1], tracks[3], tracks[0], tracks[2]] + extra),
+            page(name: "飙升榜", index: 3, songs: [tracks[3], tracks[1], tracks[2], tracks[0]] + extra)
+        ], partial: false)
+    }()
 
     override func startLoading() {
         guard let url = request.url else { return }
