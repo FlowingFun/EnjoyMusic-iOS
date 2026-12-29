@@ -466,8 +466,11 @@ private struct PlaylistsDirectoryView: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let count { Text("\(count) 首").font(.caption).foregroundStyle(.secondary) }
                 .padding(.horizontal, 3)
+            if let count {
+                Text("\(count) 首").font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 3)
+            }
         }
     }
 }
