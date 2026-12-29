@@ -11,14 +11,18 @@ struct HomeView: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
+    @State private var featuredID: FeaturedAlbum.ID?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
-            let height = min(width, max(246, geo.size.height * 0.69), 560)
             let top = geo.safeAreaInsets.top
+            let wide = width > geo.size.height
+            let height = wide
+                ? top + min(360, max(154, geo.size.height * 0.55))
+                : min(width, max(246, geo.size.height * 0.69), 560)
             let fullBleed = !(page?.featuredAlbums.isEmpty ?? (errorMessage != nil))
             ZStack {
                 EnjoyPageBackground()
@@ -46,7 +50,7 @@ struct HomeView: View {
                             .padding(.top, 80)
                         } else if let home = page {
                             if !home.featuredAlbums.isEmpty {
-                                featuredSection(home.featuredAlbums, width: width, height: height, top: top)
+                                featuredSection(home.featuredAlbums, width: width, height: height, top: top, wide: wide)
                             }
                             if !account.recent.isEmpty {
                                 recentSection
@@ -92,13 +96,14 @@ struct HomeView: View {
         }
     }
 
-    private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat) -> some View {
+    private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 0) {
                 ForEach(albums) { album in
                     Button { open(album) } label: {
                         FeaturedSleeve(album: album, size: CGSize(width: width, height: height),
-                                       index: albums.firstIndex(where: { $0.id == album.id }) ?? 0, count: albums.count)
+                                       index: albums.firstIndex(where: { $0.id == album.id }) ?? 0,
+                                       count: albums.count, landscapeTop: wide ? top : nil)
                     }
                     .buttonStyle(HeroPress())
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
@@ -117,6 +122,7 @@ struct HomeView: View {
         }
         .frame(width: width, height: height)
         .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $featuredID, anchor: .leading)
         .clipShape(EnjoyLayout.posterShape)
         .overlay(alignment: .top) { heroHeader(top) }
     }
@@ -246,7 +252,9 @@ private struct FeaturedSleeve: View {
     let size: CGSize
     let index: Int
     let count: Int
+    let landscapeTop: CGFloat?
 
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -257,6 +265,64 @@ private struct FeaturedSleeve: View {
     private var top: CGFloat { size.height < 300 ? 9 : 14 }
 
     var body: some View {
+        if let landscapeTop {
+            landscape(inset: landscapeTop)
+        } else {
+            portrait
+        }
+    }
+
+    // Keep the sleeve square. Only the small, pre-blurred backdrop fills the banner.
+    private func landscape(inset: CGFloat) -> some View {
+        let url = URL(string: album.coverUrl)
+        let cover = artwork?.url == url ? artwork?.image : nil
+        let image = cover ?? url.flatMap { ArtworkStore.shared.cachedImage($0) }
+        let height = size.height - inset
+        let side = min(height * 0.81, size.width * 0.32)
+        let ink = EnjoyTheme.ink(scheme)
+        return HStack(spacing: min(40, size.width * 0.04)) {
+            ZStack {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else {
+                    CoverPlaceholder()
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * 0.075, style: .continuous))
+            .shadow(color: .black.opacity(0.17), radius: 9, y: 5)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(album.name)
+                    .font(height < 190 ? .title3.bold() : .title.bold())
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.78)
+                if !album.artist.isEmpty {
+                    Text(album.artist).font(.body.weight(.medium)).lineLimit(1)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                }
+                if count > 1 && !typeSize.isAccessibilitySize {
+                    pager(ink).padding(.top, height < 190 ? 6 : 13)
+                }
+            }
+            .frame(maxWidth: 430, alignment: .leading)
+            .multilineTextAlignment(.leading)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .foregroundStyle(ink)
+        }
+        .padding(.leading, max(20, size.width * 0.065))
+        .padding(.trailing, max(68, size.width * 0.065))
+        .padding(.top, inset)
+        .frame(width: size.width, height: size.height)
+        .background { PosterBackground(cover: image) }
+        .contentShape(Rectangle())
+        .task(id: url) {
+            guard let url, let bitmap = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.homeCoverPixels),
+                  !Task.isCancelled else { return }
+            artwork = (url, bitmap, .fallback)
+        }
+    }
+
+    private var portrait: some View {
         let url = URL(string: album.coverUrl)
         let loaded = artwork?.url == url ? artwork : nil
         let box = CGRect(x: EnjoyLayout.margin, y: size.height - bottom - textSize.height,
@@ -284,7 +350,7 @@ private struct FeaturedSleeve: View {
                     .multilineTextAlignment(.leading)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { textSize = $0 }
                     Spacer(minLength: 0)
-                    if count > 1 && !typeSize.isAccessibilitySize { pager.padding(.leading, 12) }
+                    if count > 1 && !typeSize.isAccessibilitySize { pager(.white).padding(.leading, 12).padding(.bottom, 7) }
                 }
                 .foregroundStyle(.white)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -303,15 +369,14 @@ private struct FeaturedSleeve: View {
             }
     }
 
-    private var pager: some View {
+    private func pager(_ color: Color) -> some View {
         let start = min(max(0, index - 3), max(0, count - 7))
         return HStack(spacing: 5) {
             ForEach(start..<min(start + 7, count), id: \.self) { i in
-                Capsule().fill(.white.opacity(i == index ? 1 : 0.52))
+                Capsule().fill(color.opacity(i == index ? 1 : (landscapeTop == nil ? 0.52 : 0.28)))
                     .frame(width: i == index ? 14 : 5, height: 5)
             }
         }
-        .padding(.bottom, 7)
         .accessibilityHidden(true)
     }
 
