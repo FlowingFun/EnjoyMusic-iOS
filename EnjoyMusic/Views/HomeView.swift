@@ -331,8 +331,9 @@ private struct LandscapeAlbumCard: View {
         let distance = abs(phase)
         let side = min(size.height * 0.78, size.width * 0.4)
         let inset = min(20, size.width * 0.04)
+        let reveal = min(side * 0.4, max(16, size.width - side - 3 * inset - 106))
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        HStack(spacing: inset) {
+        HStack(spacing: inset + reveal) {
             ZStack {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFit()
@@ -343,9 +344,24 @@ private struct LandscapeAlbumCard: View {
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: side * 0.08, style: .continuous))
             .shadow(color: .black.opacity(0.14), radius: 6, y: 3)
+            .background {
+                if let image {
+                    VinylDisc()
+                        .frame(width: side * 0.94, height: side * 0.94)
+                        .overlay {
+                            Image(uiImage: image).resizable().scaledToFill()
+                                .frame(width: side * 0.39, height: side * 0.39)
+                                .clipShape(Circle())
+                        }
+                        .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                        .offset(x: side * 0.03 + reveal * (1 - distance))
+                        .opacity(max(0, 1 - distance * 2.4))
+                        .allowsHitTesting(false)
+                }
+            }
             .scaleEffect(1 - distance * 0.14)
             .offset(x: max(0, -phase) * (size.width - 2 * inset - side),
-                    y: max(0, phase) * max(0, 56 - (size.height - side * 0.8) / 2))
+                    y: distance * max(0, 58 - (size.height - side * 0.8) / 2))
             .zIndex(1)
 
             VStack(alignment: .leading, spacing: 0) {
