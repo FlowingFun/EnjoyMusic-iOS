@@ -73,21 +73,29 @@ struct HomeView: View {
     }
 
     private func heroHeader(_ top: CGFloat) -> some View {
-        PageHeading(tab: .home, onOpenProfile: onOpenProfile)
-            .environment(\.colorScheme, .dark)
-            .padding(.top, top)
-            .shadow(color: .black.opacity(0.28), radius: 5)
-            .background(alignment: .top) {
-                // Soften lettering beneath the status icons, never the whole sleeve.
-                Rectangle().fill(.ultraThinMaterial)
-                    .frame(height: top + 34)
-                    .mask(LinearGradient(stops: [
-                        .init(color: .black.opacity(0.85), location: 0),
-                        .init(color: .black.opacity(0.72), location: 0.54),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .top, endPoint: .bottom))
-                    .allowsHitTesting(false)
-            }
+        Button(action: onOpenProfile) {
+            AccountAvatar(side: EnjoyLayout.avatarSide)
+                .background(.thinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.62), lineWidth: 1))
+                .enjoyButtonTarget()
+        }
+        .buttonStyle(EnjoyPressStyle(compact: true))
+        .accessibilityLabel("个人设置")
+        .padding(.trailing, EnjoyLayout.margin - (EnjoyLayout.buttonSide - EnjoyLayout.avatarSide) / 2)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.top, top + 8)
+        .shadow(color: .black.opacity(0.28), radius: 5)
+        .background(alignment: .top) {
+            // Soften lettering beneath the status icons, never the whole sleeve.
+            Rectangle().fill(.ultraThinMaterial)
+                .frame(height: top + 34)
+                .mask(LinearGradient(stops: [
+                    .init(color: .black.opacity(0.85), location: 0),
+                    .init(color: .black.opacity(0.72), location: 0.54),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
+        }
     }
 
     private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat) -> some View {
