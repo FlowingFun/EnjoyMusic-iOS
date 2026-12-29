@@ -97,17 +97,32 @@ struct HomeView: View {
     }
 
     private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let layout = LandscapeSleeveLayout(width: width, height: height - top,
+                                           count: wide ? albums.count : 0)
+        return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 0) {
                 ForEach(albums) { album in
+                    let index = albums.firstIndex(where: { $0.id == album.id }) ?? 0
                     Button { open(album) } label: {
                         FeaturedSleeve(album: album, size: CGSize(width: width, height: height),
-                                       index: albums.firstIndex(where: { $0.id == album.id }) ?? 0,
-                                       count: albums.count, landscapeTop: wide ? top : nil)
+                                       index: index, count: albums.count, landscapeTop: wide ? top : nil,
+                                       layout: layout)
                     }
                     .buttonStyle(HeroPress())
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
                     .accessibilityHint("打开专辑")
+                    .overlay(alignment: .trailing) {
+                        if layout.previews > 0 {
+                            HStack(spacing: 14) {
+                                ForEach(0..<layout.previews, id: \.self) { offset in
+                                    let next = albums[(index + offset + 1) % albums.count]
+                                    preview(next, side: layout.previewSide)
+                                }
+                            }
+                            .padding(.top, top)
+                            .padding(.trailing, layout.edge)
+                        }
+                    }
                     .task(id: album.coverUrl) {
                         // LazyHStack already loads nearby cards. Do not start a
                         // second chain of image downloads for their neighbours.
@@ -125,6 +140,22 @@ struct HomeView: View {
         .scrollPosition(id: $featuredID, anchor: .leading)
         .clipShape(EnjoyLayout.posterShape)
         .overlay(alignment: .top) { heroHeader(top) }
+    }
+
+    private func preview(_ album: FeaturedAlbum, side: CGFloat) -> some View {
+        Button { open(album) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                CoverImage(url: URL(string: album.coverUrl), cornerRadius: side * 0.08, side: side)
+                    .shadow(color: .black.opacity(0.14), radius: 6, y: 3)
+                Text(album.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            }
+            .frame(width: side, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
+        .accessibilityHint("打开专辑")
     }
 
     private struct HeroPress: ButtonStyle {
@@ -247,12 +278,29 @@ struct HomeView: View {
     }
 }
 
+private struct LandscapeSleeveLayout {
+    let previews: Int
+    let previewSide: CGFloat
+    let edge: CGFloat
+    var trailing: CGFloat { edge + CGFloat(previews) * (previewSide + 14) }
+
+    init(width: CGFloat, height: CGFloat, count: Int) {
+        edge = max(70, width * 0.065)
+        previewSide = min(148, height * 0.52, width * 0.14)
+        // Reserve space for the account button and at least a short title.
+        let free = width - edge - min(height * 0.81, width * 0.32) - width * 0.09
+        previews = count > 2 && free >= 180 + 2 * (previewSide + 14) ? 2
+            : count > 1 && free >= 125 + previewSide + 14 ? 1 : 0
+    }
+}
+
 private struct FeaturedSleeve: View {
     let album: FeaturedAlbum
     let size: CGSize
     let index: Int
     let count: Int
     let landscapeTop: CGFloat?
+    let layout: LandscapeSleeveLayout
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -304,13 +352,13 @@ private struct FeaturedSleeve: View {
                     pager(ink).padding(.top, height < 190 ? 6 : 13)
                 }
             }
-            .frame(maxWidth: 430, alignment: .leading)
+            .frame(maxWidth: layout.previews > 0 ? .infinity : 430, alignment: .leading)
             .multilineTextAlignment(.leading)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .foregroundStyle(ink)
         }
-        .padding(.leading, max(20, size.width * 0.065))
-        .padding(.trailing, max(68, size.width * 0.065))
+        .padding(.leading, max(20, size.width * 0.05))
+        .padding(.trailing, layout.trailing)
         .padding(.top, inset)
         .frame(width: size.width, height: size.height)
         .background { PosterBackground(cover: image) }
