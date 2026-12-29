@@ -12,13 +12,13 @@ struct SimulatorGallery: App {
         URLProtocol.registerClass(GalleryProtocol.self)
         account = AccountStore()
         player = PlaybackEngine()
-        account.settings.accentColor = (screen == "home" || (screen.hasPrefix("settings") && screen.hasSuffix("-dark"))) ? "blue" : "imac_purple"
+        account.settings.accentColor = (screen == "home" || screen.hasPrefix("settings")) ? "blue" : "imac_purple"
         if screen.hasPrefix("login") { return }
         if screen.hasPrefix("invites") {
             KeychainStore.saveInviteCodes(["A3kveX": "Demo_Invite_For_Previews"], scope: "gallery")
         }
         APIClient.shared.baseURL = "https://gallery.invalid"
-        account.user = UserProfile(id: 1, username: "demo", role: screen == "settings" || screen.hasPrefix("invites") ? "superadmin" : "user", nickname: "小满")
+        account.user = UserProfile(id: 1, username: "demo", role: screen.hasPrefix("settings") || screen.hasPrefix("invites") ? "superadmin" : "user", nickname: "小满")
         if screen.hasPrefix("home") || screen.hasPrefix("recommend") || screen == "settings-account" {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
         }
