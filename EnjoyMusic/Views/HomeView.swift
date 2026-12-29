@@ -316,25 +316,43 @@ private struct FeaturedSleeve: View {
     }
 
     private func captionBand(_ glass: CaptionGlass) -> some View {
-        let alpha = opaque ? 1 : min(0.9, glass.opacity + (contrast == .increased ? 0.12 : 0))
+        let alpha = min(0.9, glass.opacity + (contrast == .increased ? 0.12 : 0))
+        let fade = min(108, size.height * 0.25)
+        let textStart = fade / (fade + textSize.height + bottom)
+        let textEnd = min(1, (EnjoyLayout.margin + textSize.width + 8) / max(1, size.width))
         func tint(_ rgb: CaptionGlass.RGB) -> Color {
-            Color(red: rgb.x / 255, green: rgb.y / 255, blue: rgb.z / 255).opacity(alpha)
+            Color(red: rgb.x / 255, green: rgb.y / 255, blue: rgb.z / 255)
         }
+        let underTitle = glass.left + (glass.right - glass.left) * Double(textEnd)
+        // Keep the sampled contrast through the last letter. A short title
+        // shouldn't shade the entire width as strongly as the text itself.
+        let colors = LinearGradient(stops: [
+            .init(color: tint(glass.left), location: 0),
+            .init(color: tint(underTitle), location: textEnd),
+            .init(color: tint(glass.right).opacity(opaque || contrast == .increased ? 1 : 0.68), location: 1)
+        ], startPoint: .leading, endPoint: .trailing)
         return ZStack {
             if !opaque {
-                Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark).opacity(0.58)
+                // Frost only the foreground near the lower edge. Starting
+                // the blur later than the tint avoids a straight horizontal seam.
+                Rectangle().fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .clear, location: textStart * 0.45),
+                        .init(color: .black.opacity(0.12), location: textStart),
+                        .init(color: .black.opacity(0.46), location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
             }
-            LinearGradient(colors: [tint(glass.left), tint(glass.right)],
-                           startPoint: .leading, endPoint: .trailing)
+            colors.mask(LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black.opacity(alpha * 0.07), location: textStart * 0.20),
+                .init(color: .black.opacity(alpha * 0.40), location: textStart * 0.50),
+                .init(color: .black.opacity(alpha * 0.83), location: textStart * 0.80),
+                .init(color: .black.opacity(opaque ? 1 : alpha), location: textStart),
+                .init(color: .black.opacity(opaque ? 1 : alpha + 0.08), location: 1)
+            ], startPoint: .top, endPoint: .bottom))
         }
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 22)
-                Color.black
-            }
-        }
-        .padding(.top, -18)
+        .padding(.top, top - fade)
         .allowsHitTesting(false)
     }
 }
