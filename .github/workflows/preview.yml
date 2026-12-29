@@ -50,6 +50,8 @@ jobs:
           xcodebuild -version
           if [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-settings" ]]; then
             bash scripts/simulator-gallery.sh settings settings-bottom settings-dark settings-bottom-dark settings-account settings-large settings-wide library-light
+          elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves-landscape* ]]; then
+            bash scripts/simulator-gallery.sh home-wide home-long-wide home-large-wide home-dark-wide home immersive lyrics
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-captions" ]]; then
             bash scripts/simulator-gallery.sh home artist home-long home-dark artist-dark artist-pull home-large home-wide
           elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves* ]]; then

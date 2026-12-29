@@ -11,15 +11,21 @@ struct HomeView: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var featuredID: FeaturedAlbum.ID?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
-            let height = min(width, max(246, geo.size.height * 0.69), 560)
+            let wide = width > geo.size.height
+            let height = wide
+                ? min(298, max(typeSize.isAccessibilitySize ? 218 : 156, geo.size.height * 0.48))
+                : min(width, max(246, geo.size.height * 0.69), 560)
             let top = geo.safeAreaInsets.top
-            let fullBleed = !(page?.featuredAlbums.isEmpty ?? (errorMessage != nil))
+            let hasHero = !(page?.featuredAlbums.isEmpty ?? (errorMessage != nil))
+            let fullBleed = hasHero && !wide
             ZStack {
                 EnjoyPageBackground()
 
@@ -27,12 +33,24 @@ struct HomeView: View {
                     // Keep the four shelves and their horizontal positions mounted.
                     // Each shelf still creates only the cards near its viewport.
                     VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-                        if !fullBleed { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
+                        if !hasHero { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
                         if page == nil && errorMessage == nil {
-                            CoverPlaceholder()
-                                .frame(width: width, height: height)
-                                .clipShape(EnjoyLayout.posterShape)
-                                .overlay(alignment: .top) { heroHeader(top) }
+                            if wide {
+                                HStack(spacing: 12) {
+                                    ForEach(0..<2, id: \.self) { _ in
+                                        CoverPlaceholder().clipShape(RoundedRectangle(cornerRadius: 20))
+                                    }
+                                }
+                                .frame(height: height)
+                                .padding(.horizontal, EnjoyLayout.margin)
+                                .overlay(alignment: .top) { heroHeader(0).padding(.trailing, 12) }
+                                .padding(.top, 12)
+                            } else {
+                                CoverPlaceholder()
+                                    .frame(width: width, height: height)
+                                    .clipShape(EnjoyLayout.posterShape)
+                                    .overlay(alignment: .top) { heroHeader(top) }
+                            }
                             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                         } else if let errorMessage, page == nil {
                             ContentUnavailableView {
@@ -46,7 +64,7 @@ struct HomeView: View {
                             .padding(.top, 80)
                         } else if let home = page {
                             if !home.featuredAlbums.isEmpty {
-                                featuredSection(home.featuredAlbums, width: width, height: height, top: top)
+                                featuredSection(home.featuredAlbums, width: width, height: height, top: top, wide: wide)
                             }
                             if !account.recent.isEmpty {
                                 recentSection
@@ -92,15 +110,23 @@ struct HomeView: View {
         }
     }
 
-    private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 0) {
+    private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
+        let inset = wide ? EnjoyLayout.margin : 0
+        let gap: CGFloat = wide ? 12 : 0
+        let columns: CGFloat = wide && albums.count > 1 ? 2 : 1
+        let cardWidth = max(1, (width - 2 * inset - (columns - 1) * gap) / columns)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: gap) {
                 ForEach(albums) { album in
                     Button { open(album) } label: {
-                        FeaturedSleeve(album: album, size: CGSize(width: width, height: height),
-                                       index: albums.firstIndex(where: { $0.id == album.id }) ?? 0, count: albums.count)
+                        if wide {
+                            LandscapeAlbumCard(album: album, size: CGSize(width: cardWidth, height: height))
+                        } else {
+                            FeaturedSleeve(album: album, size: CGSize(width: width, height: height),
+                                           index: albums.firstIndex(where: { $0.id == album.id }) ?? 0, count: albums.count)
+                        }
                     }
-                    .buttonStyle(HeroPress())
+                    .buttonStyle(HeroPress(radius: wide ? 20 : 0))
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
                     .accessibilityHint("打开专辑")
                     .task(id: album.coverUrl) {
@@ -115,16 +141,21 @@ struct HomeView: View {
             }
             .scrollTargetLayout()
         }
+        .safeAreaPadding(.horizontal, inset)
         .frame(width: width, height: height)
-        .scrollTargetBehavior(.paging)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+        .scrollPosition(id: $featuredID, anchor: .leading)
         .clipShape(EnjoyLayout.posterShape)
-        .overlay(alignment: .top) { heroHeader(top) }
+        .overlay(alignment: .top) { heroHeader(wide ? 0 : top).padding(.trailing, wide ? 12 : 0) }
+        .padding(.top, wide ? 12 : 0)
     }
 
     private struct HeroPress: ButtonStyle {
+        let radius: CGFloat
         func makeBody(configuration: Configuration) -> some View {
             configuration.label.overlay {
-                Color.white.opacity(configuration.isPressed ? 0.09 : 0).allowsHitTesting(false)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(.white.opacity(configuration.isPressed ? 0.09 : 0)).allowsHitTesting(false)
             }
         }
     }
@@ -237,6 +268,65 @@ struct HomeView: View {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             if page == nil { errorMessage = error.localizedDescription }
             else { account.showToast("首页刷新失败，请稍后重试") }
+        }
+    }
+}
+
+private struct LandscapeAlbumCard: View {
+    let album: FeaturedAlbum
+    let size: CGSize
+    @Environment(\.colorScheme) private var scheme
+    @State private var artwork: (url: URL, image: UIImage)?
+
+    var body: some View {
+        let url = URL(string: album.coverUrl)
+        let loaded = artwork?.url == url ? artwork?.image : nil
+        let image = loaded ?? url.flatMap { ArtworkStore.shared.cachedImage($0) }
+        let side = min(size.height * 0.78, size.width * 0.4)
+        let inset = min(20, size.width * 0.04)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        HStack(spacing: inset) {
+            ZStack {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else {
+                    CoverPlaceholder()
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * 0.08, style: .continuous))
+            .shadow(color: .black.opacity(0.14), radius: 6, y: 3)
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Either card can pass under the avatar as the shelf scrolls.
+                Spacer(minLength: 54)
+                Text(album.name)
+                    .font(size.width < 330 ? .headline : .title3.bold())
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                if !album.artist.isEmpty {
+                    Text(album.artist)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                        .lineLimit(1)
+                        .padding(.top, 5)
+                }
+                Spacer(minLength: 8)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, inset)
+        .frame(width: size.width, height: size.height)
+        .foregroundStyle(EnjoyTheme.ink(scheme))
+        .background { PosterBackground(cover: image) }
+        .clipShape(shape)
+        .contentShape(shape)
+        .task(id: url) {
+            guard let url, let bitmap = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.homeCoverPixels),
+                  !Task.isCancelled else { return }
+            artwork = (url, bitmap)
         }
     }
 }

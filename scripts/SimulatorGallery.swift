@@ -73,8 +73,17 @@ struct SimulatorGallery: App {
         if screen == "recommend-options" {
             return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: [], playlists: [])
         }
-        if screen == "home-long" || screen == "home-large" || screen == "home-dark" {
-            let cover = screen == "home-dark" ? 3 : 2
+        if screen.hasPrefix("home") && screen.hasSuffix("-wide") {
+            let first = screen == "home-wide" ? "风停以前" : "风停以前 / Before the Wind Falls Silent"
+            let names = [first, "红色日记", "落日以后", "白色花园"]
+            let albums = names.enumerated().map { index, name in
+                FeaturedAlbum(source: "demo", id: String(index), name: name, artist: "林夏",
+                              coverUrl: "https://gallery.invalid/\(index)")
+            }
+            return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: albums, playlists: [])
+        }
+        if screen.hasPrefix("home-long") || screen.hasPrefix("home-large") || screen.hasPrefix("home-dark") {
+            let cover = screen.hasPrefix("home-dark") ? 3 : 2
             let first = FeaturedAlbum(source: "demo", id: "0", name: "风停以前 / Before the Wind Falls Silent",
                                       artist: "林夏", coverUrl: "https://gallery.invalid/\(cover)")
             let albums = [first] + Array(GalleryProtocol.home.featuredAlbums.dropFirst())
@@ -108,8 +117,8 @@ struct SimulatorGallery: App {
                         .environment(player)
                 }
             }
-                .dynamicTypeSize(screen.hasSuffix("-large") ? .accessibility1 : .large)
-                .preferredColorScheme((screen == "library" || screen.hasSuffix("-dark")) ? .dark : .light)
+                .dynamicTypeSize(screen.contains("-large") ? .accessibility1 : .large)
+                .preferredColorScheme((screen == "library" || screen.contains("-dark")) ? .dark : .light)
                 .task {
                     if screen.hasSuffix("-wide"), let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
                         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
