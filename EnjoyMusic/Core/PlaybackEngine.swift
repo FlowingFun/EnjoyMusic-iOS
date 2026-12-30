@@ -317,6 +317,7 @@ final class PlaybackEngine {
     private var stallTask: Task<Void, Never>?
     private var failedEndObserver: NSObjectProtocol?
     private var recoveries = 0
+    private var reconnectGeneration: Int?
     private var playGeneration: Int = 0
     private var lastProgressSyncAt: Date = .distantPast
     private var requestedArtworkURL: URL?
@@ -340,6 +341,10 @@ final class PlaybackEngine {
                 guard (self.expensive, self.constrained, self.offline) != values else { return }
                 (self.expensive, self.constrained, self.offline) = values
                 self.discardPreparation()
+                if !self.offline, let gen = self.reconnectGeneration {
+                    self.reconnectGeneration = nil
+                    self.recoverPlayback(gen)
+                }
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "playback.network"))
@@ -541,6 +546,10 @@ final class PlaybackEngine {
             startTrack(track, seekSeconds: currentTime, autoPlay: true)
             return
         }
+        if player.currentItem?.status == .unknown {
+            watchBuffer(playGeneration)
+            return
+        }
         guard player.currentItem?.status == .readyToPlay, !isPlaying,
               player.timeControlStatus == .paused else { return }
         activateAudioSession()
@@ -548,6 +557,7 @@ final class PlaybackEngine {
     }
 
     private func pauseOutput() {
+        reconnectGeneration = nil
         stallTask?.cancel()
         endBlend()
         finishHandoff()
@@ -989,6 +999,7 @@ final class PlaybackEngine {
                           prepared: prepared != nil, writer: writer)
         } catch {
             guard gen == playGeneration else { return }
+            if offline, recordedCurrentTrack, recoverPlayback(gen) { return }
             if wantOriginal && !Task.isCancelled {
                 quality = .standard
                 note("无损请求失败，重试标准音质")
@@ -1010,7 +1021,15 @@ final class PlaybackEngine {
     // A fresh ticket also gives a failed custom loader a native fallback.
     @discardableResult
     private func recoverPlayback(_ gen: Int) -> Bool {
-        guard gen == playGeneration, shouldResume, let track = currentTrack, !offline, recoveries < 2 else { return false }
+        guard gen == playGeneration, shouldResume, let track = currentTrack, recoveries < 2 else { return false }
+        if offline {
+            reconnectGeneration = gen
+            isPlaying = false
+            isLoading = true
+            lastTickAt = nil
+            updateNowPlayingInfo()
+            return true
+        }
         recoveries += 1
         let position = pendingSeek.seconds ?? currentTime
         note("网络播放恢复 · 第\(recoveries)次")
@@ -1023,17 +1042,13 @@ final class PlaybackEngine {
         stallTask?.cancel()
         stallTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
-            while let self, gen == self.playGeneration, self.shouldResume,
-                  self.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
-                if !self.offline {
-                    if !self.recoverPlayback(gen) {
-                        self.setPlaying(false)
-                        self.isLoading = false
-                        self.statusMessage = "网络不稳定，点播放继续"
-                    }
-                    return
-                }
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let self, !Task.isCancelled, gen == self.playGeneration, self.shouldResume,
+                  self.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate ||
+                  self.player?.currentItem?.status == .unknown else { return }
+            if !self.recoverPlayback(gen) {
+                self.setPlaying(false)
+                self.isLoading = false
+                self.statusMessage = "网络不稳定，点播放继续"
             }
         }
     }
@@ -1060,6 +1075,9 @@ final class PlaybackEngine {
                 guard let self, gen == self.playGeneration else { return }
                 switch status {
                 case .readyToPlay:
+                    if self.player?.timeControlStatus != .waitingToPlayAtSpecifiedRate {
+                        self.stallTask?.cancel()
+                    }
                     if itemSeconds.isFinite && itemSeconds > 0 {
                         self.duration = itemSeconds
                     }
@@ -1094,7 +1112,7 @@ final class PlaybackEngine {
                         guard gen == self.playGeneration else { return }
                         self.discardPreparation()
                         self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.shouldResume, preserveMetadata: true)
-                    } else if !wasOriginal && self.recoverPlayback(gen) {
+                    } else if (self.offline || !wasOriginal) && self.recoverPlayback(gen) {
                         return
                     } else if prepared {
                         // A server-side replacement may invalidate even a fresh ticket.
@@ -1124,10 +1142,13 @@ final class PlaybackEngine {
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
                 guard self.player?.timeControlStatus == controlStatus else { return }
-                self.stallTask?.cancel()
+                if controlStatus != .paused || self.player?.currentItem?.status != .unknown {
+                    self.stallTask?.cancel()
+                }
                 switch controlStatus {
                 case .playing:
                     guard self.shouldResume else { self.player?.pause(); return }
+                    self.reconnectGeneration = nil
                     self.finishHandoff()
                     self.consecutiveFailures = 0
                     if !self.recordedCurrentTrack {
@@ -1158,6 +1179,7 @@ final class PlaybackEngine {
         }
 
         if !url.isFileURL {
+            if shouldResume && item.status == .unknown { watchBuffer(gen) }
             failedEndObserver = addNonisolatedNotificationObserver(name: .AVPlayerItemFailedToPlayToEndTime, object: item) { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.playGeneration == gen, self.shouldResume else { return }
@@ -1198,6 +1220,7 @@ final class PlaybackEngine {
     }
 
     private func stopPlayer(retainOutput: Bool = false) {
+        reconnectGeneration = nil
         removeMixBoundary()
         if !retainOutput {
             endBlend()
