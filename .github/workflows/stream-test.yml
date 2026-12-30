@@ -1,0 +1,21 @@
+name: Offline streaming regression
+on:
+  push:
+    branches: [codex/stream-test-169]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26-intel
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
+          sed -n '1,5p;/^final class PlaybackStream:/,$p' EnjoyMusic/Core/AudioCacheManager.swift > Stream.swift
+          swiftc -swift-version 6 Stream.swift EnjoyMusic/Core/Models.swift scripts/StreamTest.swift -o stream
+          python3 -u scripts/SilentTest.py &
+          sleep 1
+          ./stream
