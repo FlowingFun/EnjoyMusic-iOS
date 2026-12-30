@@ -48,11 +48,22 @@ final class PlaybackEngine {
     var fadeLength = UserDefaults.standard.double(forKey: "mixLength") {
         didSet { UserDefaults.standard.set(fadeLength, forKey: "mixLength"); discardPreparation() }
     }
+    private(set) var profile: AudioProfile?
+    var normalize = UserDefaults.standard.bool(forKey: "normalizeAudio") {
+        didSet {
+            UserDefaults.standard.set(normalize, forKey: "normalizeAudio")
+            if outgoing == nil { player?.volume = outputGain }
+        }
+    }
+    private var outputGain: Float { normalize ? (profile?.gain ?? 1) : 1 }
     var networkLabel: String { offline ? "离线" : constrained ? "低数据模式" : expensive ? "蜂窝或热点" : "常规网络" }
     private func wantsOriginal(_ track: Track) -> Bool {
-        !offline && !constrained && (expensive ? cellularLossless : wifiLossless)
+        !offline && !constrained && access?.original != false && (expensive ? cellularLossless : wifiLossless)
             && !downloads.contains { $0.track.id == track.id }
     }
+    private var takeoverDeadline: Date?
+    private var mixRequest: Task<Void, Never>?
+    private(set) var radio = false
     private var sleepTask: Task<Void, Never>?
     private(set) var sleepLabel = "关闭"
     private var stopAtEnd = false
@@ -171,6 +182,7 @@ final class PlaybackEngine {
         let offset: Int64
         let originalAvailable: Bool
         let lossless: Bool
+        let profile: AudioProfile?
         var overlap: Double
     }
     private var outgoing: AVPlayer?
@@ -188,6 +200,27 @@ final class PlaybackEngine {
 
     private var offlineOwner: String? {
         accountStore?.user.map { api.baseURL + "/" + String($0.id) }
+    }
+    private(set) var access: AudioAccess?
+    private var accessKey: String { "offlineAccess." + (offlineOwner ?? "") }
+    var canReadDownloads: Bool {
+        guard offlineOwner != nil else { return false }
+        let age = Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: accessKey)
+        return age >= 0 && age < 7 * 86400
+    }
+    func reportAccessIssue() { accountStore?.showToast("请联网更新离线授权，或联系管理员检查权限") }
+    func verifyAccess() async {
+        guard let owner = offlineOwner, let token = api.token else { return }
+        do {
+            let values: [AudioAccess] = try await api.send(path: "/api/account/audio-access")
+            guard token == api.token, owner == offlineOwner, let policy = values.first,
+                  accountStore?.user?.id == policy.id else { return }
+            access = policy
+            UserDefaults.standard.set(policy.limit > 0 ? Date().timeIntervalSince1970 : 0, forKey: accessKey)
+            if policy.limit == 0 { cancelDownload(); discardPreparation() }
+        } catch let e as APIError where e.status == 401 {
+            if token == api.token { UserDefaults.standard.removeObject(forKey: accessKey) }
+        } catch { /* Offline use is bounded by the previous successful check. */ }
     }
     private(set) var downloads: [OfflineLibrary.Entry] = []
     private(set) var savingID: String?
@@ -218,6 +251,7 @@ final class PlaybackEngine {
                 guard owner == offlineOwner, api.token == token else { throw CancellationError() }
                 try await OfflineLibrary.shared.save(owner, track: track, response: response, url: url, token: token, lyrics: lines, cover: cover)
                 await refreshDownloads()
+                await verifyAccess()
                 if !Task.isCancelled { accountStore?.showToast("已下载到音乐库") }
             } catch let error as APIError {
                 if !Task.isCancelled { accountStore?.showToast(error.localizedDescription) }
@@ -276,6 +310,7 @@ final class PlaybackEngine {
         replaceQueue(saved.tracks, startIndex: saved.index, restored: saved.playbackOrder)
         accountStore?.acceptQueue()
         startTrack(track, seekSeconds: Double(position) / 1000, autoPlay: true)
+        takeoverDeadline = Date().addingTimeInterval(30)
         syncRemoteNavigation()
     }
 
@@ -296,6 +331,8 @@ final class PlaybackEngine {
     }
 
     func resetOnLogout() {
+        radio = false
+        mixRequest?.cancel()
         sleepAfter(0)
         diagnostics = []
         playGeneration += 1
@@ -306,6 +343,7 @@ final class PlaybackEngine {
         savingTask = nil
         savingID = nil
         downloads = []
+        access = nil
         updatingFavorites.removeAll()
         discardPreparation()
         finishHandoff()
@@ -338,6 +376,8 @@ final class PlaybackEngine {
     // MARK: - Playback Controls
 
     func replaceQueue(_ tracks: [Track], startIndex: Int, restored: PlaybackOrder? = nil) {
+        radio = false
+        mixRequest?.cancel()
         queue = tracks
         currentIndex = max(0, min(startIndex, tracks.count - 1))
         order = restored ?? PlaybackOrder(mode: playMode, count: tracks.count, current: currentIndex)
@@ -365,7 +405,7 @@ final class PlaybackEngine {
         syncQueueToAccount(positionMs: 0)
     }
 
-    func enqueue(_ tracks: [Track]) {
+    func enqueue(_ tracks: [Track], silent: Bool = false) {
         var known = Set(queue.map(\.id))
         let fresh = tracks.filter { known.insert($0.id).inserted }
         guard !fresh.isEmpty else { accountStore?.showToast("已在播放队列中"); return }
@@ -376,7 +416,7 @@ final class PlaybackEngine {
         queue += fresh
         order = PlaybackOrder(mode: playMode, count: queue.count, current: currentIndex, saved: indices)
         syncQueueToAccount(positionMs: Int64(currentTime * 1000))
-        accountStore?.showToast("已添加到队尾")
+        if !silent { accountStore?.showToast("已添加到队尾") }
     }
 
     func moveQueue(_ index: Int, to target: Int) {
@@ -485,6 +525,7 @@ final class PlaybackEngine {
             preparation?.ready = nil
         }
         startTrack(queue[next], seekSeconds: 0, autoPlay: resume, ready: ready)
+        extendRadio()
         syncQueueToAccount(positionMs: 0)
     }
 
@@ -537,6 +578,8 @@ final class PlaybackEngine {
     }
 
     func cycleMode() {
+        radio = false
+        mixRequest?.cancel()
         discardPreparation()
         order = PlaybackOrder(mode: playMode.next(), count: queue.count, current: currentIndex)
         consecutiveFailures = 0
@@ -590,6 +633,7 @@ final class PlaybackEngine {
         failures: Int = 0,
         ready: ReadyTrack? = nil
     ) {
+        takeoverDeadline = nil
         started = .now
         intent = autoPlay ? .play : .paused
         pendingSeek = PlaybackSeek()
@@ -625,6 +669,7 @@ final class PlaybackEngine {
 
         endBlend()
         let previous = player
+        profile = nil
         stopPlayer(retainOutput: ready != nil)
         updateNowPlayingInfo()
 
@@ -638,6 +683,7 @@ final class PlaybackEngine {
             discardPreparation()
             sourceOffsetMs = ready.offset
             originalAvailable = ready.originalAvailable
+            profile = ready.profile
             quality = ready.lossless ? .original : .standard
             if let previous, previous !== ready.player {
                 beginBlend(previous, into: ready.player, seconds: ready.overlap)
@@ -657,10 +703,12 @@ final class PlaybackEngine {
         fadeTask = nil
         outgoing?.pause()
         outgoing = nil
-        player?.volume = 1
+        player?.volume = outputGain
     }
 
     private func beginBlend(_ from: AVPlayer, into to: AVPlayer, seconds: Double) {
+        let originalGain = from.volume
+        let incomingGain = outputGain
         outgoing = from
         to.volume = 0
         fadeTask = Task { [weak self] in
@@ -670,15 +718,15 @@ final class PlaybackEngine {
                 let progress = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
                 if progress >= seconds || to.timeControlStatus == .paused && progress > 0.6 { break }
                 let (old, new) = MixTiming.levels(progress / seconds)
-                from.volume = old
-                to.volume = new
+                from.volume = old * originalGain
+                to.volume = new * incomingGain
                 try? await Task.sleep(for: .milliseconds(32))
             }
             if !Task.isCancelled { self?.endBlend() }
         }
     }
 
-    private func stage(_ url: URL, offset: Int64, original: Bool) async {
+    private func stage(_ url: URL, offset: Int64, original: Bool, analysis: AudioProfile?) async {
         guard !Task.isCancelled, transition != .normal, let active = player as? AVQueuePlayer,
               let current = active.currentItem else { return }
         let item = AudioVault.item(url)
@@ -693,10 +741,13 @@ final class PlaybackEngine {
             target = AVQueuePlayer(items: [item])
             target.actionAtItemEnd = .pause
         }
+        let lossless = preparation?.original == true
         preparation?.ready = ReadyTrack(player: target, item: item, url: url, offset: offset,
-                                       originalAvailable: original, lossless: preparation?.original == true,
+                                       originalAvailable: original, lossless: lossless, profile: analysis,
                                        overlap: transition == .blend ? (fadeLength > 0 ? fadeLength : 4) : 3)
-        if transition == .auto, let old = AudioVault.localURL(current),
+        if transition == .auto, let a = profile?.tailBeat, let b = analysis?.headBeat {
+            preparation?.ready?.overlap = MixTiming.overlap(outgoing: a, incoming: b)
+        } else if transition == .auto, let old = AudioVault.localURL(current),
            old.isFileURL, url.isFileURL {
             let seconds = await Task.detached(priority: .utility) {
                 MixTiming.overlap(outgoing: AudioVault.beat(old, tail: true), incoming: AudioVault.beat(url, tail: false))
@@ -731,8 +782,8 @@ final class PlaybackEngine {
         let owner = offlineOwner
         preparation = Preparation(id: next.id, user: user, original: original)
         prepareTask = Task(priority: .utility) { [weak self, api] in
-            if !original, let owner, let (entry, file) = await OfflineLibrary.shared.local(owner, next.id) {
-                if !Task.isCancelled { await self?.stage(file, offset: entry.offset, original: entry.originalAvailable) }
+            if !original, self?.canReadDownloads == true, let owner, let (entry, file) = await OfflineLibrary.shared.local(owner, next.id) {
+                if !Task.isCancelled { await self?.stage(file, offset: entry.offset, original: entry.originalAvailable, analysis: entry.analysis) }
                 return
             }
             guard !Task.isCancelled, let result = try? await api.fetchPlayback(source: next.source, trackId: next.trackId,
@@ -744,7 +795,7 @@ final class PlaybackEngine {
             let cached = original ? nil : await AudioCacheManager.shared.cachedFileURL(userId: user, trackKey: track.id, streamId: result.streamId)
             guard !Task.isCancelled, let url = cached ?? (try? api.audioURL(track: track, streamId: result.streamId,
                 ticket: result.audioTicket, originalQuality: original)) else { return }
-            await self?.stage(url, offset: result.lyricOffsetMs ?? 0, original: result.originalAvailable ?? false)
+            await self?.stage(url, offset: result.lyricOffsetMs ?? 0, original: result.originalAvailable ?? false, analysis: result.analysis)
         }
     }
 
@@ -760,10 +811,11 @@ final class PlaybackEngine {
         guard gen == playGeneration else { return }
         var wantOriginal = (quality == .original)
         do {
-            if !wantOriginal, let owner = offlineOwner,
+            if !wantOriginal, canReadDownloads, let owner = offlineOwner,
                let (entry, file) = await OfflineLibrary.shared.local(owner, track.id) {
                 guard gen == playGeneration, owner == offlineOwner else { return }
                 discardPreparation()
+                profile = entry.analysis
                 sourceOffsetMs = entry.offset
                 originalAvailable = entry.originalAvailable
                 mountAVPlayer(url: file, gen: gen, wasOriginal: false, track: track, prepared: false)
@@ -799,6 +851,7 @@ final class PlaybackEngine {
             if let ms = response.durationMs, ms > 0 {
                 duration = Double(ms) / 1000.0
             }
+            profile = response.analysis
             sourceOffsetMs = response.lyricOffsetMs ?? 0
             updateActiveLyric()
             originalAvailable = response.originalAvailable ?? wantOriginal
@@ -866,6 +919,11 @@ final class PlaybackEngine {
         avPlayer.actionAtItemEnd = .pause
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         self.player = avPlayer
+        if outgoing == nil { avPlayer.volume = outputGain }
+        if transition == .auto, pendingSeek.seconds == nil, let silence = profile?.silenceMs,
+           (350...8000).contains(silence), currentTime < 0.2 {
+            pendingSeek.request(Double(silence - 120) / 1000, duration: duration)
+        }
         rebuildLyricObserver()
 
         itemStatusObserver = observePlayerItemStatus(item) { [weak self] status, itemSeconds, errMessage in
@@ -975,11 +1033,12 @@ final class PlaybackEngine {
                     self.currentTime = sec
                     self.updateLyricFromClock()
                     self.prepareNextIfNeeded()
+                    let tail = self.transition == .auto ? min(5.0, Double(self.profile?.trailingMs ?? 0) / 1000) : 0
                     if let ready = self.preparation?.ready, ready.player !== self.player,
                        self.shouldResume, self.isPlaying, ready.item.status == .readyToPlay,
-                       self.duration > 2 * ready.overlap, self.duration - sec <= ready.overlap,
+                       self.duration > 2 * ready.overlap, self.duration - sec - tail <= ready.overlap,
                        self.duration > sec {
-                        self.preparation?.ready?.overlap = max(0.1, self.duration - sec)
+                        self.preparation?.ready?.overlap = max(0.1, self.duration - sec - tail)
                         self.step(1, fromEnded: true)
                         return
                     }
@@ -1527,11 +1586,21 @@ private func filterDisplayLyrics(_ lines: [LyricLine], title: String, artist: St
 extension PlaybackEngine {
     func handleDevices() async {
         let kind = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        var nextCheck = Date.distantPast
         while !Task.isCancelled, let token = api.token {
-            let pulse = DevicePulse(kind: kind, title: String((currentTrack?.title ?? "").prefix(100)), playing: showsPauseControl)
+            if Date() >= nextCheck {
+                await verifyAccess()
+                nextCheck = Date().addingTimeInterval(3600)
+                guard !Task.isCancelled && token == api.token else { return }
+            }
+            let deadline = takeoverDeadline
+            let pulse = DevicePulse(trackKey: currentTrack?.id ?? "",
+                                    takeover: isPlaying && (deadline ?? .distantPast) > Date(),
+                                    kind: kind, title: String((currentTrack?.title ?? "").prefix(100)), playing: isPlaying)
             do {
                 let result: DeviceResponse = try await api.send(path: "/api/account/devices", method: "POST", body: pulse)
                 guard !Task.isCancelled, token == api.token else { return }
+                if pulse.takeover && takeoverDeadline == deadline { takeoverDeadline = nil }
                 switch result.command {
                 case "play": setPlaying(true)
                 case "pause": setPlaying(false)
@@ -1546,6 +1615,60 @@ extension PlaybackEngine {
                 try? await Task.sleep(for: .seconds(12))
             }
             try? await Task.sleep(for: .seconds(isPlaying ? 4 : 9))
+        }
+    }
+}
+
+extension PlaybackEngine {
+    func startMix(_ mode: String, seed: Track? = nil) {
+        let generation = playGeneration
+        mixRequest?.cancel()
+        mixRequest = Task { [weak self] in
+            guard let self, let token = api.token else { return }
+            do {
+                let result = try await fetchMix(mode, seed: seed)
+                guard !Task.isCancelled, token == api.token, generation == playGeneration else { return }
+                guard !result.isEmpty else { accountStore?.showToast("没有符合偏好的歌曲"); return }
+                if mode == "related" {
+                    enqueue(result)
+                    return
+                }
+                play(tracks: result, startIndex: 0, openPlayer: true)
+                if mode == "radio" {
+                    order = PlaybackOrder(mode: .order, count: result.count)
+                    radio = true
+                    syncQueueToAccount(positionMs: 0)
+                }
+            } catch { if !Task.isCancelled { accountStore?.showToast("暂时无法获取推荐") } }
+        }
+    }
+
+    private func fetchMix(_ mode: String, seed: Track? = nil) async throws -> [Track] {
+        var query = [URLQueryItem(name: "mix", value: mode)]
+        if let seed { query.append(URLQueryItem(name: "track", value: seed.trackId)) }
+        let home: HomeResponse = try await api.send(path: "/api/account/home", query: query)
+        let filters = accountStore?.discovery ?? DiscoveryFilters()
+        return home.tracks.filter { filters.allows($0) }
+    }
+
+    private func extendRadio() {
+        guard radio, queue.count - currentIndex <= 4 else { return }
+        mixRequest?.cancel()
+        mixRequest = Task { [weak self] in
+            guard let self, let token = api.token else { return }
+            do {
+                let result = try await fetchMix("radio")
+                guard !Task.isCancelled, radio, token == api.token else { return }
+                if currentIndex > 150 {
+                    let count = currentIndex - 80
+                    queue.removeFirst(count)
+                    currentIndex -= count
+                    order = PlaybackOrder(mode: .order, count: queue.count)
+                }
+                let known = Set(queue.map(\.id))
+                let new = result.filter { !known.contains($0.id) }
+                if !new.isEmpty { enqueue(new, silent: true) }
+            } catch { if !Task.isCancelled { note("漫游续播请求失败") } }
         }
     }
 }

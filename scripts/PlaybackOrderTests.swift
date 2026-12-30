@@ -9,6 +9,11 @@ enum PlaybackOrderTests {
     }
 
     static func main() throws {
+        let pool = [track(1), track(2), track(1), track(3)]
+        let rule = ListeningRule(artists: "artist", favoritesOnly: true, excludeRecent: true)
+        precondition(rule.results(favorites: pool, recent: [track(2)], library: [], offline: []).map(\.trackId) == ["1","3"])
+        let profile = AudioProfile(headMs: 500, tailMs: 0, silenceMs: 0, trailingMs: 0, rate: 48000, kbps: 320, lufs: -10, bytes: 1000)
+        precondition(profile.headBeat == 0.5 && profile.tailBeat == nil && abs(profile.gain - 0.5012) < 0.001)
         // A call ending must not override pause, unplug or a later command.
         var intent = PlaybackIntent.paused
         intent.interrupt()

@@ -122,6 +122,7 @@ actor OfflineLibrary {
         let track: Track
         let offset: Int64
         let originalAvailable: Bool
+        var analysis: AudioProfile? = nil
         let bytes: Int64
         let saved: Date
     }
@@ -173,7 +174,7 @@ actor OfflineLibrary {
         try fm.createDirectory(at: tmp, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: tmp) }
         try AudioVault.write(data, to: tmp.appending(path: "audio.qna"), identity: base.lastPathComponent)
-        let entry = Entry(track: track, offset: response.lyricOffsetMs ?? 0, originalAvailable: response.originalAvailable ?? false, bytes: bytes, saved: Date())
+        let entry = Entry(track: track, offset: response.lyricOffsetMs ?? 0, originalAvailable: response.originalAvailable ?? false, analysis: response.analysis, bytes: bytes, saved: Date())
         try JSONEncoder().encode(entry).write(to: tmp.appending(path: "entry.json"))
         try JSONEncoder().encode(lyrics).write(to: tmp.appending(path: "lyrics.json"))
         try cover?.write(to: tmp.appending(path: "cover.jpg"))

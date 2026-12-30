@@ -12,7 +12,7 @@ struct SettingsView: View {
     @State private var managingAccount = false
     @State private var nicknameInput = ""
     private enum Panel: String, Identifiable {
-        case devices, sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
+        case access, devices, sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
         var id: String { rawValue }
     }
     @State private var panel: Panel?
@@ -108,6 +108,7 @@ struct SettingsView: View {
                     }
                 }
             }
+        case .access: AccessEditor()
         case .devices:
             FrostedPanel(title: "登录与播放设备") { DeviceListView() }
         case .sound:
@@ -132,12 +133,12 @@ struct SettingsView: View {
         case .transition:
             FrostedPanel(title: "歌曲衔接") {
                 ForEach(TransitionStyle.allCases, id: \.rawValue) { style in
-                    PanelChoice(title: style.rawValue, selected: player.transition == style) {
+                    PanelChoice(title: style == .blend ? "交叉淡化" : style.rawValue, selected: player.transition == style) {
                         player.transition = style
                         panel = nil
                     }
                 }
-                Text("无缝和淡化会提前缓冲下一首。AutoMix 根据本机音频的节拍调整淡化时长，无法分析时使用 3 秒。")
+                Text("无缝和淡化会提前缓冲下一首。AutoMix 优先使用曲库分析的节拍，缺少数据时分析本机文件，无法分析时使用 3 秒。")
                     .font(.footnote).foregroundStyle(.secondary).padding()
             }
         case .lyrics:
@@ -243,6 +244,7 @@ struct SettingsView: View {
                     }
                     settingsRow("修改密码", icon: "lock") { panel = .password }
                     settingsRow("登录与播放设备", icon: "ipad.and.iphone") { panel = .devices }
+                    if account.user?.role == "superadmin" { settingsRow("曲库权限", icon: "lock.shield") { panel = .access } }
                     if account.avatarImage != nil {
                         settingsRow("移除头像", icon: "person.crop.circle.badge.minus", navigates: false) {
                             Task {
@@ -329,7 +331,7 @@ struct SettingsView: View {
             }
             settingsRow("音质与歌词", icon: "hifispeaker", value: player.networkLabel) { panel = .sound }
             settingsRow("播放诊断", icon: "waveform.path.ecg", value: "") { panel = .diagnostics }
-            settingsRow("歌曲衔接", icon: "waveform", value: player.transition.rawValue) { panel = .transition }
+            settingsRow("歌曲衔接", icon: "waveform", value: player.transition == .blend ? "交叉淡化" : player.transition.rawValue) { panel = .transition }
             settingsRow("播放页歌词", icon: "quote.bubble", value: lyricLabel(previewLines)) { panel = .lyrics }
             Toggle(isOn: Binding(
                 get: { player.showsLockScreenLyrics },
@@ -855,6 +857,8 @@ private struct PlaybackPreferences: View {
                         value: Binding(get: { player.fadeLength == 0 ? 4 : player.fadeLength },
                                        set: { player.fadeLength = $0 }), in: 1...10)
                 Divider()
+                Toggle("响度均衡", isOn: $prefs.normalize)
+                Text("已分析的歌曲以 −16 LUFS 为目标降低过大音量，不放大安静录音。").font(.footnote).foregroundStyle(.secondary)
                 Toggle("显示翻译", isOn: $translation)
                 Toggle("显示罗马音", isOn: $roman)
                 Stepper("歌词字号  \(Int(size))", value: $size, in: 16...36)
@@ -932,5 +936,48 @@ private struct DeviceListView: View {
         Button { Task { await send(device, command) } } label: {
             Image(systemName: icon).enjoyButtonTarget()
         }.accessibilityLabel(label).buttonStyle(EnjoyPressStyle())
+    }
+}
+
+private struct AccessEditor: View {
+    @Environment(AccountStore.self) private var account
+    @State private var users: [AudioAccess] = []
+    @State private var message = ""
+    @State private var saving = false
+    private let path = "/api/account/audio-access"
+
+    var body: some View {
+        FrostedPanel(title: "曲库权限") {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    Text("按账号设置。每日限额为 0 时关闭离线权限。已下载的设备在下次校验时生效。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if !message.isEmpty { Text(message).font(.subheadline) }
+                    ForEach($users) { $user in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(user.name).font(.headline)
+                            Text("今日已下载 \(user.used) 首 · 音频流量 " + ByteCountFormatter.string(fromByteCount: user.bytes, countStyle: .file))
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Toggle("允许无损", isOn: $user.original)
+                            Stepper("每日离线 \(user.limit) 首", value: $user.limit, in: 0...100)
+                            Button("保存此账号") {
+                                let snapshot = user
+                                Task {
+                                    saving = true
+                                    defer { saving = false }
+                                    do {
+                                        try await account.api.sendNoContent(path: path, method: "PUT", body: AudioAccessUpdate(id: snapshot.id, limit: snapshot.limit, original: snapshot.original))
+                                        message = snapshot.name + " 已更新"
+                                    } catch { message = error.localizedDescription }
+                                }
+                            }.frame(minHeight: 45)
+                        }.disabled(saving).padding().enjoyGlass(cornerRadius: 20)
+                    }
+                }.padding()
+            }.task {
+                do { users = try await account.api.send(path: path, query: [URLQueryItem(name: "all", value: "1")]) }
+                catch { message = error.localizedDescription }
+            }
+        }
     }
 }

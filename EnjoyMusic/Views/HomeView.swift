@@ -243,6 +243,10 @@ struct HomeView: View {
                 ShelfHeading(title: "为你推荐")
                 Menu {
                     @Bindable var store = account
+                    Button("今日私人精选") { player.startMix("daily") }
+                    Button("私人漫游") { player.startMix("radio") }
+                    Button("熟悉歌手的非热门作品") { player.startMix("hidden") }
+                    Divider()
                     Toggle("隐藏现场版", isOn: $store.discovery.excludeLive)
                     Toggle("隐藏最近播放", isOn: $store.discovery.hideRecent)
                     Toggle("隐藏推荐歌单", isOn: $store.discovery.hideLists)

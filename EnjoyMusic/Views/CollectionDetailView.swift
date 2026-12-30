@@ -352,6 +352,8 @@ struct CollectionDetailView: View {
             if let albums = page.albums, !albums.isEmpty {
                 artistReleasesRail(page: page, albums: albums, fullWidth: fullWidth)
             }
+            ArtistConnections(page: page, open: onOpenCollection)
+                .padding(.horizontal, EnjoyLayout.margin)
         }
     }
 
@@ -861,5 +863,64 @@ private extension View {
             let scale = 1 + pull / max(1, geometry.size.height)
             return content.scaleEffect(scale, anchor: .bottom)
         }
+    }
+}
+
+private struct ArtistConnections: View {
+    @Environment(AccountStore.self) private var account
+    let page: CatalogPage
+    let open: (CollectionRoute) -> Void
+
+    private var collaborators: [ArtistRef] {
+        var counts: [ArtistRef: Int] = [:]
+        for song in page.tracks {
+            for artist in song.resolvedArtists where artist.name != page.name && !(artist.id ?? "").isEmpty && artist.id != page.id {
+                counts[artist, default: 0] += 1
+            }
+        }
+        return Array(counts.sorted {
+            $0.value == $1.value ? $0.key.name < $1.key.name : $0.value > $1.value
+        }.prefix(8).map { $0.key })
+    }
+
+    var body: some View {
+        let artists = collaborators
+        let ids = Set(page.tracks.map(\.id))
+        let saved = account.favorites.filter { ids.contains($0.id) }.count
+        let recent = account.recent.filter { ids.contains($0.id) }.count
+        let releases = (page.albums ?? []).filter { ($0.releaseDate ?? "").count >= 4 }
+            .sorted { ($0.releaseDate ?? "") < ($1.releaseDate ?? "") }
+        VStack(alignment: .leading, spacing: 12) {
+            if saved + recent > 0 {
+                Text("你收藏了 \(saved) 首 · 最近听过 \(recent) 首").foregroundStyle(.secondary)
+            }
+            if !artists.isEmpty {
+                Text("合作歌手").font(EnjoyType.section)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(artists, id: \.self) { artist in
+                            Button(artist.name) {
+                                if let id = artist.id { open(.artist(source: page.source, id: id, title: artist.name)) }
+                            }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        }
+                    }
+                }
+            }
+            if releases.count > 1 {
+                DisclosureGroup("发行时间线") {
+                    ForEach(releases) { album in
+                        Button {
+                            open(.album(source: album.source ?? page.source, id: album.id, title: album.name, cover: album.coverUrl))
+                        } label: {
+                            HStack {
+                                Text(String((album.releaseDate ?? "").prefix(4))).monospacedDigit().foregroundStyle(.secondary)
+                                Text(album.name).lineLimit(1)
+                                Spacer()
+                            }.frame(minHeight: 45).contentShape(Rectangle())
+                        }.foregroundStyle(.primary)
+                    }
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

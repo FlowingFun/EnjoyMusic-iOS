@@ -586,7 +586,7 @@ struct PlayerView: View {
                                 player.seekToLyric(line)
                                 if isCurrent { centerLyric(idx, in: proxy) }
                             } label: {
-                                VStack(alignment: .leading, spacing: 6) {
+                                VStack(alignment: line.alternate == true ? .trailing : .leading, spacing: 6) {
                                     if isCurrent, let words = line.words, !words.isEmpty,
                                        words.map(\.text).joined() == line.text {
                                         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !player.isPlaying || reduceMotion)) { _ in
@@ -595,6 +595,7 @@ struct PlayerView: View {
                                     } else {
                                         Text(line.text)
                                     }
+                                    if let backing = line.backing { Text(backing).font(.callout).opacity(0.7) }
                                     if showRoman, let sound = line.romanization, !sound.isEmpty {
                                         Text(sound).font(.subheadline).opacity(0.74)
                                     }
@@ -607,8 +608,8 @@ struct PlayerView: View {
                                     .padding(.vertical, lyricSpacing / 2)
                                     .foregroundStyle(inkColor)
                                     .opacity(lyricOpacity(index: idx, browsing: browsingLyrics))
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .multilineTextAlignment(line.alternate == true ? .trailing : .leading)
+                                    .frame(maxWidth: .infinity, alignment: line.alternate == true ? .trailing : .leading)
                                     .animation(
                                         reduceMotion ? nil : .easeOut(duration: isCurrent ? 0.14 : 0.28),
                                         value: player.activeLyricIndex

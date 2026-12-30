@@ -1,4 +1,15 @@
 import SwiftUI
+import AVKit
+
+private struct AudioRouteButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = .label
+        view.activeTintColor = .systemGreen
+        return view
+    }
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
 import UIKit
 
 // MARK: - Cover atmosphere
@@ -551,10 +562,12 @@ struct PlayerMoreSheet: View {
         case root
         case artists
         case info
-        case appearance, timing, sleep
+        case appearance, timing, sleep, versions
     }
 
     @State private var subPage: SubPage = .root
+    @State private var versions: [Track]?
+    @State private var failed = false
 
     var body: some View {
         PlayerFrostedSheetContainer(onClose: onClose) {
@@ -579,6 +592,7 @@ struct PlayerMoreSheet: View {
                     Group {
                         switch subPage {
                         case .root: rootOptions
+                        case .versions: versionOptions
                         case .artists: artistOptions
                         case .info: infoContent
                         case .appearance: appearanceOptions
@@ -607,12 +621,45 @@ struct PlayerMoreSheet: View {
 
     private var headerTitle: String {
         switch subPage {
+        case .versions: return "其他版本 · 下一首播放"
         case .root: return track.title
         case .artists: return "查看歌手"
         case .info: return "歌曲信息"
         case .appearance: return "封面样式"
         case .timing: return "歌词校准"
         case .sleep: return "定时停止"
+        }
+    }
+
+    private var versionOptions: some View {
+        VStack(spacing: 6) {
+            if failed {
+                Text("暂时无法查询，返回后重试").foregroundStyle(.secondary)
+            } else if let versions {
+                if versions.isEmpty { Text("曲库里还没有找到其他版本").foregroundStyle(.secondary) }
+                ForEach(versions) { song in
+                    menuRow(title: song.title, detail: song.artist + " · " + song.album,
+                            systemImage: "text.insert") {
+                        player.addNext(song)
+                        onClose()
+                    }
+                }
+            } else {
+                AudioWaveView().padding()
+            }
+        }
+        .task(id: track.id) {
+            versions = nil
+            failed = false
+            let key = track.versionTitle
+            do {
+                let response = try await account.api.search(query: key)
+                guard !Task.isCancelled else { return }
+                var seen = Set([track.id])
+                versions = response.tracks.filter {
+                    $0.versionTitle == key && seen.insert($0.id).inserted
+                }.sorted { $0.artist == track.artist && $1.artist != track.artist }
+            } catch { if !Task.isCancelled { failed = true } }
         }
     }
 
@@ -652,6 +699,20 @@ struct PlayerMoreSheet: View {
                     onClose()
                 }
             }
+            if track.source == "local" {
+                menuRow(title: "相似歌曲加入队尾", systemImage: "sparkles") {
+                    player.startMix("related", seed: track)
+                    onClose()
+                }
+            }
+            menuRow(title: "其他版本", systemImage: "square.stack.3d.up", chevron: true) {
+                subPage = .versions
+            }
+            HStack {
+                Text("音频输出")
+                Spacer()
+                AudioRouteButton().frame(width: 45, height: 45)
+            }.padding(.horizontal, 14)
             menuRow(title: "定时停止", detail: player.sleepLabel, systemImage: "moon", chevron: true) {
                 subPage = .sleep
             }
@@ -736,6 +797,14 @@ struct PlayerMoreSheet: View {
             infoRow(label: "歌手", value: track.artist)
             infoRow(label: "专辑", value: track.album.isEmpty ? "—" : track.album)
             infoRow(label: "时长", value: track.formattedDuration)
+            if let profile = player.profile {
+                infoRow(label: "标准音源", value: "MP3 · \(profile.rate) Hz · \(profile.kbps) kbps")
+                infoRow(label: "文件大小", value: ByteCountFormatter.string(fromByteCount: profile.bytes, countStyle: .file))
+                infoRow(label: "综合响度", value: String(format: "%.1f LUFS", profile.lufs))
+                if let beat = profile.headBeat {
+                    infoRow(label: "开头节拍", value: "\(Int((60 / beat).rounded())) BPM")
+                }
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

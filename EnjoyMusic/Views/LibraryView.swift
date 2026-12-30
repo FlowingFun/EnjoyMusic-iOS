@@ -686,7 +686,10 @@ private struct OfflineMusicPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 14) {
-                Text("仅在本机播放 · 每天可下载 10 首不同歌曲，北京时间零点重置。当日重试不重复计数。")
+                if let policy = player.access {
+                    Text("今日已下载 \(policy.used) 首 · 限额 \(policy.limit) 首").font(.headline)
+                }
+                Text("北京时间零点重置，当日重试不重复计数。每 7 天至少联网验证一次。")
                     .font(.footnote).foregroundStyle(.secondary)
                 if player.savingID != nil {
                     Button("取消当前下载") { player.cancelDownload() }.buttonStyle(EnjoyPressStyle())
@@ -697,6 +700,10 @@ private struct OfflineMusicPage: View {
                 ForEach(player.downloads, id: \.track.id) { entry in
                     HStack {
                         Button {
+                            guard player.canReadDownloads else {
+                                player.reportAccessIssue()
+                                return
+                            }
                             let tracks = player.downloads.map(\.track)
                             guard let index = tracks.firstIndex(where: { $0.id == entry.track.id }) else { return }
                             player.play(tracks: tracks, startIndex: index, openPlayer: true)
@@ -716,7 +723,7 @@ private struct OfflineMusicPage: View {
         }
         .background { EnjoyPageBackground() }
         .navigationTitle("离线音乐").navigationBarTitleDisplayMode(.inline)
-        .task { await player.refreshDownloads() }
+        .task { await player.refreshDownloads(); await player.verifyAccess() }
         .confirmationDialog("删除本机下载？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { track in
             Button("删除《" + track.title + "》", role: .destructive) { Task { await player.deleteDownload(track.id) } }
         }

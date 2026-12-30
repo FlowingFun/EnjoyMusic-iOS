@@ -307,6 +307,8 @@ struct LyricLine: Codable, Identifiable, Equatable, Sendable {
     var words: [LyricWord]? = nil
     var translation: String? = nil
     var romanization: String? = nil
+    var backing: String? = nil
+    var alternate: Bool? = nil
     var id: String { "\(timeMs)-\(text)" }
 }
 
@@ -378,7 +380,18 @@ struct LyricsResponse: Codable, Sendable {
     let lines: [LyricLine]
 }
 
+struct AudioProfile: Codable, Sendable {
+    let headMs, tailMs, silenceMs, trailingMs, rate, kbps: Int
+    let lufs: Double
+    let bytes: Int64
+
+    var gain: Float { Float(pow(10, max(-18, min(0, -16 - lufs)) / 20)) }
+    var headBeat: Double? { (330...850).contains(headMs) ? Double(headMs) / 1000 : nil }
+    var tailBeat: Double? { (330...850).contains(tailMs) ? Double(tailMs) / 1000 : nil }
+}
+
 struct PlaybackResponse: Codable, Sendable {
+    var analysis: AudioProfile? = nil
     var offline: Bool? = nil
     let status: String
     let durationMs: Int64?
@@ -825,6 +838,8 @@ struct ListeningDevice: Codable, Identifiable, Sendable {
 }
 
 struct DevicePulse: Encodable {
+    let trackKey: String
+    let takeover: Bool
     let kind: String
     let title: String
     let playing: Bool
@@ -880,5 +895,30 @@ struct DiscoveryFilters: Codable {
     var hideLists = false
     func allows(_ track: Track) -> Bool {
         !hidden.contains(track.id) && !muted.contains(track.artist) && !(excludeLive && track.isLiveRecording)
+    }
+}
+
+struct AudioAccess: Codable, Identifiable, Sendable {
+    let id: Int64
+    let name: String
+    var limit: Int
+    var original: Bool
+    let used: Int
+    let bytes: Int64
+}
+
+struct AudioAccessUpdate: Encodable {
+    let id: Int64
+    let limit: Int
+    let original: Bool
+}
+
+extension Track {
+    var versionTitle: String {
+        let name = title.lowercased().replacingOccurrences(
+            of: #"[\s\-]*[（(【\[][^)）】\]]*(?:live|remix|remaster|version|acoustic|伴奏|现场|版|翻唱|重制)[^)）】\]]*[）)】\]]\s*$"#,
+            with: "", options: .regularExpression
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? title.lowercased() : name
     }
 }
