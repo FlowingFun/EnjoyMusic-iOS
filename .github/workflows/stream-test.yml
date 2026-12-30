@@ -18,7 +18,9 @@ jobs:
           sed -i '' '/requests.append(request)/a\
               print("requested",request.dataRequest?.requestedOffset as Any)\
           ' Stream.swift
+          sed -i '' -e 's/requests.append(request)/print("flags",request.isCancelled,request.isFinished);requests.append(request)/' -e 's/transfer?.resume()/print("resume",offset,transfer as Any);transfer?.resume()/' -e 's/guard transfer === task/print("network end",error as Any);guard transfer === task/' -e 's/guard transfer === dataTask/print("network response");guard transfer === dataTask/' -e 's/self.session?.invalidateAndCancel()/print("close");self.session?.invalidateAndCancel()/' Stream.swift
           swiftc -swift-version 6 Stream.swift EnjoyMusic/Core/Models.swift scripts/StreamTest.swift -o stream
           python3 -u scripts/SilentTest.py &
           sleep 1
+          curl -f -H "Range: bytes=0-48000" http://127.0.0.1:18479/test -o /dev/null
           ./stream

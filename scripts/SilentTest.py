@@ -13,7 +13,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(end-start+1))
         self.send_header("Content-Type","audio/mpeg")
         self.end_headers()
-        if Handler.cut:
+        if Handler.cut and self.path == '/fixture':
             Handler.cut=False
             end=48000
         self.wfile.write(data[start:end+1])

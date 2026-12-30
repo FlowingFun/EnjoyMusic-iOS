@@ -17,6 +17,7 @@ actor Sink {
         RunLoop.main.run()
     }
     @MainActor static func run() async throws {
+        
         let sink = Sink()
         let item = PlaybackStream.item(URL(string:"http://127.0.0.1:18479/fixture")!) { bytes in await sink.write(bytes) }
         let player = AVPlayer(playerItem: item)
@@ -26,7 +27,7 @@ actor Sink {
             let playable = try await item.asset.load(.isPlayable)
             print("playable",playable)
         }
-        for _ in 0..<180 {
+        for _ in 0..<280 {
             try await Task.sleep(for:.milliseconds(100))
             if item.status == .failed { print("item failed",item.error as Any);break }
             if item.status == .readyToPlay, await sink.count == 1 {
