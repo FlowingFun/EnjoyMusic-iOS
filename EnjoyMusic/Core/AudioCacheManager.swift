@@ -220,7 +220,7 @@ final class AudioVault: NSObject, AVAssetResourceLoaderDelegate {
         try output.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    static func localURL(_ item: AVPlayerItem) -> URL? {
+    @MainActor static func localURL(_ item: AVPlayerItem) -> URL? {
         (item as? LocalAudioItem)?.vault?.file
     }
 
@@ -312,7 +312,7 @@ final class AudioVault: NSObject, AVAssetResourceLoaderDelegate {
         }
     }
 
-    static func item(_ url: URL) -> AVPlayerItem {
+    @MainActor static func item(_ url: URL) -> AVPlayerItem {
         guard url.isFileURL && url.pathExtension == "qna" else { return AVPlayerItem(url: url) }
         let vault = AudioVault(file: url)
         let asset = AVURLAsset(url: URL(string: "local-audio://vault/" + UUID().uuidString + ".mp3")!)

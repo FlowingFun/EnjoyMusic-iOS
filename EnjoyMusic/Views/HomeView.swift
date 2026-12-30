@@ -355,7 +355,7 @@ private struct LandscapeAlbumCard: View {
                         }
                         .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
                         .offset(x: side * 0.03 + reveal * (1 - distance))
-                        .opacity(max(0, 1 - distance * 2.4))
+                        .opacity(max(0, 1 - Double(distance) * 2.4))
                         .allowsHitTesting(false)
                 }
             }
@@ -377,7 +377,7 @@ private struct LandscapeAlbumCard: View {
                         .padding(.top, 5)
                 }
             }
-            .opacity(max(0, 1 - distance * 2.4))
+            .opacity(max(0, 1 - Double(distance) * 2.4))
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,7 +391,7 @@ private struct LandscapeAlbumCard: View {
         .scaleEffect(reduceMotion ? 1 : 1 - distance * 0.10)
         .rotation3DEffect(.degrees(reduceMotion ? 0 : -13 * Double(phase)),
                           axis: (x: 0, y: 1, z: 0), perspective: 0.38)
-        .opacity(1 - distance * 0.12)
+        .opacity(1 - Double(distance) * 0.12)
         .task(id: url) {
             guard let url, let bitmap = await ArtworkStore.shared.image(url, pixels: ArtworkSizing.homeCoverPixels),
                   !Task.isCancelled else { return }
