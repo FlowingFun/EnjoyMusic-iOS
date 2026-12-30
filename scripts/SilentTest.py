@@ -1,5 +1,5 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import re
+import re,time
 # Blank MPEG frames with zeroed side information and no spectral coefficients.
 data=(bytes.fromhex("fffb9000")+bytes(413))*1200
 class Handler(BaseHTTPRequestHandler):
@@ -15,6 +15,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if Handler.cut and self.path == '/fixture':
             Handler.cut=False
-            end=48000
+            self.wfile.write(data[0:48001])
+            self.wfile.flush()
+            time.sleep(1.2)
+            return
+        if self.path == "/fixture":
+            assert start == 48001, start
         self.wfile.write(data[start:end+1])
 ThreadingHTTPServer(("127.0.0.1",18479),Handler).serve_forever()
