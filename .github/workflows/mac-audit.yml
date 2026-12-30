@@ -21,8 +21,13 @@ jobs:
           python3 ../../scripts/capture-mac.py prepare
           xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath DerivedData \
-            ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf build
-          codesign --force --sign - --timestamp=none DerivedData/Build/Products/Debug-maccatalyst/EnjoyMusic.app
+            ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf build
+          app="DerivedData/Build/Products/Debug-maccatalyst/EnjoyMusic.app"
+          for dylib in "$app"/Contents/MacOS/*.dylib; do
+            if [[ -f "$dylib" ]];then codesign -f -s - --timestamp=none "$dylib";fi
+          done
+          codesign --force --sign - --timestamp=none "$app"
+          codesign --verify --deep "$app"
       - name: Capture app content with sample records
         run: |
           cd build/gallery

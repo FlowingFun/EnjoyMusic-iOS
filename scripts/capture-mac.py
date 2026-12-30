@@ -52,6 +52,12 @@ for case in 'home explore library-light settings immersive lyrics queue devices 
             try:p.wait(timeout=2)
             except sp.TimeoutExpired:p.kill();p.wait()
     if not out.exists():
+        sp.run(["open","-n","--env","GALLERY_SCREEN="+case,"--env","CAPTURE_OUT="+str(out),str(exe.parents[2])])
+        for attempt in range(90):
+            if out.exists(): break
+            time.sleep(.15)
+        sp.run(["pkill","-x","EnjoyMusic"])
+    if not out.exists():
         print(case,'failed',p.returncode,Path('gallery-output').read_text()[-900:],flush=True)
         if case=='home':sys.exit(1)
         continue
