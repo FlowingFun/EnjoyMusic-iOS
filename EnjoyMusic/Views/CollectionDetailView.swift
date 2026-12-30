@@ -142,8 +142,12 @@ struct CollectionDetailView: View {
         GeometryReader { proxy in
             let fullWidth = max(proxy.size.width, 320)
             let safeTop = proxy.safeAreaInsets.top
+            #if targetEnvironment(macCatalyst)
+            let posterHeight = min(fullWidth * 0.32, 250) + max(64, safeTop) + 24
+            #else
             let portrait = route.kind == "artist"
             let posterHeight = portrait ? min(fullWidth * 0.91, 430) : max(64, safeTop) + 10 + sleeveSide(fullWidth)
+            #endif
             let titleOffset: CGFloat = usesArtworkHeader ? max(120, posterHeight - safeTop + 18) : 176
 
             ZStack(alignment: .top) {
@@ -259,12 +263,16 @@ struct CollectionDetailView: View {
                              placement: .classic)
                 .overlay {
                     let paper = EnjoyTheme.pageBase(for: colorScheme)
+                    #if targetEnvironment(macCatalyst)
+                    LinearGradient(colors: [paper.opacity(0.68), paper, paper], startPoint: .top, endPoint: .bottom)
+                    #else
                     let portrait = route.kind == "artist"
                     LinearGradient(stops: [
                         .init(color: paper.opacity(0.06), location: 0.18),
                         .init(color: paper.opacity(portrait ? 0.76 : 0.35), location: 0.43),
                         .init(color: paper.opacity(portrait ? 1 : 0.93), location: 0.69)
                     ], startPoint: .top, endPoint: .bottom)
+                    #endif
                 }
         } else {
             EnjoyPageBackground()
@@ -639,7 +647,12 @@ struct CollectionDetailView: View {
     }
 
     private func collectionHeading(_ page: CatalogPage?) -> some View {
-        VStack(spacing: 6) {
+        #if targetEnvironment(macCatalyst)
+        let alignment = HorizontalAlignment.leading
+        #else
+        let alignment = HorizontalAlignment.center
+        #endif
+        return VStack(alignment: alignment, spacing: 6) {
             Text(displayTitle.isEmpty ? " " : displayTitle)
                 .font(.title.bold())
                 .lineLimit(2)
@@ -687,34 +700,67 @@ struct CollectionDetailView: View {
                     .accessibilityHidden(true)
             }
         }
+        #if targetEnvironment(macCatalyst)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        #else
         .multilineTextAlignment(.center)
         .padding(.horizontal, EnjoyLayout.margin)
         .frame(maxWidth: .infinity)
+        #endif
     }
 
     private func collectionHeader(page: CatalogPage, fullWidth: CGFloat, posterHeight: CGFloat) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let side = min(fullWidth * 0.32, 250)
+        let artist = route.kind == "artist"
+        HStack(spacing: 32) {
+            Group {
+                if isAvatarOnlyArtist {
+                    CoverImage(url: avatarFallbackURL, cornerRadius: 0, side: side)
+                } else { posterPixels }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: artist ? side / 2 : 14, style: .continuous))
+            .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+            VStack(alignment: .leading, spacing: 14) {
+                Text(artist ? "歌手" : route.kind == "album" ? "专辑" : "歌单")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                collectionHeading(page)
+                collectionButtons(page)
+            }
+        }
+        .padding(.horizontal, EnjoyLayout.margin)
+        .padding(.top, posterHeight - side - 12)
+        .padding(.bottom, 12)
+        #else
         VStack(spacing: 16) {
             collectionArtwork(fullWidth: fullWidth, height: posterHeight)
             collectionHeading(page)
                 .padding(.top, route.kind == "artist" ? 0 : 4)
 
-            HStack(spacing: 20) {
-                aboutCircleButton(onDark: isImmersive)
-                playCircleButton(onDark: isImmersive)
-                if owned != nil {
-                    Button {
-                        showManagement = true
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 21, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.primary)
-                            .mediaDisc(48)
-                    }
-                    .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
-                    .accessibilityLabel("管理歌单")
-                } else {
-                    favoriteCircleButton(page: page, onDark: isImmersive)
+            collectionButtons(page)
+        }
+        #endif
+    }
+
+    private func collectionButtons(_ page: CatalogPage) -> some View {
+        HStack(spacing: 20) {
+            aboutCircleButton(onDark: isImmersive)
+            playCircleButton(onDark: isImmersive)
+            if owned != nil {
+                Button {
+                    showManagement = true
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 21, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary)
+                        .mediaDisc(48)
                 }
+                .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
+                .accessibilityLabel("管理歌单")
+            } else {
+                favoriteCircleButton(page: page, onDark: isImmersive)
             }
         }
     }

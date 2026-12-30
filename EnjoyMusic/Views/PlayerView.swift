@@ -99,7 +99,13 @@ struct PlayerView: View {
             let radius = PlayerSwipe.topRadius(for: travel)
             ZStack(alignment: .bottom) {
                 if let track {
-                    mainPlayerStage(track: track, screen: screen)
+                    Group {
+                        #if targetEnvironment(macCatalyst)
+                        desktopStage(track, size: screen.size)
+                        #else
+                        mainPlayerStage(track: track, screen: screen)
+                        #endif
+                    }
                         .allowsHitTesting(!anySheetOpen && !swipeOwnsTouch)
                         .accessibilityHidden(anySheetOpen)
                 }
@@ -140,7 +146,9 @@ struct PlayerView: View {
             }
             .contentShape(Rectangle())
             .allowsHitTesting(!finishingDismissal)
+            #if !targetEnvironment(macCatalyst)
             .simultaneousGesture(dismissGesture(bounds: bounds, viewport: viewport))
+            #endif
             .offset(x: -insets.leading, y: -insets.top)
             .onChange(of: requestedExit) { _, exit in
                 guard let exit else { return }
@@ -188,6 +196,50 @@ struct PlayerView: View {
     private var anySheetOpen: Bool { panel != nil }
 
     // MARK: - Main Stage
+
+    #if targetEnvironment(macCatalyst)
+    private func desktopStage(_ track: Track, size: CGSize) -> some View {
+        let split = !player.lyrics.isEmpty || player.isLoadingLyrics
+        let margin = max(24, min(96, size.width * 0.065))
+        let column = min(520, size.width * (split ? 0.38 : 0.58))
+        let artwork = max(96, min(column, size.height - 344))
+        return HStack(spacing: margin) {
+            VStack(spacing: 16) {
+                CrossfadeCoverArtwork(image: player.stageArtwork, cornerRadius: 16)
+                    .frame(width: artwork, height: artwork)
+                    .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
+                    .padding(.bottom, 8)
+                trackInfo(track)
+                PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
+                                 isLightTone: isLightTone, hint: modeHintText,
+                                 showQuality: { if canTap { panel = .quality } },
+                                 isScrubbing: $isScrubbing)
+                    .id(track.id)
+                transportSection
+            }
+            .frame(width: column)
+            if split {
+                fullLyricsView(inset: 6)
+                    .frame(maxWidth: 700)
+                    .padding(.vertical, 64)
+            }
+        }
+        .padding(.horizontal, margin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            GlassDismissButton(symbol: "chevron.down", label: "收起播放页", overArtwork: true) {
+                if canTap { requestedExit = .close }
+            }
+            .keyboardShortcut(.escape, modifiers: [])
+            .padding(18)
+        }
+        .overlay(alignment: .topTrailing) {
+            GlassDismissButton(symbol: "airplayaudio", label: "播放设备", overArtwork: true) {
+                if canTap { panel = .devices }
+            }.padding(18)
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func mainPlayerStage(track: Track, screen: GeometryProxy) -> some View {
@@ -588,7 +640,11 @@ struct PlayerView: View {
                         .padding(.top, 140)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 25) {
+                        #if targetEnvironment(macCatalyst)
+                        Color.clear.containerRelativeFrame(.vertical) { height, _ in max(0, height * 0.32 - 54) }
+                        #else
                         Color.clear.frame(height: 18)
+                        #endif
                         ForEach(player.lyrics.indices, id: \.self) { idx in
                             let line = player.lyrics[idx]
                             let isCurrent = idx == player.activeLyricIndex
@@ -615,7 +671,11 @@ struct PlayerView: View {
                                         Text(translation).font(.body).opacity(0.86)
                                     }
                                 }
+                                    #if targetEnvironment(macCatalyst)
+                                    .font(.system(size: lyricSize * textScale * 1.28, weight: isCurrent ? .bold : .medium))
+                                    #else
                                     .font(.system(size: lyricSize * textScale, weight: isCurrent ? .bold : .regular))
+                                    #endif
                                     .lineSpacing(lyricSpacing)
                                     .padding(.vertical, lyricSpacing / 2)
                                     .foregroundStyle(inkColor)

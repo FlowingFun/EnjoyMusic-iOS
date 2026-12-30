@@ -248,6 +248,11 @@ struct ExploreView: View {
                 }
                 .padding(.top, 24)
             } else {
+                #if targetEnvironment(macCatalyst)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 292), spacing: 18)], alignment: .leading, spacing: 22) {
+                    ForEach(charts, id: \.id) { chart in chartCard(chart) }
+                }.padding(.horizontal, EnjoyLayout.margin)
+                #else
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(charts, id: \.id) { chart in
@@ -261,6 +266,7 @@ struct ExploreView: View {
                 }
                 .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
                 .scrollTargetBehavior(.viewAligned)
+                #endif
             }
         }
     }

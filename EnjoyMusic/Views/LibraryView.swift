@@ -170,6 +170,11 @@ struct LibraryView: View {
                             .padding(.vertical, 12)
                         } else {
                             let recent = account.recent
+                            #if targetEnvironment(macCatalyst)
+                            TrackPages(tracks: Array(recent.prefix(6)), recommendation: false,
+                                       onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                                .padding(.horizontal, -EnjoyLayout.margin)
+                            #else
                             VStack(spacing: 0) {
                                 ForEach(recent.prefix(6).indices, id: \.self) { idx in
                                     TrackRowView(
@@ -184,6 +189,7 @@ struct LibraryView: View {
                                 }
                             }
                             .padding(.bottom, 6)
+                            #endif
                         }
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
@@ -258,6 +264,16 @@ struct LibraryView: View {
     }
 
     private func categoryTile(icon: String, tone: AccentTone, art: [URL], title: String, count: String) -> some View {
+        #if targetEnvironment(macCatalyst)
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: icon).font(.system(size: 22, weight: .medium)).foregroundStyle(tone.ink(colorScheme))
+            Text(title).font(EnjoyType.row.weight(.semibold))
+            Text(count).font(EnjoyType.metadata.monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 15))
+        .accessibilityElement(children: .combine)
+        #else
         VStack(alignment: .leading, spacing: 5) {
             Image(systemName: icon).enjoyIcon(.category).foregroundStyle(tone.ink(colorScheme))
                 .padding(.bottom, 6)
@@ -277,6 +293,7 @@ struct LibraryView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(count)
+        #endif
     }
 
     @ViewBuilder private func tileArt(_ art: [URL], icon: String, tone: AccentTone) -> some View {

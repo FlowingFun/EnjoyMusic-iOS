@@ -48,6 +48,31 @@ struct LoginView: View {
 
     var body: some View {
         GeometryReader { geo in
+            #if targetEnvironment(macCatalyst)
+            HStack(spacing: 0) {
+                LoginArtwork(artwork: $loginCover, statusHeight: 0, formDepth: 0, initialAlbum: initialAlbum)
+                    .frame(width: max(1, geo.size.width * 0.51), height: geo.size.height)
+                    .clipped()
+                    .onTapGesture { focus = nil }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 38) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("轻柠音乐").font(.system(size: 34, weight: .semibold))
+                            Text("听见自己").font(.title3).foregroundStyle(.secondary)
+                        }
+                        loginForm
+                    }
+                    .disabled(isSubmitting)
+                    .frame(maxWidth: 360)
+                    .padding(.horizontal, 32)
+                    .padding(.vertical, 76)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .overlay(alignment: .topTrailing) { serverButton.padding(20) }
+            }
+            .background(MacWindowSetup())
+            #else
             let top = geo.safeAreaInsets.top
             let available = geo.size.height + top
             let bottom = geo.safeAreaInsets.bottom
@@ -67,18 +92,7 @@ struct LoginView: View {
                                 .padding(.trailing, EnjoyLayout.margin)
                         }
 
-                    VStack(spacing: 0) {
-                        credentials
-                        if let errorMessage {
-                            Text(errorMessage)
-                                .font(.footnote)
-                                .foregroundStyle(.red)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 12)
-                        }
-                        submitButton.padding(.top, 26)
-                        switchMode.padding(.top, 18)
-                    }
+                    loginForm
                     .frame(maxWidth: 408)
                     .padding(.horizontal, EnjoyLayout.margin)
                     .padding(.bottom, 24 + bottom)
@@ -91,11 +105,27 @@ struct LoginView: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .ignoresSafeArea(.container, edges: .vertical)
+            #endif
         }
         .background(paper.ignoresSafeArea())
         .tint(accent)
         .sheet(isPresented: $showServerSettings) {
             ServerSettingsView(cover: loginCover) { errorMessage = nil }
+        }
+    }
+
+    private var loginForm: some View {
+        VStack(spacing: 0) {
+            credentials
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 12)
+            }
+            submitButton.padding(.top, 26)
+            switchMode.padding(.top, 18)
         }
     }
 
@@ -295,6 +325,9 @@ private struct LoginArtwork: View {
         let paper = EnjoyTheme.pageBase(for: scheme)
         GeometryReader { geo in
             let size = geo.size
+            #if targetEnvironment(macCatalyst)
+            cover.resizable().scaledToFill().frame(width: size.width, height: size.height).clipped()
+            #else
             // Keep the actual cover flush with the top. Only its lower edge
             // dissolves into an enlarged, defocused copy beneath the controls.
             let blend = min(116, size.height * 0.32)
@@ -337,7 +370,21 @@ private struct LoginArtwork: View {
                             .frame(height: blend)
                     }
                 }
+            #endif
         }
+        #if targetEnvironment(macCatalyst)
+        .overlay(alignment: .bottomTrailing) {
+            HStack {
+                ForEach([-1, 1], id: \.self) { step in
+                    Button { advance(step) } label: {
+                        Image(systemName: step < 0 ? "chevron.left" : "chevron.right").mediaDisc()
+                    }
+                    .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
+                    .accessibilityLabel(step < 0 ? "上一张" : "下一张")
+                }
+            }.padding(14)
+        }
+        #endif
         .overlay(alignment: .bottomLeading) {
             if let displayedAlbum {
                 Label(displayedAlbum.caption, systemImage: "opticaldisc")

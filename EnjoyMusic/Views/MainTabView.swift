@@ -140,6 +140,7 @@ struct MainTabView: View {
                 }
             }
         }
+        .background(MacWindowSetup())
         .tint(account.accentPreset.color(for: colorScheme))
         .onAppear { visited.insert(selectedTab) }
         .onChange(of: selectedTab) { _, tab in visited.insert(tab) }
@@ -266,6 +267,20 @@ extension View {
 }
 
 #if targetEnvironment(macCatalyst)
+struct MacWindowSetup: UIViewRepresentable {
+    final class Probe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let scene = window?.windowScene else { return }
+            scene.titlebar?.titleVisibility = .hidden
+            scene.sizeRestrictions?.minimumSize = CGSize(width: 760, height: 610)
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ uiView: Probe, context: Context) {}
+}
+
 struct DesktopPress: ButtonStyle {
     var selected = false
     var radius: CGFloat = 10
@@ -399,7 +414,7 @@ private struct MacTransport: View {
                         CoverImage(url: track.thumbnailCoverURL, cornerRadius: 8, side: 52)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(track.title).font(.system(size: 16, weight: .medium))
-                            Text(track.artist).font(.system(size: 14)).foregroundStyle(.secondary)
+                            Text(player.statusMessage ?? track.artist).font(.system(size: 14)).foregroundStyle(.secondary)
                         }.lineLimit(1)
                     }.padding(5).frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(DesktopPress()).help("展开播放页")
