@@ -49,7 +49,7 @@ struct LibraryView: View {
         account.collectionIndex["playlist"]
     }
 
-    fileprivate enum Destination: Hashable {
+    enum Destination: Hashable {
         case smart, favorites, playlists, albums, artists, report, recent, offline
         case playlist(String)
     }

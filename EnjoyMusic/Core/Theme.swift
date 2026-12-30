@@ -135,7 +135,11 @@ struct ShelfHeading: View {
     let title: String
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        Text(title).font(.system(size: 21, weight: .semibold)).accessibilityAddTraits(.isHeader)
+        #else
         Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+        #endif
     }
 }
 
@@ -338,8 +342,13 @@ struct BrandMark: View {
 }
 
 enum EnjoyLayout {
+    #if targetEnvironment(macCatalyst)
+    static let margin: CGFloat = 32
+    static let sectionGap: CGFloat = 28
+    #else
     static let margin: CGFloat = 20
     static let sectionGap: CGFloat = 20
+    #endif
     static let buttonSide: CGFloat = 45
     static let playSide: CGFloat = 68
     static let avatarSide: CGFloat = 36

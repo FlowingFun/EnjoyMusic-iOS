@@ -199,6 +199,15 @@ struct TrackPages: View {
     let onOpenCollection: (CollectionRoute) -> Void
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 285), spacing: 26)], spacing: 2) {
+            ForEach(tracks.indices, id: \.self) { index in
+                TrackRowView(track: tracks[index], showDuration: false, onDarkSurface: onDarkSurface, onTap: {
+                    player.play(tracks: tracks, startIndex: index, openPlayer: false)
+                }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+            }
+        }.padding(.horizontal, EnjoyLayout.margin)
+        #else
         let rows = 4
         let pages = (tracks.count + rows - 1) / rows
         let coverSide = recommendation ? TrackRowView.recommendationSide : EnjoyLayout.coverSide
@@ -253,5 +262,6 @@ struct TrackPages: View {
                 .accessibilityLabel("第 \(index + 1) 页，共 \(pages) 页")
             }
         }
+        #endif
     }
 }

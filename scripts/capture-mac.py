@@ -80,3 +80,6 @@ for case in 'home explore library-light settings immersive lyrics login artist a
         if case=='home':sys.exit(1)
         continue
     print(case,len(out.read_bytes()),flush=True)
+    import base64
+    data=base64.b64encode(out.read_bytes()).decode()
+    for i in range(0,len(data),5000): print('MACSHOT',case,i,data[i:i+5000])

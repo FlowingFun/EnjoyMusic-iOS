@@ -20,7 +20,11 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
+            #if targetEnvironment(macCatalyst)
+            let wide = true
+            #else
             let wide = width > geo.size.height || width >= 700
+            #endif
             let height = wide
                 ? min(298, max(typeSize.isAccessibilitySize ? 218 : 156, geo.size.height * 0.48))
                 : min(width, max(246, geo.size.height * 0.69), 560)
@@ -36,6 +40,10 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                         if !hasHero { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
                         if page == nil && errorMessage == nil {
+                            #if targetEnvironment(macCatalyst)
+                            CoverPlaceholder().frame(height: height).clipShape(RoundedRectangle(cornerRadius: 20))
+                                .padding(.horizontal, EnjoyLayout.margin).padding(.top, 28)
+                            #else
                             if wide {
                                 let side = LandscapeAlbumCard.width(in: width, height: height)
                                 HStack(spacing: 12) {
@@ -56,6 +64,7 @@ struct HomeView: View {
                                     .clipShape(EnjoyLayout.posterShape)
                                     .overlay(alignment: .top) { heroHeader(top) }
                             }
+                            #endif
                             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                         } else if let errorMessage, page == nil {
                             ContentUnavailableView {
@@ -74,7 +83,11 @@ struct HomeView: View {
                             let filters = account.discovery
                             let picks = home.tracks.filter { filters.allows($0) }
                             if !account.recent.isEmpty && !filters.hideRecent {
-                                recentSection
+                                #if targetEnvironment(macCatalyst)
+                                recentSection(side: desktopTile(width))
+                                #else
+                                recentSection(side: 104)
+                                #endif
                             }
                             if !home.tracks.isEmpty { recommendedTracksSection(picks) }
                             if !home.playlists.isEmpty && !filters.hideLists {
@@ -116,6 +129,9 @@ struct HomeView: View {
     }
 
     private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
+        #if targetEnvironment(macCatalyst)
+        return desktopSpotlight(albums, height: height)
+        #else
         let gap: CGFloat = wide ? 10 : 0
         let cardWidth = wide ? LandscapeAlbumCard.width(in: width, height: height) : width
         let inset = (width - cardWidth) / 2
@@ -175,6 +191,7 @@ struct HomeView: View {
         .clipShape(EnjoyLayout.posterShape)
         .overlay(alignment: .top) { heroHeader(wide ? 0 : top) }
         .padding(.top, wide ? 12 : 0)
+        #endif
     }
 
     private func focus(_ album: FeaturedAlbum) {
@@ -204,7 +221,7 @@ struct HomeView: View {
         onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
     }
 
-    private var recentSection: some View {
+    private func recentSection(side: CGFloat) -> some View {
         let recent = account.recent
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -222,12 +239,12 @@ struct HomeView: View {
                         let track = recent[index]
                         Button { player.play(tracks: recent, startIndex: index, openPlayer: true) } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14, side: 104,
+                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14, side: side,
                                            requestPixels: ArtworkSizing.recentPixels).padding(.bottom, 4)
                                 Text(track.title).font(EnjoyType.caption).lineLimit(1)
                                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
-                            .frame(width: 104, alignment: .leading)
+                            .frame(width: side, alignment: .leading)
                         }
                         .buttonStyle(EnjoyPressStyle())
                     }
@@ -567,3 +584,67 @@ private extension ArtworkStore {
         return (cover, CaptionGlass.sample(pixels, size: size, text: request.text, bandHeight: request.bandHeight))
     }
 }
+
+#if targetEnvironment(macCatalyst)
+private extension HomeView {
+    func desktopTile(_ width: CGFloat) -> CGFloat {
+        let usable = max(1, width - 2 * EnjoyLayout.margin)
+        let count = max(2, floor((usable + 12) / 158))
+        return floor((usable + 12) / count) - 12
+    }
+
+    @ViewBuilder func desktopSpotlight(_ albums: [FeaturedAlbum], height: CGFloat) -> some View {
+        let index = albums.firstIndex(where: { $0.id == featuredID }) ?? 0
+        if albums.indices.contains(index) {
+            let album = albums[index]
+            let url = URL(string: album.coverUrl)
+            ZStack(alignment: .leading) {
+                Button { open(album) } label: {
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("精选专辑").font(.system(size: 14, weight: .medium)).tracking(2).opacity(0.85)
+                            Spacer(minLength: 0)
+                            Text(album.name).font(.system(size: height > 245 ? 38 : 27, weight: .bold))
+                                .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
+                            Text(album.artist).font(.system(size: 18)).lineLimit(1).opacity(0.85)
+                            Spacer(minLength: 36)
+                        }
+                        .padding(.horizontal, 34).padding(.vertical, 30)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        CoverImage(url: url, cornerRadius: 0, side: height, requestPixels: 500)
+                            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.34)],
+                                                 startPoint: .leading, endPoint: .trailing))
+                    }
+                    .frame(height: height)
+                    .background {
+                        GeometryReader { proxy in
+                            CoverImage(url: url, cornerRadius: 0, side: proxy.size.width, requestPixels: 500)
+                                .frame(height: height).blur(radius: 36)
+                                .overlay(LinearGradient(colors: [.black.opacity(0.58), .black.opacity(0.06)],
+                                                        startPoint: .leading, endPoint: .trailing))
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .contentShape(Rectangle())
+                }.buttonStyle(HeroPress(radius: 20)).help("查看专辑 · \(album.name)")
+                if albums.count > 1 {
+                    HStack(spacing: 8) {
+                        ForEach([-1, 1], id: \.self) { offset in
+                            Button { focus(albums[(index + offset + albums.count) % albums.count]) } label: {
+                                Image(systemName: offset < 0 ? "chevron.left" : "chevron.right")
+                                    .font(.system(size: 13, weight: .semibold)).frame(width: 32, height: 32)
+                                    .background(.white.opacity(0.15), in: Circle())
+                            }.buttonStyle(DesktopPress(radius: 16)).accessibilityLabel(offset < 0 ? "上一张" : "下一张")
+                        }
+                        Text("\(index + 1)  /  \(albums.count)").font(.system(size: 13).monospacedDigit())
+                            .opacity(0.8).padding(.leading, 5)
+                    }.padding(.leading, 32).padding(.bottom, 22)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            .frame(height: height).foregroundStyle(.white)
+            .padding(.horizontal, EnjoyLayout.margin).padding(.top, 28)
+        }
+    }
+}
+#endif
