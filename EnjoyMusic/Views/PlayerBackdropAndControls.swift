@@ -234,11 +234,15 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if targetEnvironment(macCatalyst)
+            Color.clear.frame(height: 14)
+            #else
             Capsule()
                 .fill(.primary.opacity(0.26))
                 .frame(width: 36, height: 5)
                 .frame(maxWidth: .infinity, minHeight: verticalSize == .compact ? 18 : 28)
                 .accessibilityHidden(true)
+            #endif
             content()
         }
         .frame(maxWidth: 580, maxHeight: .infinity, alignment: .top)

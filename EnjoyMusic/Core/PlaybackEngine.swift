@@ -444,10 +444,14 @@ final class PlaybackEngine {
         guard !tracks.isEmpty else { return }
         flushListeningSample(completed: false, skipped: true)
         replaceQueue(tracks, startIndex: startIndex)
+        // Desktop selections start in the persistent transport. Only its expand
+        // and lyrics commands should take the user out of their browsing context.
+        #if !targetEnvironment(macCatalyst)
         if openPlayer && !isPlayerPresented {
             stageArtwork = nil
             isPlayerPresented = true
         }
+        #endif
         let track = queue[currentIndex]
         startTrack(track, seekSeconds: 0, autoPlay: true)
         saveLocalQueue(positionMs: 0)

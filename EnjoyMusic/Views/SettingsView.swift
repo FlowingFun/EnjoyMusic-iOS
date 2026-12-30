@@ -43,18 +43,9 @@ struct SettingsView: View {
             GeometryReader { bounds in
                 let compact = bounds.size.width < 365 || typeSize > .xLarge
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-                        heading
-                        accountSection(showRecord: !compact)
-                        appearanceSection(stacked: compact)
-                        playbackSection
-                        cacheSection
-                        updatesSection
-                        logoutSection
-                    }
-                    .frame(maxWidth: 620)
-                    .frame(maxWidth: .infinity)
-                    .playerClearance()
+                    settingsBody(width: bounds.size.width, compact: compact)
+                        .frame(maxWidth: .infinity)
+                        .playerClearance()
                 }
             }
         }
@@ -70,6 +61,49 @@ struct SettingsView: View {
         .sheet(item: $panel) { selection in
             settingsPanel(selection)
         }
+    }
+
+    @ViewBuilder
+    private func settingsBody(width: CGFloat, compact: Bool) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let wide = width >= 910 && typeSize <= .xLarge
+        VStack(alignment: .leading, spacing: 24) {
+            heading
+            if wide {
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(spacing: 24) {
+                        accountSection(showRecord: false)
+                        appearanceSection(stacked: false)
+                        cacheSection
+                    }
+                    VStack(spacing: 24) {
+                        playbackSection
+                        updatesSection
+                        logoutSection
+                    }
+                }
+            } else {
+                accountSection(showRecord: false)
+                appearanceSection(stacked: compact)
+                playbackSection
+                cacheSection
+                updatesSection
+                logoutSection
+            }
+        }
+        .frame(maxWidth: wide ? 1200 : 750)
+        #else
+        VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+            heading
+            accountSection(showRecord: !compact)
+            appearanceSection(stacked: compact)
+            playbackSection
+            cacheSection
+            updatesSection
+            logoutSection
+        }
+        .frame(maxWidth: 620)
+        #endif
     }
 
     @ViewBuilder
@@ -335,7 +369,9 @@ struct SettingsView: View {
             settingsRow("均衡器", icon: "slider.horizontal.3", value: player.tone.label) { panel = .equalizer }
             settingsRow("播放诊断", icon: "waveform.path.ecg", value: "") { panel = .diagnostics }
             settingsRow("歌曲衔接", icon: "waveform", value: player.transition == .blend ? "交叉淡化" : player.transition.rawValue) { panel = .transition }
+            #if !targetEnvironment(macCatalyst)
             settingsRow("播放页歌词", icon: "quote.bubble", value: lyricLabel(previewLines)) { panel = .lyrics }
+            #endif
             Toggle(isOn: Binding(
                 get: { player.showsLockScreenLyrics },
                 set: { player.showsLockScreenLyrics = $0 }

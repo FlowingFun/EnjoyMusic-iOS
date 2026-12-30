@@ -10,8 +10,8 @@ if sys.argv[1]=='prepare':
     s=s[:i]+'''                    try? await Task.sleep(for: .milliseconds(600))
                     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
                           let win = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first else { return }
-                    let width: CGFloat = screen == "home-small" ? 960 : 1320
-                    let size = CGSize(width: width, height: width == 960 ? 720 : 960)
+                    let width: CGFloat = screen == "home-small" ? 800 : 1320
+                    let size = CGSize(width: width, height: width == 800 ? 650 : 960)
                     scene.sizeRestrictions?.minimumSize = size
                     scene.sizeRestrictions?.maximumSize = size
                     try? await Task.sleep(for: .milliseconds(screen == "login-server" ? 3000 : 2100))
@@ -33,6 +33,11 @@ if sys.argv[1]=='prepare':
             data = Data(#"[{"id":"example","kind":"iPhone","playing":true,"current":false,"online":true,"trackKey":"demo/0","title":"风停以前","positionMs":83000}]"#.utf8)
             type = "application/json"
         case "/api/account/listening":''')
+    s=s.replace('account.settings.playerAppearance = screen', '''account.library.playlists = [
+            UserPlaylist(id: "day", name: "清晨散步", tracks: Array(GalleryProtocol.tracks.dropFirst(2))),
+            UserPlaylist(id: "night", name: "夜晚的公路", tracks: Array(GalleryProtocol.tracks.dropFirst()))
+        ]
+        account.settings.playerAppearance = screen''')
     login=Path("EnjoyMusic/Views/LoginView.swift")
     login.write_text(login.read_text().replace("private struct ServerSettingsView","struct ServerSettingsView"))
     s=s.replace('if screen.hasPrefix("launch") {', """if screen == "queue-panel" {
