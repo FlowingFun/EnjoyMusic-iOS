@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct TrackRowView: View {
+    #if targetEnvironment(macCatalyst)
+    static let recommendationSide: CGFloat = 46
+    #else
     static let recommendationSide: CGFloat = 56
+    #endif
 
     @Environment(\.colorScheme) private var scheme
     @Environment(AccountStore.self) private var account
@@ -109,6 +113,19 @@ struct TrackRowView: View {
             }
         }
         .padding(.vertical, recommendation ? 8 : 6)
+        #if targetEnvironment(macCatalyst)
+        .contextMenu {
+            Button("下一首播放", systemImage: "text.insert") { player.addNext(track) }
+            Button("加入播放队列", systemImage: "text.append") { player.enqueue([track]) }
+            Divider()
+            Button(account.isFavorite(track) ? "取消收藏" : "收藏", systemImage: "heart") {
+                Task { await account.toggleFavorite(track) }
+            }
+            if let onAddToPlaylist {
+                Button("添加到歌单", systemImage: "plus") { onAddToPlaylist(track) }
+            }
+        }
+        #endif
     }
 
     private var optionsSheet: some View {
@@ -203,9 +220,9 @@ struct TrackPages: View {
 
     var body: some View {
         #if targetEnvironment(macCatalyst)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 285), spacing: 26)], spacing: 2) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36)], spacing: 2) {
             ForEach(tracks.indices.prefix(previewLimit ?? tracks.count), id: \.self) { index in
-                TrackRowView(track: tracks[index], showDuration: false, onDarkSurface: onDarkSurface,
+                TrackRowView(track: tracks[index], showDuration: true, onDarkSurface: onDarkSurface,
                              recommendation: recommendation, onTap: {
                     player.play(tracks: tracks, startIndex: index, openPlayer: false)
                 }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)

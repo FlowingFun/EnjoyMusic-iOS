@@ -5,6 +5,9 @@ struct HomeView: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
 
+    #if targetEnvironment(macCatalyst)
+    @Environment(\.openMacSearch) private var search
+    #endif
     var home: HomeResponse? = nil
     private var page: HomeResponse? { home ?? account.homePage }
     var onOpenProfile: () -> Void
@@ -38,7 +41,25 @@ struct HomeView: View {
                     // Keep the four shelves and their horizontal positions mounted.
                     // Each shelf still creates only the cards near its viewport.
                     VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                        #if targetEnvironment(macCatalyst)
+                        PageHeading(tab: .home)
+                            .overlay(alignment: .trailing) {
+                                Button(action: search) {
+                                    HStack(spacing: 9) {
+                                        Image(systemName: "magnifyingglass")
+                                        Text("搜索歌曲、歌手或专辑")
+                                        Spacer()
+                                        Text("⌘ F")
+                                    }.font(.system(size: 13)).foregroundStyle(.secondary)
+                                        .padding(.horizontal, 14).frame(width: 234, height: 34)
+                                        .background(.primary.opacity(0.045), in: Capsule())
+                                }
+                                .buttonStyle(DesktopPress(radius: 17))
+                                .padding(.trailing, EnjoyLayout.margin).padding(.top, 8)
+                            }
+                        #else
                         if !hasHero { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
+                        #endif
                         if page == nil && errorMessage == nil {
                             #if targetEnvironment(macCatalyst)
                             CoverPlaceholder().frame(height: height).clipShape(RoundedRectangle(cornerRadius: 20))
@@ -130,7 +151,7 @@ struct HomeView: View {
 
     private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
         #if targetEnvironment(macCatalyst)
-        return desktopSpotlight(albums, height: height)
+        return desktopSpotlight(albums, height: min(height, max(200, width * 0.25)))
         #else
         let gap: CGFloat = wide ? 10 : 0
         let cardWidth = wide ? LandscapeAlbumCard.width(in: width, height: height) : width
@@ -598,7 +619,7 @@ private extension ArtworkStore {
 private extension HomeView {
     func desktopTile(_ width: CGFloat) -> CGFloat {
         let usable = max(1, width - 2 * EnjoyLayout.margin)
-        let count = max(2, floor((usable + 12) / 158))
+        let count = max(2, floor((usable + 12) / 166))
         return (usable + 12) / count - 12
     }
 
@@ -606,87 +627,94 @@ private extension HomeView {
         let index = albums.firstIndex(where: { $0.id == featuredID }) ?? 0
         if albums.indices.contains(index) {
             let album = albums[index]
-            let url = URL(string: album.coverUrl)
-            ZStack(alignment: .leading) {
-                Button { open(album) } label: {
-                    GeometryReader { geometry in
-                        DesktopBackdrop(url: url, size: geometry.size).id(url)
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("精选专辑").font(.system(size: 14, weight: .medium)).tracking(2).opacity(0.86)
-                            Spacer(minLength: 0)
-                            Text(album.name).font(.system(size: height > 245 ? 36 : 27, weight: .semibold))
-                                .lineLimit(2).minimumScaleFactor(0.72).multilineTextAlignment(.leading)
-                            Text(album.artist).font(.system(size: 18)).lineLimit(1).opacity(0.9)
-                            Spacer(minLength: 38)
+            let mixCover = page?.tracks.first(where: { $0.resolvedCoverURL?.absoluteString != album.coverUrl })?.resolvedCoverURL
+            GeometryReader { bounds in
+                HStack(spacing: 18) {
+                    ZStack(alignment: .topTrailing) {
+                        Button { open(album) } label: {
+                            DesktopFeature(url: URL(string: album.coverUrl), category: "精选专辑", icon: "opticaldisc",
+                                           title: album.name, subtitle: album.artist, action: "arrow.up.right")
                         }
-                        .padding(.leading, 34).padding(.vertical, 27)
-                        .frame(width: geometry.size.width * 0.54, height: height, alignment: .leading)
+                        .buttonStyle(HeroPress(radius: 18)).help("查看专辑 · \(album.name)")
+                        if albums.count > 1 {
+                            HStack(spacing: 6) {
+                                ForEach([-1, 1], id: \.self) { offset in
+                                    Button { focus(albums[(index + offset + albums.count) % albums.count]) } label: {
+                                        Image(systemName: offset < 0 ? "chevron.left" : "chevron.right")
+                                            .font(.system(size: 12, weight: .semibold)).frame(width: 30, height: 30)
+                                            .enjoyGlassCircle()
+                                    }.buttonStyle(DesktopPress(radius: 15)).accessibilityLabel(offset < 0 ? "上一张" : "下一张")
+                                }
+                            }.padding(14)
+                        }
                     }
-                    .frame(height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .contentShape(Rectangle())
-                }.buttonStyle(HeroPress(radius: 20)).help("查看专辑 · \(album.name)")
-                if albums.count > 1 {
-                    HStack(spacing: 8) {
-                        ForEach([-1, 1], id: \.self) { offset in
-                            Button { focus(albums[(index + offset + albums.count) % albums.count]) } label: {
-                                Image(systemName: offset < 0 ? "chevron.left" : "chevron.right")
-                                    .font(.system(size: 13, weight: .semibold)).frame(width: 32, height: 32)
-                                    .background(.white.opacity(0.15), in: Circle())
-                            }.buttonStyle(DesktopPress(radius: 16)).accessibilityLabel(offset < 0 ? "上一张" : "下一张")
-                        }
-                        Text("\(index + 1)  /  \(albums.count)").font(.system(size: 13).monospacedDigit())
-                            .opacity(0.8).padding(.leading, 5)
-                    }.padding(.leading, 32).padding(.bottom, 22)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
+                    Button { player.startMix("radio") } label: {
+                        DesktopFeature(url: mixCover, category: "为你生成", icon: "antenna.radiowaves.left.and.right",
+                                       title: "私人漫游", subtitle: "从喜欢的歌出发", action: "play.fill")
+                    }
+                    .buttonStyle(HeroPress(radius: 18))
+                    .frame(width: max(182, (bounds.size.width - 18) * 0.36))
                 }
             }
-            .frame(height: height).foregroundStyle(.white)
-            .padding(.horizontal, EnjoyLayout.margin).padding(.top, 28)
+            .frame(height: height).padding(.horizontal, EnjoyLayout.margin)
         }
     }
 }
 
-// The sleeve itself is the only image layer. Sample the same decoded bitmap
-// for the title area and fade its inner edge without enlarging a second copy.
-private struct DesktopBackdrop: View {
+private struct DesktopFeature: View {
     let url: URL?
-    let size: CGSize
-    @State private var sleeve: UIImage?
-    @State private var colors = ArtworkStore.SleeveColors.fallback
+    let category: String
+    let icon: String
+    let title: String
+    let subtitle: String
+    let action: String
+    @State private var artwork: UIImage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            LinearGradient(colors: [colors.edge, colors.body], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let sleeve {
-                Image(uiImage: sleeve).resizable().scaledToFill()
-                    .frame(width: size.width * 0.66, height: size.height)
-                    .clipped()
-                    .mask(LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.45)
-                    ], startPoint: .leading, endPoint: .trailing))
+        GeometryReader { bounds in
+            let small = bounds.size.width < 310
+            VStack(alignment: .leading, spacing: 6) {
+                Label(category, systemImage: icon).font(.system(size: 14, weight: .medium))
+                Spacer(minLength: 4)
+                HStack(alignment: .bottom, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(title).font(.system(size: small ? 23 : action == "play.fill" ? 28 : 34, weight: .semibold))
+                            .lineLimit(2).minimumScaleFactor(0.73).multilineTextAlignment(.leading)
+                        Text(subtitle).font(.system(size: small ? 13 : 16)).lineLimit(1).opacity(0.9)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: action).font(.system(size: 15, weight: .medium))
+                        .frame(width: small ? 34 : 42, height: small ? 34 : 42)
+                        .enjoyGlassCircle(interactive: false)
+                }
             }
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.58), location: 0),
-                .init(color: .black.opacity(0.55), location: 0.42),
-                .init(color: .clear, location: 0.73)
-            ], startPoint: .leading, endPoint: .trailing)
+            .foregroundStyle(.white).padding(small ? 16 : 26)
+            .frame(width: bounds.size.width, height: bounds.size.height)
+            .background {
+                ZStack {
+                    Color(red: 0.17, green: 0.28, blue: 0.29)
+                    if let artwork {
+                        Image(uiImage: artwork).resizable().scaledToFill()
+                            .frame(width: bounds.size.width, height: bounds.size.height)
+                            .clipped()
+                    }
+                    LinearGradient(stops: [
+                        .init(color: .black.opacity(0.46), location: 0),
+                        .init(color: .clear, location: 0.34),
+                        .init(color: .black.opacity(0.14), location: 0.5),
+                        .init(color: .black.opacity(0.72), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+            }
         }
-        .frame(width: size.width, height: size.height)
-        .accessibilityHidden(true)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(Rectangle())
         .task(id: url) {
-            guard let url, let image = await ArtworkStore.shared.image(url) else {
-                if !Task.isCancelled { sleeve = nil; colors = .fallback }
-                return
-            }
-            let palette = await ArtworkStore.shared.sleeveColors(image)
+            var next: UIImage?
+            if let url { next = await ArtworkStore.shared.image(url) }
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
-                sleeve = image
-                colors = palette
-            }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { artwork = next }
         }
     }
 }

@@ -114,37 +114,41 @@ struct MainTabView: View {
     @State private var settingsRoutes = NavigationPath()
     @State private var searchRequested = false
 
+    @AppStorage("macSidebarCollapsed") private var collapsed = false
+    @State private var queueOpen = false
+
+    private func search() {
+        exploreRoutes = NavigationPath()
+        selectedTab = .explore
+        searchRequested = true
+    }
+
     private var tabs: some View {
         GeometryReader { proxy in
+            let showingQueue = queueOpen && player.currentTrack != nil
+            let floating = proxy.size.width < 1020
+            let available = proxy.size.width - (showingQueue && !floating ? 304 : 0)
             HStack(spacing: 0) {
-                MacSidebar(compact: proxy.size.width < 900, tab: selectedTab, shortcut: shortcut,
-                           select: selectTab, library: openShortcut, search: {
-                               exploreRoutes = NavigationPath()
-                               selectedTab = .explore
-                               searchRequested = true
-                           })
-                    .disabled(player.isPlayerPresented)
-                Divider()
-                VStack(spacing: 0) {
-                    ZStack {
-                        ForEach(MainTab.allCases, id: \.self) { tab in
-                            if selectedTab == tab || visited.contains(tab) {
-                                stack(tab)
-                                    .opacity(selectedTab == tab ? 1 : 0)
-                                    .allowsHitTesting(selectedTab == tab)
-                                    .accessibilityHidden(selectedTab != tab)
-                                    .disabled(selectedTab != tab)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    if let track = player.currentTrack {
-                        Divider()
-                        MacTransport(track: track, showLyrics: $showFullLyrics)
-                    }
+                MacSidebar(compact: collapsed || available < 900, tab: selectedTab, shortcut: shortcut,
+                           select: selectTab, library: openShortcut, search: search,
+                           toggle: { collapsed.toggle() }, canExpand: available >= 900)
+                    .padding(.leading, 10).padding(.vertical, 10)
+                browser
+                if showingQueue && !floating { queueInspector }
+            }
+            .overlay(alignment: .trailing) {
+                if showingQueue && floating {
+                    Color.black.opacity(0.12).onTapGesture { queueOpen = false }
+                    queueInspector.shadow(color: .black.opacity(0.12), radius: 18)
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: showingQueue)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: collapsed)
+            .disabled(player.isPlayerPresented)
+        }
+        .background {
+            LinearGradient(colors: [account.accentPreset.swatchColor.opacity(0.10), .clear],
+                           startPoint: .topLeading, endPoint: .center)
         }
         .background(MacWindowSetup())
         .tint(account.accentPreset.color(for: colorScheme))
@@ -153,7 +157,40 @@ struct MainTabView: View {
             visited.insert(tab)
             if tab != .explore { searchRequested = false }
         }
+        .onChange(of: player.currentTrack?.id) { if player.currentTrack == nil { queueOpen = false } }
         .onChange(of: libraryRoutes.count) { _, count in if count == 0 { shortcut = nil } }
+    }
+
+    private var browser: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                ForEach(MainTab.allCases, id: \.self) { tab in
+                    if selectedTab == tab || visited.contains(tab) {
+                        stack(tab)
+                            .opacity(selectedTab == tab ? 1 : 0)
+                            .allowsHitTesting(selectedTab == tab)
+                            .accessibilityHidden(selectedTab != tab)
+                            .disabled(selectedTab != tab)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            if let track = player.currentTrack {
+                MacTransport(track: track, showLyrics: $showFullLyrics, queue: $queueOpen)
+                    .padding(.horizontal, 18).padding(.bottom, 14).padding(.top, 6)
+            }
+        }
+    }
+
+    private var queueInspector: some View {
+        PlaybackQueueContent { queueOpen = false }
+            .padding(.vertical, 16)
+            .frame(width: 304)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(.regularMaterial)
+            .overlay(alignment: .leading) { Divider() }
+            .transition(.move(edge: .trailing).combined(with: .opacity))
     }
 
     private func selectTab(_ tab: MainTab) {
@@ -216,6 +253,9 @@ struct MainTabView: View {
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { homeRoutes.append($0) }
                 )
+                #if targetEnvironment(macCatalyst)
+                .environment(\.openMacSearch, search)
+                #endif
                 .collectionDestinations(add: { playlistPickerTrack = $0 }, open: { homeRoutes.append($0) })
             }
         case .explore:
@@ -279,11 +319,20 @@ extension View {
 }
 
 #if targetEnvironment(macCatalyst)
+private struct MacSearchAction: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable () -> Void = {}
+}
+
 private struct DesktopSearchKey: EnvironmentKey {
     static let defaultValue = Binding.constant(false)
 }
 
 extension EnvironmentValues {
+    var openMacSearch: @MainActor @Sendable () -> Void {
+        get { self[MacSearchAction.self] }
+        set { self[MacSearchAction.self] = newValue }
+    }
+
     var desktopSearch: Binding<Bool> {
         get { self[DesktopSearchKey.self] }
         set { self[DesktopSearchKey.self] = newValue }
@@ -323,7 +372,8 @@ struct DesktopPress: ButtonStyle {
             label.contentShape(Rectangle())
                 .background {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(.primary.opacity(pressed ? 0.15 : hovering ? 0.085 : selected ? 0.065 : 0))
+                        .fill(selected ? AnyShapeStyle(Color.accentColor.opacity(pressed ? 0.21 : hovering ? 0.16 : 0.11))
+                                       : AnyShapeStyle(.primary.opacity(pressed ? 0.13 : hovering ? 0.065 : 0)))
                 }
                 .onHover { hovering = $0 }
         }
@@ -339,29 +389,34 @@ private struct MacSidebar: View {
     let select: (MainTab) -> Void
     let library: (LibraryView.Destination) -> Void
     let search: () -> Void
+    let toggle: () -> Void
+    let canExpand: Bool
     private var accent: Color { account.accentPreset.color(for: scheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            let brandLayout = compact ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-            brandLayout {
-                Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 30, height: 30).foregroundStyle(accent)
+            HStack(spacing: 9) {
                 if !compact {
-                    Text("轻柠音乐").font(.system(size: 19, weight: .semibold))
+                    Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
+                        .frame(width: 26, height: 26).foregroundStyle(accent)
+                    Text("轻柠音乐").font(.system(size: 17, weight: .semibold))
                     Spacer(minLength: 0)
                 }
-                Button(action: search) {
-                    Image(systemName: "magnifyingglass").frame(width: 30, height: 30)
+                Button(action: toggle) {
+                    Image(systemName: "sidebar.left").frame(width: 32, height: 32)
                 }
-                .buttonStyle(DesktopPress()).keyboardShortcut("f").help("搜索 ⌘F").accessibilityLabel("搜索")
+                .buttonStyle(DesktopPress()).disabled(!canExpand)
+                .help(canExpand ? (compact ? "展开侧栏" : "收起侧栏") : "放大窗口可展开侧栏")
+                .accessibilityLabel("切换侧栏")
             }
-            .padding(.horizontal, 10).padding(.top, 24).padding(.bottom, 8)
+            .padding(.horizontal, 8).padding(.top, 18)
+            .frame(maxWidth: .infinity)
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    entry("推荐", "sparkles", tab == .home) { select(.home) }.keyboardShortcut("1")
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    entry("推荐", "house", tab == .home) { select(.home) }.keyboardShortcut("1")
                     entry("发现", "safari", tab == .explore) { select(.explore) }.keyboardShortcut("2")
                     entry("音乐库", "square.stack", tab == .library && shortcut == nil) { select(.library) }.keyboardShortcut("3")
+                    entry("搜索", "magnifyingglass", false, action: search).keyboardShortcut("f")
                     heading("我的音乐")
                     link("收藏歌曲", "heart", .favorites)
                     link("最近播放", "clock", .recent)
@@ -376,7 +431,7 @@ private struct MacSidebar: View {
                                     CoverImage(url: list.coverSong?.thumbnailCoverURL, cornerRadius: 5, side: 26)
                                     if !compact { Text(list.name).lineLimit(1) }
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 42, alignment: compact ? .center : .leading)
+                                .frame(maxWidth: .infinity, minHeight: 39, alignment: compact ? .center : .leading)
                                 .padding(.horizontal, 10)
                             }
                             .buttonStyle(DesktopPress(selected: tab == .library && shortcut == destination))
@@ -385,6 +440,7 @@ private struct MacSidebar: View {
                     }
                 }
             }.scrollIndicators(.hidden)
+            Divider().padding(.horizontal, 8)
             Button { select(.settings) } label: {
                 HStack(spacing: 10) {
                     AccountAvatar(side: 32)
@@ -398,10 +454,10 @@ private struct MacSidebar: View {
             .buttonStyle(DesktopPress(selected: tab == .settings))
             .keyboardShortcut(",").accessibilityLabel("设置").help("设置")
         }
-        .font(.system(size: 16, weight: .medium))
-        .padding(.horizontal, compact ? 9 : 14).padding(.bottom, 16)
-        .frame(width: compact ? 70 : 222)
-        .background(.thinMaterial)
+        .font(.system(size: 15, weight: .regular))
+        .padding(.horizontal, compact ? 8 : 14).padding(.bottom, 10)
+        .frame(width: compact ? 72 : 220)
+        .enjoyGlass(cornerRadius: 22)
     }
 
     private func heading(_ text: String) -> some View {
@@ -418,10 +474,10 @@ private struct MacSidebar: View {
     private func entry(_ title: String, _ symbol: String, _ active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).frame(width: 26).font(.system(size: 18))
-                if !compact { Text(title) }
+                Image(systemName: symbol).frame(width: 20).font(.system(size: 17, weight: active ? .semibold : .regular))
+                if !compact { Text(title).fontWeight(active ? .semibold : .regular) }
             }
-            .frame(maxWidth: .infinity, minHeight: 42, alignment: compact ? .center : .leading)
+            .frame(maxWidth: .infinity, minHeight: 38, alignment: compact ? .center : .leading)
             .padding(.horizontal, 10)
             .foregroundStyle(active ? accent : .primary)
         }
@@ -434,50 +490,59 @@ private struct MacTransport: View {
     @Environment(PlaybackEngine.self) private var player
     let track: Track
     @Binding var showLyrics: Bool
-    @State private var queue = false
+    @Binding var queue: Bool
+    @Environment(\.colorScheme) private var scheme
+    @State private var volumeOpen = false
     @State private var devices = false
 
     var body: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 780
+            let width = geometry.size.width
+            let wide = width >= 840
             HStack(spacing: wide ? 16 : 6) {
-                Button { expand(false) } label: {
-                    HStack(spacing: 12) {
-                        CoverImage(url: track.thumbnailCoverURL, cornerRadius: 8, side: 52)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(track.title).font(.system(size: 16, weight: .medium))
-                            Text(player.statusMessage ?? track.artist).font(.system(size: 14)).foregroundStyle(.secondary)
-                        }.lineLimit(1)
-                    }.padding(5).frame(maxWidth: .infinity, alignment: .leading)
-                }.buttonStyle(DesktopPress()).help("展开播放页")
-                VStack(spacing: 2) {
-                    HStack(spacing: 10) {
-                        key(player.playMode.symbolName, player.playMode.label) { player.cycleMode() }
-                        key("backward.end.fill", "上一首") { player.step(-1) }.disabled(!player.canGoBack)
-                        Button { player.togglePlayPause() } label: {
-                            Image(systemName: player.showsPauseControl ? "pause.fill" : "play.fill")
-                                .font(.system(size: 19)).frame(width: 42, height: 42)
-                                .foregroundStyle(Color(uiColor: .systemBackground)).background(Color.primary, in: Circle())
-                        }.buttonStyle(EnjoyPressStyle(compact: true)).accessibilityLabel(player.showsPauseControl ? "暂停" : "播放")
-                        key("forward.end.fill", "下一首") { player.step(1) }.disabled(!player.canGoForward)
-                        key(account.isFavorite(track) ? "heart.fill" : "heart", account.isFavorite(track) ? "取消收藏" : "收藏") {
-                            Task { await account.toggleFavorite(track) }
+                HStack(spacing: 3) {
+                    Button { expand(false) } label: {
+                        HStack(spacing: 11) {
+                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: 8, side: wide ? 50 : 42)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(track.title).font(.system(size: 15, weight: .medium))
+                                Text(player.statusMessage ?? track.artist).font(.system(size: 13)).foregroundStyle(.secondary)
+                            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(4)
+                    }.buttonStyle(DesktopPress()).help("展开播放页")
+                    key(account.isFavorite(track) ? "heart.fill" : "heart", account.isFavorite(track) ? "取消收藏" : "收藏") {
+                        Task { await account.toggleFavorite(track) }
+                    }.foregroundStyle(account.isFavorite(track) ? Color.pink : Color.primary)
+                }.frame(width: min(270, max(164, width * 0.26)))
+                HStack(spacing: wide ? 6 : 1) {
+                    key("backward.end.fill", "上一首") { player.step(-1) }.disabled(!player.canGoBack)
+                    Button { player.togglePlayPause() } label: {
+                        Image(systemName: player.showsPauseControl ? "pause.fill" : "play.fill")
+                            .font(.system(size: 17)).frame(width: 40, height: 40)
+                            .foregroundStyle(Color(uiColor: .systemBackground)).background(Color.primary, in: Circle())
+                    }.buttonStyle(EnjoyPressStyle(compact: true)).accessibilityLabel(player.showsPauseControl ? "暂停" : "播放")
+                    key("forward.end.fill", "下一首") { player.step(1) }.disabled(!player.canGoForward)
+                }
+                MacScrubber(compact: width < 760)
+                HStack(spacing: wide ? 4 : 0) {
+                    key(player.playMode.symbolName, player.playMode.label) { player.cycleMode() }
+                    key(player.macVolume == 0 ? "speaker.slash" : "speaker.wave.2", "音量") { volumeOpen.toggle() }
+                        .popover(isPresented: $volumeOpen) {
+                            Slider(value: Binding(get: { player.macVolume }, set: { player.macVolume = $0 }), in: 0...1)
+                                .accessibilityLabel("音量").frame(width: 154).padding()
                         }
-                    }
-                    MacScrubber()
-                }.frame(width: min(510, max(246, geometry.size.width * 0.43)))
-                HStack(spacing: 6) {
+                    key("airplayaudio", "播放设备") { devices = true }
                     if wide { key("quote.bubble", "歌词") { expand(true) } }
-                    key("hifispeaker.2", "播放设备") { devices = true }
-                    key("list.bullet", "播放队列") { queue = true }
-                }.frame(maxWidth: .infinity, alignment: .trailing)
+                    key("music.note.list", "播放队列") { queue.toggle() }
+                        .foregroundStyle(queue ? account.accentPreset.color(for: scheme) : Color.primary)
+                        .keyboardShortcut("j")
+                }
             }
-            .padding(.horizontal, wide ? 24 : 10)
+            .padding(.horizontal, wide ? 18 : 10)
             .frame(height: geometry.size.height)
         }
-        .frame(height: 94)
-        .background(.regularMaterial)
-        .sheet(isPresented: $queue) { PlayerQueueSheet { queue = false }.environment(account).environment(player) }
+        .frame(height: 78)
+        .enjoyGlass(cornerRadius: 24)
         .sheet(isPresented: $devices) { PlayerDevicesSheet().environment(account).environment(player) }
     }
 
@@ -488,7 +553,7 @@ private struct MacTransport: View {
 
     private func key(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 38, height: 38)
+            Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 34, height: 36)
         }.buttonStyle(DesktopPress()).help(title).accessibilityLabel(title)
     }
 }
@@ -496,17 +561,18 @@ private struct MacTransport: View {
 // Keep playback ticks local to the time labels, including during a pointer drag.
 private struct MacScrubber: View {
     @Environment(PlaybackEngine.self) private var player
+    let compact: Bool
     @State private var preview: Double?
     var body: some View {
         let duration = player.duration.isFinite ? max(0, player.duration) : 0
         let time = min(duration, max(0, preview ?? player.currentTime))
         HStack(spacing: 8) {
-            Text(Track.formatSeconds(time))
+            if !compact { Text(Track.formatSeconds(time)).fixedSize() }
             Slider(value: Binding(get: { time }, set: { preview = $0 }), in: 0...max(1, duration)) { dragging in
                 if !dragging, let preview { player.seek(to: preview); self.preview = nil }
             }
             .tint(.primary).disabled(duration <= 0).accessibilityLabel("播放进度")
-            Text(Track.formatSeconds(duration))
+            if !compact { Text(Track.formatSeconds(duration)).fixedSize() }
         }
         .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
         .onChange(of: player.currentTrack?.id) { preview = nil }
