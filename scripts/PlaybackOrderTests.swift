@@ -35,6 +35,15 @@ enum PlaybackOrderTests {
         precondition(pending.finish(pending.revision) && pending.seconds == nil)
         print("Interruption and pending seek checks passed")
 
+        let pulses = (0..<1200).map { $0 % 50 == 0 ? 1.0 : 0.0 }
+        precondition(MixTiming.beat(pulses) == 0.5)
+        precondition(MixTiming.beat(Array(repeating: 0, count: 1200)) == nil)
+        precondition(MixTiming.overlap(outgoing: 0.5, incoming: 0.51) == 4)
+        precondition(MixTiming.overlap(outgoing: nil, incoming: nil) == 3)
+        for fraction in 0...100 {
+            let (a, b) = MixTiming.levels(Double(fraction) / 100)
+            precondition(abs(a * a + b * b - 1) < 0.00001)
+        }
         let tracks = (0..<5).map(track)
         for mode in PlayMode.allCases {
             var test = PlaybackOrder(mode: mode, count: tracks.count, saved: [0, 3, 2, 1, 4])

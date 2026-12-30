@@ -1,5 +1,8 @@
 import CryptoKit
 import Foundation
+import AVFoundation
+import AudioToolbox
+import UniformTypeIdentifiers
 
 actor AudioCacheManager {
     static let shared = AudioCacheManager()
@@ -14,6 +17,8 @@ actor AudioCacheManager {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         self.cacheDirectory = base.appendingPathComponent("EnjoyMusicAudio", isDirectory: true)
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+        let old = (try? FileManager.default.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil)) ?? []
+        for file in old where file.pathExtension == "mp3" { try? FileManager.default.removeItem(at: file) }
     }
 
     var limitMB: Int {
@@ -46,26 +51,10 @@ actor AudioCacheManager {
         defer { pending.remove(target) }
         let started = generation
         do {
-            let (tempURL, response) = try await URLSession.shared.download(from: remoteURL)
+            let data = try await AudioVault.fetch(remoteURL)
             guard !Task.isCancelled, started == generation, limitMB > 0,
-                  let http = response as? HTTPURLResponse,
-                  http.statusCode == 200,
-                  let contentType = http.value(forHTTPHeaderField: "Content-Type")?.lowercased(),
-                  contentType.contains("audio/mpeg") || contentType.contains("audio/mp3") else {
-                try? fileManager.removeItem(at: tempURL)
-                return
-            }
-            let attrs = try fileManager.attributesOfItem(atPath: tempURL.path)
-            let size = (attrs[.size] as? Int64) ?? 0
-            guard size > 16 * 1024, size <= maxBytes else {
-                try? fileManager.removeItem(at: tempURL)
-                return
-            }
-            try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-            if fileManager.fileExists(atPath: target.path) {
-                try? fileManager.removeItem(at: target)
-            }
-            try fileManager.moveItem(at: tempURL, to: target)
+                  data.count <= maxBytes, !fileManager.fileExists(atPath: target.path) else { return }
+            try AudioVault.write(data, to: target)
             evictIfNeeded()
         } catch {
             // Caching is best-effort and never blocks playback.
@@ -93,9 +82,9 @@ actor AudioCacheManager {
     }
 
     private func fileURL(userId: Int64, trackKey: String, streamId: String?) -> URL {
-        let raw = "\(userId)|\(trackKey)|\(streamId ?? "std")"
+        let raw = APIClient.shared.baseURL + "|\(userId)|\(trackKey)|\(streamId ?? "std")"
         let digest = SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
-        return cacheDirectory.appendingPathComponent("\(digest).mp3")
+        return cacheDirectory.appendingPathComponent("\(digest).qna")
     }
 
     private func evictIfNeeded() {
@@ -118,4 +107,251 @@ actor AudioCacheManager {
             current -= entry.size
         }
     }
+}
+
+// Explicit downloads have a separate lifecycle from the size-limited streaming cache.
+actor OfflineLibrary {
+    static let shared = OfflineLibrary()
+    struct Entry: Codable, Sendable {
+        let track: Track
+        let offset: Int64
+        let originalAvailable: Bool
+        let bytes: Int64
+        let saved: Date
+    }
+    private let fm = FileManager.default
+    private func directory(_ owner: String) -> URL {
+        let hash = SHA256.hash(data: Data(owner.utf8)).map { String(format: "%02x", $0) }.joined()
+        return URL.applicationSupportDirectory.appending(path: "Offline").appending(path: hash)
+    }
+    private func folder(_ owner: String, _ id: String) -> URL {
+        directory(owner).appending(path: SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined())
+    }
+    func entries(_ owner: String) -> [Entry] {
+        let urls = (try? fm.contentsOfDirectory(at: directory(owner), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        return urls.compactMap { url -> Entry? in
+            guard let data = try? Data(contentsOf: url.appending(path: "entry.json")),
+                  fm.fileExists(atPath: url.appending(path: "audio.qna").path) else { return nil }
+            return try? JSONDecoder().decode(Entry.self, from: data)
+        }.sorted { $0.saved > $1.saved }
+    }
+    func local(_ owner: String, _ id: String) -> (Entry, URL)? {
+        let base = folder(owner, id)
+        let audio = base.appending(path: "audio.qna")
+        guard fm.fileExists(atPath: audio.path),
+              let data = try? Data(contentsOf: base.appending(path: "entry.json")),
+              let entry = try? JSONDecoder().decode(Entry.self, from: data),
+              entry.track.id == id else { return nil }
+        return (entry, audio)
+    }
+    func media(_ owner: String, _ id: String) -> ([LyricLine], Data?) {
+        let base = folder(owner, id)
+        let lines = try? JSONDecoder().decode([LyricLine].self, from: Data(contentsOf: base.appending(path: "lyrics.json")))
+        return (lines ?? [], try? Data(contentsOf: base.appending(path: "cover.jpg")))
+    }
+    func remove(_ owner: String, _ id: String) throws {
+        try fm.removeItem(at: folder(owner, id))
+    }
+    func save(_ owner: String, track: Track, response: PlaybackResponse, url: URL,
+              lyrics: [LyricLine], cover: Data?) async throws {
+        let base = folder(owner, track.id)
+        var root = directory(owner)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try root.setResourceValues(flags)
+        let data = try await AudioVault.fetch(url)
+        try Task.checkCancellation()
+        let bytes = Int64(data.count)
+        let tmp = root.appending(path: "." + UUID().uuidString)
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: tmp) }
+        try AudioVault.write(data, to: tmp.appending(path: "audio.qna"), identity: base.lastPathComponent)
+        let entry = Entry(track: track, offset: response.lyricOffsetMs ?? 0, originalAvailable: response.originalAvailable ?? false, bytes: bytes, saved: Date())
+        try JSONEncoder().encode(entry).write(to: tmp.appending(path: "entry.json"))
+        try JSONEncoder().encode(lyrics).write(to: tmp.appending(path: "lyrics.json"))
+        try cover?.write(to: tmp.appending(path: "cover.jpg"))
+        try Task.checkCancellation()
+        try fm.moveItem(at: tmp, to: base)
+    }
+}
+
+// AVFoundation requests ranges on a serial queue. Authenticate each block
+// against its file identity, clear length and position before handing it out.
+final class AudioVault: NSObject, AVAssetResourceLoaderDelegate {
+    private static let chunk = 128 * 1024
+    private static let overhead = 28 // AES.GCM combined nonce and tag
+    private static let network = URLSession(configuration: .ephemeral)
+    private let file: URL
+    private let queue = DispatchQueue(label: "music.local-audio", qos: .userInitiated)
+    private var reader: LocalReader?
+
+    init(file: URL) { self.file = file }
+
+    static func fetch(_ url: URL) async throws -> Data {
+        let (data, response) = try await network.data(from: url)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if http.statusCode == 429 {
+            let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
+            throw APIError.http(status: 429, message: message ?? "下载已达到限额，请稍后再试", code: nil)
+        }
+        guard http.statusCode == 200, ["audio/mpeg","audio/mp3"].contains(http.mimeType ?? ""),
+              data.count > 16384, response.expectedContentLength < 0 || Int64(data.count) == response.expectedContentLength
+        else { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    private static func context(_ name: String, _ length: Int, _ index: Int) -> Data {
+        Data("local-v1|\(name)|\(length)|\(index)".utf8)
+    }
+
+    static func write(_ data: Data, to url: URL, identity: String? = nil) throws {
+        let key = try KeychainStore.audioKey()
+        let name = identity ?? url.lastPathComponent
+        var output = Data()
+        output.reserveCapacity(data.count + (data.count / chunk + 1) * overhead)
+        for start in stride(from: 0, to: data.count, by: chunk) {
+            try Task.checkCancellation()
+            let bytes = data[start..<min(data.count, start + chunk)]
+            let sealed = try AES.GCM.seal(bytes, using: key, authenticating: context(name, data.count, start / chunk))
+            guard let combined = sealed.combined else { throw URLError(.cannotCreateFile) }
+            output.append(combined)
+        }
+        try output.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    static func localURL(_ item: AVPlayerItem) -> URL? {
+        (item as? LocalAudioItem)?.vault?.file
+    }
+
+    // Decode only the requested edge of an encrypted, locally available MP3.
+    // AudioToolbox reads authenticated ranges from memory, never a clear file.
+    static func beat(_ url: URL, tail: Bool) -> Double? {
+        guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let key = try? KeychainStore.audioKey() else { return nil }
+        let source = LocalReader(bytes, url, key)
+        var audio: AudioFileID?
+        let status = AudioFileOpenWithCallbacks(Unmanaged.passUnretained(source).toOpaque(), { ref, position, count, target, actual in
+            let source = Unmanaged<LocalReader>.fromOpaque(ref).takeUnretainedValue()
+            do {
+                let part = try source.read(Int(position), Int(count))
+                part.copyBytes(to: target.assumingMemoryBound(to: UInt8.self), count: part.count)
+                actual.pointee = UInt32(part.count)
+                return noErr
+            } catch { return kAudioFileUnspecifiedError }
+        }, nil, { ref in
+            Int64(Unmanaged<LocalReader>.fromOpaque(ref).takeUnretainedValue().length)
+        }, nil, kAudioFileMP3Type, &audio)
+        guard status == noErr, let audio else { return nil }
+        defer { AudioFileClose(audio); withExtendedLifetime(source) {} }
+        var ext: ExtAudioFileRef?
+        guard ExtAudioFileWrapAudioFileID(audio, false, &ext) == noErr, let ext else { return nil }
+        defer { ExtAudioFileDispose(ext) }
+        var fmt = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout.size(ofValue: fmt))
+        guard ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &size, &fmt) == noErr,
+              let pcm = AVAudioFormat(standardFormatWithSampleRate: fmt.mSampleRate, channels: fmt.mChannelsPerFrame) else { return nil }
+        var client = pcm.streamDescription.pointee
+        guard ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ClientDataFormat, size, &client) == noErr else { return nil }
+        if tail {
+            var length: Int64 = 0
+            var lengthSize = UInt32(MemoryLayout.size(ofValue: length))
+            guard ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileLengthFrames, &lengthSize, &length) == noErr,
+                  ExtAudioFileSeek(ext, max(0, length - Int64(fmt.mSampleRate * 12))) == noErr else { return nil }
+        }
+        let frames = UInt32(fmt.mSampleRate / 100)
+        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: pcm, frameCapacity: frames) else { return nil }
+        var levels: [Double] = []
+        for _ in 0..<1200 {
+            var count = frames
+            buffer.frameLength = frames
+            guard ExtAudioFileRead(ext, &count, buffer.mutableAudioBufferList) == noErr, count == frames,
+                  let samples = buffer.floatChannelData?[0] else { break }
+            var power: Float = 0
+            for i in 0..<Int(frames) { power += samples[i] * samples[i] }
+            levels.append(sqrt(Double(power) / Double(frames)))
+        }
+        return MixTiming.beat(levels)
+    }
+
+    final class LocalReader {
+        private let data: Data
+        private let key: SymmetricKey
+        private let id: String
+        private let stride = AudioVault.chunk + AudioVault.overhead
+        private var last = -1
+        private var clear = Data()
+        let length: Int
+
+        init(_ bytes: Data, _ file: URL, _ key: SymmetricKey) {
+            data = bytes
+            self.key = key
+            id = file.lastPathComponent == "audio.qna" ? file.deletingLastPathComponent().lastPathComponent : file.lastPathComponent
+            length = bytes.count - ((bytes.count + stride - 1) / stride) * AudioVault.overhead
+        }
+
+        func read(_ start: Int, _ count: Int) throws -> Data {
+            guard start >= 0, length > 0 else { throw URLError(.cannotDecodeContentData) }
+            var result = Data()
+            var cursor = start
+            while cursor < length && result.count < count {
+                let index = cursor / AudioVault.chunk
+                if last != index {
+                    let pos = index * stride
+                    let box = try AES.GCM.SealedBox(combined: data[pos..<min(data.count, pos + stride)])
+                    clear = try AES.GCM.open(box, using: key, authenticating: AudioVault.context(id, length, index))
+                    last = index
+                }
+                let offset = cursor % AudioVault.chunk
+                let amount = min(count - result.count, clear.count - offset)
+                guard amount > 0 else { throw URLError(.cannotDecodeContentData) }
+                result.append(clear[offset..<(offset + amount)])
+                cursor += amount
+            }
+            return result
+        }
+    }
+
+    static func item(_ url: URL) -> AVPlayerItem {
+        guard url.isFileURL && url.pathExtension == "qna" else { return AVPlayerItem(url: url) }
+        let vault = AudioVault(file: url)
+        let asset = AVURLAsset(url: URL(string: "local-audio://vault/" + UUID().uuidString + ".mp3")!)
+        asset.resourceLoader.setDelegate(vault, queue: vault.queue)
+        let item = LocalAudioItem(asset: asset)
+        item.vault = vault
+        return item
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
+        do {
+            if reader == nil {
+                reader = try LocalReader(Data(contentsOf: file, options: .mappedIfSafe), file, KeychainStore.audioKey())
+            }
+            guard let reader, reader.length > 0 else { throw URLError(.cannotDecodeContentData) }
+            let size = reader.length
+            if let info = request.contentInformationRequest {
+                info.contentType = UTType.mp3.identifier
+                info.isByteRangeAccessSupported = true
+                info.contentLength = Int64(size)
+            }
+            if let data = request.dataRequest {
+                var cursor = Int(max(data.requestedOffset, data.currentOffset))
+                guard cursor >= 0, cursor <= size else { throw URLError(.badServerResponse) }
+                let end = data.requestsAllDataToEndOfResource ? size : min(size, Int(data.requestedOffset) + min(data.requestedLength, size))
+                while cursor < end && !request.isCancelled {
+                    let part = try reader.read(cursor, min(end - cursor, Self.chunk))
+                    data.respond(with: part)
+                    cursor += part.count
+                }
+            }
+            if !request.isCancelled { request.finishLoading() }
+        } catch {
+            if !request.isCancelled { request.finishLoading(with: error) }
+        }
+        return true
+    }
+}
+
+private final class LocalAudioItem: AVPlayerItem, @unchecked Sendable {
+    var vault: AudioVault?
 }

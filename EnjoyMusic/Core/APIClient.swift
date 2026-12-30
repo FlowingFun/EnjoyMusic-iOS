@@ -90,9 +90,10 @@ final class APIClient: @unchecked Sendable {
         return url
     }
 
-    func audioURL(track: Track, streamId: String?, ticket: String?, originalQuality: Bool) throws -> URL {
+    func audioURL(track: Track, streamId: String?, ticket: String?, originalQuality: Bool, offline: Bool = false) throws -> URL {
         let encodedID = track.trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? track.trackId
         var query: [URLQueryItem] = []
+        if offline { query.append(URLQueryItem(name: "offline", value: "1")) }
         if let streamId, !streamId.isEmpty {
             query.append(URLQueryItem(name: "streamId", value: streamId))
         }
@@ -348,10 +349,11 @@ final class APIClient: @unchecked Sendable {
         return response.lines
     }
 
-    func fetchPlayback(source: String = "local", trackId: String, originalQuality: Bool = false) async throws -> PlaybackResponse {
+    func fetchPlayback(source: String = "local", trackId: String, originalQuality: Bool = false, offline: Bool = false) async throws -> PlaybackResponse {
         let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
         let encID = trackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trackId
-        let query = originalQuality ? [URLQueryItem(name: "quality", value: "original")] : []
+        var query = originalQuality ? [URLQueryItem(name: "quality", value: "original")] : []
+        if offline { query.append(URLQueryItem(name: "offline", value: "1")) }
         return try await send(path: "/api/tracks/\(encSource)/\(encID)/play", query: query, authenticated: true)
     }
 

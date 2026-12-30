@@ -50,6 +50,12 @@ jobs:
           xcodebuild -version
           if [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-settings" ]]; then
             bash scripts/simulator-gallery.sh settings settings-bottom settings-dark settings-bottom-dark settings-account settings-large settings-wide library-light
+          elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves-continuity* ]]; then
+            swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/PlaybackOrderTests.swift -o "$RUNNER_TEMP/order"
+            "$RUNNER_TEMP/order"
+            swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/LyricTimelineTests.swift -o "$RUNNER_TEMP/timeline"
+            "$RUNNER_TEMP/timeline"
+            bash scripts/simulator-gallery.sh timing lyrics library home-wide home-large-wide immersive
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-shelves-timing" ]]; then
             swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/LyricTimelineTests.swift -o "$RUNNER_TEMP/timeline"
             "$RUNNER_TEMP/timeline"

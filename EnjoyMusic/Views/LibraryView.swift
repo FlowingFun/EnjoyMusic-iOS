@@ -14,6 +14,7 @@ struct LibraryView: View {
         account.accentPreset.color(for: colorScheme)
     }
 
+    @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var creating = false
     @State private var newPlaylist = ""
     @State private var monthlyDuration: Int64?
@@ -49,7 +50,7 @@ struct LibraryView: View {
     }
 
     fileprivate enum Destination: Hashable {
-        case favorites, playlists, albums, artists, report, recent
+        case favorites, playlists, albums, artists, report, recent, offline
         case playlist(String)
     }
 
@@ -78,7 +79,7 @@ struct LibraryView: View {
                         }
                     let covers = coverGroups
 
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : (horizontalSize == .regular ? 4 : 2)), spacing: 10) {
                         NavigationLink(value: Destination.favorites) {
                             categoryTile(icon: "heart.fill", tone: .rose, art: covers[0], title: "收藏歌曲", count: "\(account.favorites.count) 首")
                         }
@@ -105,6 +106,29 @@ struct LibraryView: View {
                     }
                     .enjoyGlassGroup()
                     .padding(.horizontal, EnjoyLayout.margin)
+
+                    if account.remoteQueueChanged, let saved = account.savedQueue, saved.tracks.indices.contains(saved.index) {
+                        Button { player.resumeRemoteQueue(saved) } label: {
+                            HStack {
+                                Image(systemName: "play.circle.fill").font(.title)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text("接续其他设备的播放").font(.headline)
+                                    Text(saved.tracks[saved.index].title + " · " + ListeningReportView.duration(saved.positionMs))
+                                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Text("\(saved.tracks.count) 首").font(.caption)
+                            }.padding().enjoyGlass(cornerRadius: 20)
+                        }.buttonStyle(EnjoyPressStyle(hasGlass: true)).padding(.horizontal, EnjoyLayout.margin)
+                    }
+                    NavigationLink(value: Destination.offline) {
+                        HStack {
+                            Label("离线音乐", systemImage: "arrow.down.circle").font(.headline)
+                            Spacer()
+                            Text(player.savingID == nil ? "\(player.downloads.count) 首" : "下载中").foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
+                        }.padding().enjoyGlass(cornerRadius: 20)
+                    }.buttonStyle(EnjoyPressStyle(hasGlass: true)).padding(.horizontal, EnjoyLayout.margin)
 
                     NavigationLink(value: Destination.report) {
                         HStack(spacing: EnjoyLayout.rowGap) {
@@ -217,6 +241,8 @@ struct LibraryView: View {
                 isCircle: true,
                 onOpenCollection: onOpenCollection
             )
+        case .offline:
+            OfflineMusicPage()
         case .report:
             ListeningReportView()
         case .recent:
@@ -603,5 +629,49 @@ private struct SavedCollectionsListView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+private struct OfflineMusicPage: View {
+    @Environment(PlaybackEngine.self) private var player
+    @State private var removing: Track?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 14) {
+                Text("仅在本机播放 · 每天可下载 10 首不同歌曲，北京时间零点重置。当日重试不重复计数。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if player.savingID != nil {
+                    Button("取消当前下载") { player.cancelDownload() }.buttonStyle(EnjoyPressStyle())
+                }
+                if player.downloads.isEmpty {
+                    ContentUnavailableView("还没有离线音乐", systemImage: "arrow.down.circle", description: Text("在播放页的更多操作中选择下载到本机"))
+                }
+                ForEach(player.downloads, id: \.track.id) { entry in
+                    HStack {
+                        Button {
+                            let tracks = player.downloads.map(\.track)
+                            guard let index = tracks.firstIndex(where: { $0.id == entry.track.id }) else { return }
+                            player.play(tracks: tracks, startIndex: index, openPlayer: true)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(entry.track.title).font(EnjoyType.row).lineLimit(1)
+                                Text(entry.track.artist + " · " + ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file))
+                                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(EnjoyPressStyle())
+                        Button { removing = entry.track } label: {
+                            Image(systemName: "trash").enjoyButtonTarget()
+                        }.buttonStyle(EnjoyPressStyle()).accessibilityLabel("删除下载")
+                    }
+                }
+            }.padding(EnjoyLayout.margin)
+        }
+        .background { EnjoyPageBackground() }
+        .navigationTitle("离线音乐").navigationBarTitleDisplayMode(.inline)
+        .task { await player.refreshDownloads() }
+        .confirmationDialog("删除本机下载？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { track in
+            Button("删除《" + track.title + "》", role: .destructive) { Task { await player.deleteDownload(track.id) } }
+        }
     }
 }

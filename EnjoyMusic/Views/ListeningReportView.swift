@@ -11,12 +11,20 @@ struct ListeningReportView: View {
     @State private var errorMessage: String?
     @State private var showClearConfirm = false
 
-    private let periods: [(id: String, label: String)] = [
+    private static let currentYear: Int = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        return calendar.component(.year, from: Date())
+    }()
+    @State private var year = ListeningReportView.currentYear
+    @State private var card: Image?
+    private var periods: [(id: String, label: String)] { [
         ("today", "今日"),
         ("week", "本周"),
         ("month", "本月"),
+        (String(year), "年度"),
         ("all", "全部"),
-    ]
+    ] }
 
     var body: some View {
         ScrollView {
@@ -24,6 +32,15 @@ struct ListeningReportView: View {
                 MusicTabs(labels: periods.map { $0.label }, selection: $periodIndex)
                 .padding(.horizontal, EnjoyLayout.margin)
 
+                if periodIndex == 3 {
+                    Menu {
+                        ForEach((2020...Self.currentYear).reversed(), id: \.self) { value in
+                            Button(String(value) + " 年") { year = value }
+                        }
+                    } label: {
+                        Label(String(year) + " 年听歌报告", systemImage: "calendar")
+                    }
+                }
                 if isLoading && report == nil {
                     LoadingRows().padding(.horizontal, EnjoyLayout.margin)
                 } else if let errorMessage, report == nil {
@@ -53,7 +70,25 @@ struct ListeningReportView: View {
                     .listeningPanel(account.accentPreset, scheme: scheme)
                     .padding(.horizontal, EnjoyLayout.margin)
 
-                    MusicTabs(labels: ["常听歌曲", "歌手", "专辑"], selection: $group)
+                    if report.totals.plays > 0 {
+                        if let card {
+                            ShareLink(item: card, preview: SharePreview("我的听歌报告", image: card)) {
+                                Label("分享听歌卡片", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline).padding(.horizontal, 18).frame(minHeight: 45)
+                                    .enjoyGlass(cornerRadius: 23)
+                            }
+                        } else {
+                            Button {
+                                let renderer = ImageRenderer(content: reportCard(report))
+                                renderer.scale = 3
+                                if let output = renderer.uiImage { card = Image(uiImage: output) }
+                            } label: {
+                                Label("生成分享卡片", systemImage: "photo").frame(minHeight: 45)
+                            }.buttonStyle(EnjoyPressStyle())
+                        }
+                        if let card { card.resizable().scaledToFit().frame(maxWidth: 300).clipShape(RoundedRectangle(cornerRadius: 22)) }
+                    }
+                    MusicTabs(labels: periodIndex == 3 ? ["歌曲", "歌手", "专辑", "月份"] : ["常听歌曲", "歌手", "专辑"], selection: $group)
                     .padding(.horizontal, EnjoyLayout.margin)
 
                     let items = currentRanks(report)
@@ -143,10 +178,39 @@ struct ListeningReportView: View {
             .frame(minWidth: 30)
     }
 
+    private func reportCard(_ r: ListeningReportResponse) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Label("轻柠音乐", systemImage: "music.note").font(.headline)
+            Text(periodIndex == 3 ? String(year) + " 年度听歌报告" : periods[periodIndex].label + "听歌报告")
+                .font(.title.bold())
+            Text(Self.duration(r.totals.ms)).font(.largeTitle.bold()).minimumScaleFactor(0.65).lineLimit(1)
+            Text("\(r.days) 天 · \(r.totals.plays) 次播放 · \(r.totals.completed) 次完播").font(.subheadline)
+            Divider()
+            if let artist = r.artists?.first { Text("最常听的歌手  " + artist.name).font(.headline).lineLimit(2) }
+            ForEach(Array((r.tracks ?? []).prefix(3).enumerated()), id: \.offset) { index, song in
+                HStack {
+                    Text("0" + String(index + 1)).monospacedDigit()
+                    VStack(alignment: .leading) {
+                        Text(song.name).font(.headline).lineLimit(1)
+                        Text(song.artist).font(.caption).lineLimit(1).opacity(0.7)
+                    }
+                    Spacer()
+                    Text("\(song.plays) 次").font(.subheadline)
+                }
+            }
+            Text("听见自己").font(.caption).tracking(3)
+        }
+        .padding(28).frame(width: 370, alignment: .leading)
+        .foregroundStyle(Color(red: 0.08, green: 0.18, blue: 0.15))
+        .background(LinearGradient(colors: [Color(red: 0.89, green: 0.99, blue: 0.77), .white, Color(red: 0.78, green: 0.95, blue: 0.91)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .environment(\.colorScheme, .light)
+    }
+
     private func currentRanks(_ r: ListeningReportResponse) -> [ListeningRank] {
         switch group {
         case 0: return r.tracks ?? []
         case 1: return r.artists ?? []
+        case 3: return r.months ?? []
         default: return r.albums ?? []
         }
     }
@@ -165,6 +229,8 @@ struct ListeningReportView: View {
     }
 
     private func load() async {
+        card = nil
+        group = 0
         isLoading = true
         report = nil
         errorMessage = nil

@@ -296,9 +296,17 @@ struct ChartsResponse: Codable, Sendable {
     let partial: Bool?
 }
 
+struct LyricWord: Codable, Equatable, Sendable {
+    let timeMs: Int64
+    let text: String
+}
+
 struct LyricLine: Codable, Identifiable, Equatable, Sendable {
     let timeMs: Int64
     let text: String
+    var words: [LyricWord]? = nil
+    var translation: String? = nil
+    var romanization: String? = nil
     var id: String { "\(timeMs)-\(text)" }
 }
 
@@ -371,6 +379,7 @@ struct LyricsResponse: Codable, Sendable {
 }
 
 struct PlaybackResponse: Codable, Sendable {
+    var offline: Bool? = nil
     let status: String
     let durationMs: Int64?
     let lyricOffsetMs: Int64?
@@ -764,5 +773,43 @@ enum CollectionRoute: Hashable, Sendable {
             guard let raw, !raw.isEmpty else { return nil }
             return URL(string: raw)
         }
+    }
+}
+
+enum TransitionStyle: String, CaseIterable {
+    case normal = "普通播放"
+    case seamless = "无缝播放"
+    case blend = "交叉淡化 · 4 秒"
+    case auto = "AutoMix"
+}
+
+// A 100 Hz onset envelope is enough for estimating tempo without retaining PCM.
+enum MixTiming {
+    static func beat(_ energy: [Double]) -> Double? {
+        guard energy.count >= 400 else { return nil }
+        let onset = zip(energy.dropFirst(), energy).map { max(0, $0 - $1) }
+        let total = onset.reduce(0.0) { $0 + $1 * $1 }
+        guard total > 0.000001 else { return nil }
+        var best = 0.16
+        var period: Double?
+        for lag in 33...85 {
+            var sum = 0.0
+            for i in lag..<onset.count { sum += onset[i] * onset[i - lag] }
+            if sum / total > best {
+                best = sum / total
+                period = Double(lag) / 100
+            }
+        }
+        return period
+    }
+
+    static func overlap(outgoing: Double?, incoming: Double?) -> Double {
+        guard let a = outgoing, let b = incoming else { return 3 }
+        return abs(a - b) / max(a, b) < 0.09 ? 8 * a : 4 * a
+    }
+
+    static func levels(_ fraction: Double) -> (Float, Float) {
+        let angle = min(1, max(0, fraction)) * Double.pi / 2
+        return (Float(cos(angle)), Float(sin(angle)))
     }
 }

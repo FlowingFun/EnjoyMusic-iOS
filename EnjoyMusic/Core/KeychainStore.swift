@@ -1,10 +1,30 @@
 import Foundation
 import Security
+import CryptoKit
 
 enum KeychainStore {
     private static let service = (Bundle.main.bundleIdentifier ?? "app.enjoymusic.ios") + ".session"
     private static let tokenAccount = "auth-token"
     private static let userAccount = "auth-user"
+
+    static func audioKey() throws -> SymmetricKey {
+        let account = "local-audio-v1"
+        if let data = read(account: account), data.count == 32 { return SymmetricKey(data: data) }
+        let key = SymmetricKey(size: .bits256)
+        let fields: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecValueData as String: key.withUnsafeBytes { Data($0) }
+        ]
+        let result = SecItemAdd(fields as CFDictionary, nil)
+        if result == errSecSuccess { return key }
+        if result == errSecDuplicateItem, let data = read(account: account), data.count == 32 {
+            return SymmetricKey(data: data)
+        }
+        throw URLError(.userAuthenticationRequired)
+    }
 
     static func save(token: String, user: UserProfile) {
         write(Data(token.utf8), account: tokenAccount)

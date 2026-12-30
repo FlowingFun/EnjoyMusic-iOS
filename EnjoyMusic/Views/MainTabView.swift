@@ -107,7 +107,15 @@ struct MainTabView: View {
         reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.22, 0.74, 0.26, 1, duration: 0.34)
     }
 
-    private var tabs: some View {
+    @ViewBuilder private var tabs: some View {
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad {
+            tabContent.tabViewStyle(.sidebarAdaptable)
+        } else {
+            tabContent
+        }
+    }
+
+    private var tabContent: some View {
         TabView(selection: $selectedTab) {
             ForEach(MainTab.allCases, id: \.self) { tab in
                 stack(tab)

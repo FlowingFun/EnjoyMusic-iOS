@@ -623,6 +623,16 @@ struct PlayerMoreSheet: View {
                 }
             }
 
+            if player.savingID == track.id {
+                menuRow(title: "取消下载", systemImage: "stop.circle") { player.cancelDownload() }
+            } else if player.downloads.contains(where: { $0.track.id == track.id }) {
+                Label("已下载到音乐库", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            } else if player.savingID == nil {
+                menuRow(title: "下载到本机", detail: "标准音质", systemImage: "arrow.down.circle") {
+                    player.download(track)
+                    onClose()
+                }
+            }
             menuRow(title: "歌曲信息", systemImage: "info.circle", chevron: true) {
                 withAnimation(.easeOut(duration: 0.2)) { subPage = .info }
             }

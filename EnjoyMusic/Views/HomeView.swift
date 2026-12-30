@@ -20,7 +20,7 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
-            let wide = width > geo.size.height
+            let wide = width > geo.size.height || width >= 700
             let height = wide
                 ? min(298, max(typeSize.isAccessibilitySize ? 218 : 156, geo.size.height * 0.48))
                 : min(width, max(246, geo.size.height * 0.69), 560)

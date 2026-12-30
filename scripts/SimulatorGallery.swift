@@ -8,7 +8,28 @@ struct SimulatorGallery: App {
     let player: PlaybackEngine
     let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? "home"
 
+    private static func verifyAudioStorage() throws {
+        let file = URL.temporaryDirectory.appending(path: "fixture.qna")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let clear = Data((0..<280000).map { UInt8(truncatingIfNeeded: $0) })
+        try AudioVault.write(clear, to: file)
+        var encrypted = try Data(contentsOf: file)
+        precondition(!encrypted.starts(with: clear.prefix(128)))
+        let key = try KeychainStore.audioKey()
+        let reader = AudioVault.LocalReader(encrypted, file, key)
+        for start in [0, 131008, 260000, 278000] {
+            let range = try reader.read(start, 8000)
+            precondition(range == clear.subdata(in: start..<min(start + 8000, clear.count)))
+        }
+        encrypted[48] ^= 1
+        let corrupt = AudioVault.LocalReader(encrypted, file, key)
+        precondition((try? corrupt.read(0, 10)) == nil)
+    }
+
     init() {
+        if screen == "timing" {
+            do { try Self.verifyAudioStorage() } catch { fatalError("Local audio check failed: \(error)") }
+        }
         URLProtocol.registerClass(GalleryProtocol.self)
         account = AccountStore()
         player = PlaybackEngine()
@@ -39,6 +60,10 @@ struct SimulatorGallery: App {
             LyricLine(timeMs: Int64(76000 + 3000 * $0.offset), text: $0.element)
         }
         player.activeLyricIndex = 2
+        if screen == "lyrics" {
+            player.lyrics[2].words = [LyricWord(timeMs: 82000, text: "那年"), LyricWord(timeMs: 82500, text: "夏天"), LyricWord(timeMs: 84000, text: "很慢")]
+            player.lyrics[2].translation = "That summer, time moved slowly."
+        }
         let previewCount = screen == "five-dark" ? 5 : (screen == "hidden" ? 0 : PlayerPreview.defaultCount)
         UserDefaults.standard.set(previewCount, forKey: PlayerPreview.key)
         if screen == "five-dark" || screen == "immersive" { player.originalAvailable = true }

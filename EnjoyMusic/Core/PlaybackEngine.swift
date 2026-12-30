@@ -112,15 +112,81 @@ final class PlaybackEngine {
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
 
+    var transition = TransitionStyle(rawValue: UserDefaults.standard.string(forKey: "transitionStyle") ?? "") ?? .normal {
+        didSet {
+            UserDefaults.standard.set(transition.rawValue, forKey: "transitionStyle")
+            discardPreparation()
+            endBlend()
+        }
+    }
+    private struct ReadyTrack {
+        let player: AVQueuePlayer
+        let item: AVPlayerItem
+        let url: URL
+        let offset: Int64
+        let originalAvailable: Bool
+        var overlap: Double
+    }
+    private var outgoing: AVPlayer?
+    private var fadeTask: Task<Void, Never>?
     private struct Preparation {
         let id: String
         let user: Int64
         let original: Bool
         let started = ContinuousClock.now
         var response: PlaybackResponse?
+        var ready: ReadyTrack?
     }
     private var preparation: Preparation?
     private var prepareTask: Task<Void, Never>?
+
+    private var offlineOwner: String? {
+        accountStore?.user.map { api.baseURL + "/" + String($0.id) }
+    }
+    private(set) var downloads: [OfflineLibrary.Entry] = []
+    private(set) var savingID: String?
+    private var savingTask: Task<Void, Never>?
+
+    func refreshDownloads() async {
+        guard let owner = offlineOwner else { return }
+        let entries = await OfflineLibrary.shared.entries(owner)
+        if owner == offlineOwner { downloads = entries }
+    }
+
+    func cancelDownload() { savingTask?.cancel() }
+
+    func download(_ track: Track) {
+        guard let owner = offlineOwner, savingID == nil, track.id == currentTrack?.id else { return }
+        savingID = track.id
+        let lines = lyrics
+        let cover = currentCoverImage?.jpegData(compressionQuality: 0.9)
+        savingTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if offlineOwner == owner { savingID = nil; savingTask = nil } }
+            do {
+                let response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, offline: true)
+                try Task.checkCancellation()
+                guard response.offline == true, response.status == "full", owner == offlineOwner else { throw URLError(.resourceUnavailable) }
+                let target = response.track ?? track
+                let url = try api.audioURL(track: target, streamId: response.streamId, ticket: response.audioTicket, originalQuality: false, offline: true)
+                try await OfflineLibrary.shared.save(owner, track: track, response: response, url: url, lyrics: lines, cover: cover)
+                await refreshDownloads()
+                if !Task.isCancelled { accountStore?.showToast("已下载到音乐库") }
+            } catch let error as APIError {
+                if !Task.isCancelled { accountStore?.showToast(error.localizedDescription) }
+            } catch {
+                if !Task.isCancelled { accountStore?.showToast("下载失败，请检查网络和存储空间") }
+            }
+        }
+    }
+
+    func deleteDownload(_ id: String) async {
+        guard let owner = offlineOwner else { return }
+        do {
+            try await OfflineLibrary.shared.remove(owner, id)
+            await refreshDownloads()
+        } catch { accountStore?.showToast("未能删除下载") }
+    }
 
     private var cacheTask: Task<Void, Never>?
     private var playGeneration: Int = 0
@@ -145,8 +211,21 @@ final class PlaybackEngine {
         observeSystemNotifications()
     }
 
+    func resumeRemoteQueue(_ saved: QueueSectionData) {
+        guard saved == accountStore?.savedQueue, saved.tracks.indices.contains(saved.index) else { return }
+        let track = saved.tracks[saved.index]
+        let position = track.durationMs > 0 && saved.positionMs >= track.durationMs ? 0 : max(0, saved.positionMs)
+        flushListeningSample(completed: false, skipped: false)
+        discardPreparation()
+        replaceQueue(saved.tracks, startIndex: saved.index, restored: saved.playbackOrder)
+        accountStore?.acceptQueue()
+        startTrack(track, seekSeconds: Double(position) / 1000, autoPlay: true)
+        syncRemoteNavigation()
+    }
+
     func restoreSavedQueueIfNeeded() {
         guard currentTrack == nil, let saved = accountStore?.savedQueue, !saved.tracks.isEmpty else { return }
+        accountStore?.acceptQueue()
         replaceQueue(saved.tracks, startIndex: saved.index, restored: saved.playbackOrder)
         let track = queue[currentIndex]
         currentTrack = track
@@ -165,6 +244,10 @@ final class PlaybackEngine {
         metadataGeneration += 1
         intent = .paused
         pendingSeek = PlaybackSeek()
+        cancelDownload()
+        savingTask = nil
+        savingID = nil
+        downloads = []
         updatingFavorites.removeAll()
         discardPreparation()
         finishHandoff()
@@ -283,6 +366,7 @@ final class PlaybackEngine {
     }
 
     private func pauseOutput() {
+        endBlend()
         finishHandoff()
         player?.pause()
         if player?.currentItem?.status == .readyToPlay { isLoading = false }
@@ -296,7 +380,14 @@ final class PlaybackEngine {
         let resume = shouldResume
         flushListeningSample(completed: fromEnded, skipped: !fromEnded)
         currentIndex = next
-        startTrack(queue[next], seekSeconds: 0, autoPlay: resume)
+        var ready: ReadyTrack?
+        if fromEnded, resume, let prep = preparation, prep.user == accountStore?.user?.id,
+           prep.id == queue[next].id, let candidate = prep.ready,
+           candidate.item.status == .readyToPlay, candidate.player.currentItem === candidate.item {
+            ready = candidate
+            preparation?.ready = nil
+        }
+        startTrack(queue[next], seekSeconds: 0, autoPlay: resume, ready: ready)
         syncQueueToAccount(positionMs: 0)
     }
 
@@ -319,6 +410,8 @@ final class PlaybackEngine {
     }
 
     func seek(to seconds: Double) {
+        endBlend()
+        discardPreparation()
         guard currentTrack != nil,
               let clamped = pendingSeek.request(seconds, duration: duration) else { return }
         currentTime = clamped
@@ -393,7 +486,8 @@ final class PlaybackEngine {
         seekSeconds: Double,
         autoPlay: Bool,
         preserveMetadata: Bool = false,
-        failures: Int = 0
+        failures: Int = 0,
+        ready: ReadyTrack? = nil
     ) {
         intent = autoPlay ? .play : .paused
         pendingSeek = PlaybackSeek()
@@ -427,7 +521,9 @@ final class PlaybackEngine {
             beginListeningSession(for: track)
         }
 
-        stopPlayer()
+        endBlend()
+        let previous = player
+        stopPlayer(retainOutput: ready != nil)
         updateNowPlayingInfo()
 
         if !preserveMetadata {
@@ -436,20 +532,86 @@ final class PlaybackEngine {
             }
         }
 
+        if let ready {
+            discardPreparation()
+            sourceOffsetMs = ready.offset
+            originalAvailable = ready.originalAvailable
+            if let previous, previous !== ready.player {
+                beginBlend(previous, into: ready.player, seconds: ready.overlap)
+            }
+            mountAVPlayer(url: ready.url, gen: gen, wasOriginal: false, track: track,
+                          prepared: !ready.url.isFileURL, reuse: ready.player)
+            return
+        }
         Task { [weak self] in
             guard let self else { return }
             await self.resolveAndPlay(track: track, gen: gen)
         }
     }
 
+    private func endBlend() {
+        fadeTask?.cancel()
+        fadeTask = nil
+        outgoing?.pause()
+        outgoing = nil
+        player?.volume = 1
+    }
+
+    private func beginBlend(_ from: AVPlayer, into to: AVPlayer, seconds: Double) {
+        outgoing = from
+        to.volume = 0
+        fadeTask = Task { [weak self] in
+            let start = ContinuousClock.now
+            while !Task.isCancelled {
+                let elapsed = start.duration(to: .now)
+                let progress = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+                if progress >= seconds || to.timeControlStatus == .paused && progress > 0.6 { break }
+                let (old, new) = MixTiming.levels(progress / seconds)
+                from.volume = old
+                to.volume = new
+                try? await Task.sleep(for: .milliseconds(32))
+            }
+            if !Task.isCancelled { self?.endBlend() }
+        }
+    }
+
+    private func stage(_ url: URL, offset: Int64, original: Bool) async {
+        guard !Task.isCancelled, transition != .normal, let active = player as? AVQueuePlayer,
+              let current = active.currentItem else { return }
+        let item = AudioVault.item(url)
+        item.preferredForwardBufferDuration = 6
+        let target: AVQueuePlayer
+        if transition == .seamless {
+            guard active.canInsert(item, after: current) else { return }
+            active.insert(item, after: current)
+            active.actionAtItemEnd = .advance
+            target = active
+        } else {
+            target = AVQueuePlayer(items: [item])
+            target.actionAtItemEnd = .pause
+        }
+        preparation?.ready = ReadyTrack(player: target, item: item, url: url, offset: offset,
+                                       originalAvailable: original, overlap: transition == .blend ? 4 : 3)
+        if transition == .auto, let old = AudioVault.localURL(current),
+           old.isFileURL, url.isFileURL {
+            let seconds = await Task.detached(priority: .utility) {
+                MixTiming.overlap(outgoing: AudioVault.beat(old, tail: true), incoming: AudioVault.beat(url, tail: false))
+            }.value
+            if !Task.isCancelled && preparation?.ready?.item === item { preparation?.ready?.overlap = seconds }
+        }
+    }
+
     private func discardPreparation() {
+        if let ready = preparation?.ready, ready.player === player, ready.player.currentItem !== ready.item {
+            ready.player.actionAtItemEnd = .pause
+            if ready.player.items().contains(where: { $0 === ready.item }) { ready.player.remove(ready.item) }
+        }
         prepareTask?.cancel()
         prepareTask = nil
         preparation = nil
     }
 
-    // Resolve only the playback manifest. Never start another audio transfer
-    // or change the queue, listening history, play intent or Now Playing.
+    // Normal mode resolves only the manifest. Other modes may buffer the next track.
     private func prepareNextIfNeeded() {
         let remaining = duration - currentTime
         if remaining > 15, preparation != nil { discardPreparation() }
@@ -460,13 +622,25 @@ final class PlaybackEngine {
         guard let index = order.predictableNext(from: currentIndex), queue.indices.contains(index) else { return }
         let next = queue[index]
         guard next.id != currentTrack?.id else { return }
-        let original = quality == .original
+        // startTrack resets the next song to standard quality.
+        let original = false
+        let owner = offlineOwner
         preparation = Preparation(id: next.id, user: user, original: original)
         prepareTask = Task(priority: .utility) { [weak self, api] in
-            guard let result = try? await api.fetchPlayback(source: next.source, trackId: next.trackId,
+            if let owner, let (entry, file) = await OfflineLibrary.shared.local(owner, next.id) {
+                if !Task.isCancelled { await self?.stage(file, offset: entry.offset, original: entry.originalAvailable) }
+                return
+            }
+            guard !Task.isCancelled, let result = try? await api.fetchPlayback(source: next.source, trackId: next.trackId,
                                                           originalQuality: original),
                   !Task.isCancelled, result.status == "full", result.audioTicket?.isEmpty == false else { return }
             self?.preparation?.response = result
+            guard self?.transition != .normal else { return }
+            let track = result.track ?? next
+            let cached = await AudioCacheManager.shared.cachedFileURL(userId: user, trackKey: track.id, streamId: result.streamId)
+            guard !Task.isCancelled, let url = cached ?? (try? api.audioURL(track: track, streamId: result.streamId,
+                ticket: result.audioTicket, originalQuality: false)) else { return }
+            await self?.stage(url, offset: result.lyricOffsetMs ?? 0, original: result.originalAvailable ?? false)
         }
     }
 
@@ -482,6 +656,16 @@ final class PlaybackEngine {
         guard gen == playGeneration else { return }
         var wantOriginal = (quality == .original)
         do {
+            if !wantOriginal, let owner = offlineOwner,
+               let (entry, file) = await OfflineLibrary.shared.local(owner, track.id) {
+                guard gen == playGeneration, owner == offlineOwner else { return }
+                discardPreparation()
+                sourceOffsetMs = entry.offset
+                originalAvailable = entry.originalAvailable
+                mountAVPlayer(url: file, gen: gen, wasOriginal: false, track: track, prepared: false)
+                return
+            }
+            guard gen == playGeneration else { return }
             let prepared = takePreparation(for: track)
             var response: PlaybackResponse
             if let prepared {
@@ -565,9 +749,10 @@ final class PlaybackEngine {
         }
     }
 
-    private func mountAVPlayer(url: URL, gen: Int, wasOriginal: Bool, track: Track, prepared: Bool) {
-        let item = AVPlayerItem(url: url)
-        let avPlayer = AVPlayer(playerItem: item)
+    private func mountAVPlayer(url: URL, gen: Int, wasOriginal: Bool, track: Track, prepared: Bool, reuse: AVQueuePlayer? = nil) {
+        let item = reuse?.currentItem ?? AudioVault.item(url)
+        let avPlayer = reuse ?? AVQueuePlayer(items: [item])
+        avPlayer.actionAtItemEnd = .pause
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         self.player = avPlayer
         rebuildLyricObserver()
@@ -661,6 +846,14 @@ final class PlaybackEngine {
                     self.currentTime = sec
                     self.updateLyricFromClock()
                     self.prepareNextIfNeeded()
+                    if let ready = self.preparation?.ready, ready.player !== self.player,
+                       self.shouldResume, self.isPlaying, ready.item.status == .readyToPlay,
+                       self.duration > 2 * ready.overlap, self.duration - sec <= ready.overlap,
+                       self.duration > sec {
+                        self.preparation?.ready?.overlap = max(0.1, self.duration - sec)
+                        self.step(1, fromEnded: true)
+                        return
+                    }
                     self.accumulateListeningTime()
                     if Date().timeIntervalSince(self.lastProgressSyncAt) >= 12 {
                         self.lastProgressSyncAt = Date()
@@ -671,7 +864,8 @@ final class PlaybackEngine {
         }
     }
 
-    private func stopPlayer() {
+    private func stopPlayer(retainOutput: Bool = false) {
+        if !retainOutput { endBlend() }
         cacheTask?.cancel()
         cacheTask = nil
         if let observer = timeObserver, let player {
@@ -688,8 +882,10 @@ final class PlaybackEngine {
             NotificationCenter.default.removeObserver(endObserver)
         }
         endObserver = nil
-        player?.pause()
-        player?.replaceCurrentItem(with: nil)
+        if !retainOutput {
+            player?.pause()
+            (player as? AVQueuePlayer)?.removeAllItems()
+        }
         player = nil
         isPlaying = false
         lastTickAt = nil
@@ -702,6 +898,22 @@ final class PlaybackEngine {
         let generation = metadataGeneration
         isLoadingLyrics = true
 
+        if let owner = offlineOwner, await OfflineLibrary.shared.local(owner, track.id) != nil {
+            let (stored, data) = await OfflineLibrary.shared.media(owner, track.id)
+            guard generation == metadataGeneration, owner == offlineOwner else { return }
+            if let data, let image = UIImage(data: data) {
+                currentCoverImage = image
+                stageArtwork = image
+                currentCoverURL = track.resolvedCoverURL
+                updateNowPlayingInfo()
+            }
+            lyrics = stored
+            isLoadingLyrics = false
+            rebuildLyricObserver()
+            updateLyricFromClock()
+            if !stored.isEmpty && data != nil { return }
+        }
+        guard generation == metadataGeneration else { return }
         async let detailTask = try? api.fetchTrackDetail(source: track.source, trackId: track.trackId)
         async let lyricsTask = try? api.fetchLyrics(source: track.source, trackId: track.trackId)
 
@@ -736,6 +948,11 @@ final class PlaybackEngine {
         }
         guard generation == metadataGeneration, currentTrack?.id == track.id else { return }
         stageArtwork = currentCoverImage
+    }
+
+    var lyricClock: Double {
+        let time = player?.currentTime().seconds ?? currentTime
+        return ((time.isFinite && pendingSeek.seconds == nil) ? time : currentTime) * 1000 + Double(lyricOffsetMs)
     }
 
     func lyricLine(at seconds: Double) -> LyricLine? {
@@ -1168,5 +1385,3 @@ private func filterDisplayLyrics(_ lines: [LyricLine], title: String, artist: St
         return line
     }
 }
-
-

@@ -12,7 +12,7 @@ struct SettingsView: View {
     @State private var managingAccount = false
     @State private var nicknameInput = ""
     private enum Panel: String, Identifiable {
-        case nickname, password, accent, appearance, lyrics, cache, logout
+        case nickname, password, accent, appearance, lyrics, transition, cache, logout
         var id: String { rawValue }
     }
     @State private var panel: Panel?
@@ -107,6 +107,17 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+        case .transition:
+            FrostedPanel(title: "歌曲衔接") {
+                ForEach(TransitionStyle.allCases, id: \.rawValue) { style in
+                    PanelChoice(title: style.rawValue, selected: player.transition == style) {
+                        player.transition = style
+                        panel = nil
+                    }
+                }
+                Text("无缝和淡化会提前缓冲下一首。AutoMix 根据本机音频的节拍调整淡化时长，无法分析时使用 3 秒。")
+                    .font(.footnote).foregroundStyle(.secondary).padding()
             }
         case .lyrics:
             FrostedPanel(title: "播放页歌词") {
@@ -294,6 +305,7 @@ struct SettingsView: View {
             settingsRow("播放页样式", icon: "rectangle.portrait.on.rectangle.portrait", value: account.playerAppearance.label) {
                 panel = .appearance
             }
+            settingsRow("歌曲衔接", icon: "waveform", value: player.transition.rawValue) { panel = .transition }
             settingsRow("播放页歌词", icon: "quote.bubble", value: lyricLabel(previewLines)) { panel = .lyrics }
             Toggle(isOn: Binding(
                 get: { player.showsLockScreenLyrics },

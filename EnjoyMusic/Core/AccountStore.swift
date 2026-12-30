@@ -26,6 +26,9 @@ final class AccountStore {
         didSet { collectionIndex = CollectionIndex(library.collections) }
     }
     var savedQueue: QueueSectionData?
+    private(set) var remoteQueueChanged = false
+
+    func acceptQueue() { remoteQueueChanged = false }
     var settings = SettingsSectionData()
 
     // Section revisions for optimistic concurrency (409 conflict retry)
@@ -217,6 +220,7 @@ final class AccountStore {
         recent = []
         library = LibrarySectionData()
         savedQueue = nil
+        remoteQueueChanged = false
         settings = SettingsSectionData()
         revisions = [:]
         listeningConfig = nil
@@ -277,6 +281,10 @@ final class AccountStore {
         }
         if let env = sections.queue, shouldApply("queue", env.revision) {
             revisions["queue"] = env.revision
+            if savedQueue != nil && savedQueue != env.data {
+                remoteQueueChanged = true
+                pendingPosition = nil
+            }
             savedQueue = env.data
         }
         if let env = sections.settings, shouldApply("settings", env.revision) {
@@ -480,13 +488,14 @@ final class AccountStore {
 
     func saveQueue(_ queue: QueueSectionData) {
         guard isSignedIn, !queue.tracks.isEmpty else { return }
+        remoteQueueChanged = false
         pendingQueue = queue
         pendingPosition = nil
         drainQueueWrites()
     }
 
     func saveQueueProgress(positionMs: Int64) {
-        guard isSignedIn else { return }
+        guard isSignedIn, !remoteQueueChanged else { return }
         if pendingQueue != nil {
             pendingQueue?.positionMs = max(0, positionMs)
         } else {
@@ -518,6 +527,7 @@ final class AccountStore {
         do {
             try await commitSection(key: "queue", buildNext: { queue }, applyLocal: { [self] saved in
                 savedQueue = saved
+                remoteQueueChanged = false
             })
         } catch {
             // Queue sync is best-effort.

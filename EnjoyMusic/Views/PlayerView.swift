@@ -188,7 +188,8 @@ struct PlayerView: View {
         let width = screen.size.width
         let safeHeight = screen.size.height
 
-        let landscape = safeHeight < 450 && width > safeHeight
+        let tablet = width >= 720 && safeHeight >= 540
+        let landscape = tablet || (safeHeight < 450 && width > safeHeight)
         let inset: CGFloat = width < 375 ? EnjoyLayout.margin : 24
         let compact = landscape || safeHeight < 650
         let floorInset: CGFloat = landscape ? 4 : min(62, max(24, (safeHeight - 500) * 0.2))
@@ -198,7 +199,16 @@ struct PlayerView: View {
         let sharedPoster = isImmersive && !landscape
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
-            if sharedPoster {
+            if tablet {
+                VStack(spacing: 24) {
+                    CrossfadeCoverArtwork(image: player.stageArtwork, cornerRadius: 24)
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: min(width * 0.42, safeHeight * 0.58))
+                    trackInfo(track)
+                }
+                .padding(.horizontal, 24)
+                .frame(width: width * 0.48)
+            } else if sharedPoster {
                 // Keep this surface alive in both modes. Only the text below
                 // the cover is replaced. The transport has one fixed origin.
                 VStack(spacing: 0) {
@@ -243,7 +253,9 @@ struct PlayerView: View {
             }
 
             VStack(spacing: 0) {
-                if !sharedPoster && !showFullLyrics {
+                if tablet {
+                    fullLyricsView(inset: 12).padding(.vertical, 22)
+                } else if !sharedPoster && !showFullLyrics {
                     metadata(track, compact: compact, landscape: landscape, count: count)
                 }
                 PlaybackTimeline(inkColor: inkColor, mutedInkColor: mutedInkColor,
@@ -261,7 +273,7 @@ struct PlayerView: View {
                     .padding(.top, (compact ? 5 : 12) + transportDrop)
                     .padding(.bottom, floorInset - transportDrop)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: false, vertical: !tablet)
             .frame(maxWidth: 540)
             .padding(.horizontal, landscape ? 12 : inset)
         }
@@ -536,6 +548,16 @@ struct PlayerView: View {
 
     // MARK: - Full-Screen Synced Lyrics (`mobile.css` lines 1234-1251, 1627-1637)
 
+    private func highlighted(_ words: [LyricWord], clock: Double) -> Text {
+        var result = AttributedString()
+        for word in words {
+            var part = AttributedString(word.text)
+            part.foregroundColor = inkColor.opacity(reduceMotion || Double(word.timeMs) <= clock ? 1 : 0.48)
+            result.append(part)
+        }
+        return Text(result)
+    }
+
     private func fullLyricsView(inset: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
@@ -559,7 +581,22 @@ struct PlayerView: View {
                                 player.seekToLyric(line)
                                 if isCurrent { centerLyric(idx, in: proxy) }
                             } label: {
-                                Text(line.text)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    if isCurrent, let words = line.words, !words.isEmpty,
+                                       words.map(\.text).joined() == line.text {
+                                        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !player.isPlaying || reduceMotion)) { _ in
+                                            highlighted(words, clock: player.lyricClock)
+                                        }
+                                    } else {
+                                        Text(line.text)
+                                    }
+                                    if let sound = line.romanization, !sound.isEmpty {
+                                        Text(sound).font(.subheadline).opacity(0.74)
+                                    }
+                                    if let translation = line.translation, !translation.isEmpty {
+                                        Text(translation).font(.body).opacity(0.86)
+                                    }
+                                }
                                     .font(.title2.weight(isCurrent ? .bold : .regular))
                                     .lineSpacing(6)
                                     .foregroundStyle(inkColor)
