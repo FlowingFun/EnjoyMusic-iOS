@@ -156,7 +156,7 @@ final class PlaybackEngine {
     func cancelDownload() { savingTask?.cancel() }
 
     func download(_ track: Track) {
-        guard let owner = offlineOwner, savingID == nil, track.id == currentTrack?.id else { return }
+        guard let owner = offlineOwner, let token = api.token, savingID == nil, track.id == currentTrack?.id else { return }
         savingID = track.id
         let lines = lyrics
         let cover = currentCoverImage?.jpegData(compressionQuality: 0.9)
@@ -169,7 +169,8 @@ final class PlaybackEngine {
                 guard response.offline == true, response.status == "full", owner == offlineOwner else { throw URLError(.resourceUnavailable) }
                 let target = response.track ?? track
                 let url = try api.audioURL(track: target, streamId: response.streamId, ticket: response.audioTicket, originalQuality: false, offline: true)
-                try await OfflineLibrary.shared.save(owner, track: track, response: response, url: url, lyrics: lines, cover: cover)
+                guard owner == offlineOwner, api.token == token else { throw CancellationError() }
+                try await OfflineLibrary.shared.save(owner, track: track, response: response, url: url, token: token, lyrics: lines, cover: cover)
                 await refreshDownloads()
                 if !Task.isCancelled { accountStore?.showToast("已下载到音乐库") }
             } catch let error as APIError {
@@ -774,7 +775,22 @@ final class PlaybackEngine {
                     }
                     self.updateNowPlayingInfo()
                 case .failed:
-                    if prepared {
+                    if url.isFileURL && url.lastPathComponent == "audio.qna" {
+                        self.isLoading = false
+                        self.isSwitchingQuality = false
+                        self.isPlaying = false
+                        self.intent = .paused
+                        self.finishHandoff()
+                        self.statusMessage = "离线文件无法读取，请在音乐库删除后重新下载"
+                        self.updateNowPlayingInfo()
+                    } else if url.isFileURL {
+                        // A corrupt or evicted transient cache entry must not
+                        // trap repeated starts on the same unreadable file.
+                        await AudioCacheManager.shared.removeCached(url)
+                        guard gen == self.playGeneration else { return }
+                        self.discardPreparation()
+                        self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.shouldResume, preserveMetadata: true)
+                    } else if prepared {
                         // A server-side replacement may invalidate even a fresh ticket.
                         self.discardPreparation()
                         self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.shouldResume, preserveMetadata: true)
@@ -865,7 +881,16 @@ final class PlaybackEngine {
     }
 
     private func stopPlayer(retainOutput: Bool = false) {
-        if !retainOutput { endBlend() }
+        if !retainOutput {
+            endBlend()
+            // Keep only a completed manifest for the incoming track.
+            if preparation?.id != currentTrack?.id {
+                discardPreparation()
+            } else {
+                prepareTask?.cancel()
+                preparation?.ready = nil
+            }
+        }
         cacheTask?.cancel()
         cacheTask = nil
         if let observer = timeObserver, let player {
@@ -1245,7 +1270,7 @@ private func observePlayerTimeControl(
     _ player: AVPlayer,
     onChange: @escaping @Sendable (AVPlayer.TimeControlStatus) -> Void
 ) -> NSKeyValueObservation {
-    player.observe(\.timeControlStatus, options: [.new]) { observed, _ in
+    player.observe(\.timeControlStatus, options: [.initial, .new]) { observed, _ in
         onChange(observed.timeControlStatus)
     }
 }

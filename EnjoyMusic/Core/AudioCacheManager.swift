@@ -73,6 +73,12 @@ actor AudioCacheManager {
         }
     }
 
+    func removeCached(_ file: URL) {
+        guard file.deletingLastPathComponent().standardizedFileURL.path == cacheDirectory.standardizedFileURL.path,
+              file.pathExtension == "qna" else { return }
+        try? fileManager.removeItem(at: file)
+    }
+
     func clearAll() {
         generation += 1
         guard let items = try? fileManager.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) else { return }
@@ -152,7 +158,7 @@ actor OfflineLibrary {
     func remove(_ owner: String, _ id: String) throws {
         try fm.removeItem(at: folder(owner, id))
     }
-    func save(_ owner: String, track: Track, response: PlaybackResponse, url: URL,
+    func save(_ owner: String, track: Track, response: PlaybackResponse, url: URL, token: String,
               lyrics: [LyricLine], cover: Data?) async throws {
         let base = folder(owner, track.id)
         var root = directory(owner)
@@ -160,7 +166,7 @@ actor OfflineLibrary {
         var flags = URLResourceValues()
         flags.isExcludedFromBackup = true
         try root.setResourceValues(flags)
-        let data = try await AudioVault.fetch(url)
+        let data = try await AudioVault.fetch(url, token: token)
         try Task.checkCancellation()
         let bytes = Int64(data.count)
         let tmp = root.appending(path: "." + UUID().uuidString)
@@ -188,8 +194,10 @@ final class AudioVault: NSObject, AVAssetResourceLoaderDelegate {
 
     init(file: URL) { self.file = file }
 
-    static func fetch(_ url: URL) async throws -> Data {
-        let (data, response) = try await network.data(from: url)
+    static func fetch(_ url: URL, token: String? = nil) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await network.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if http.statusCode == 429 {
             let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
@@ -298,7 +306,7 @@ final class AudioVault: NSObject, AVAssetResourceLoaderDelegate {
                 let index = cursor / AudioVault.chunk
                 if last != index {
                     let pos = index * stride
-                    let box = try AES.GCM.SealedBox(combined: data[pos..<min(data.count, pos + stride)])
+                    let box = try AES.GCM.SealedBox(combined: data.subdata(in: pos..<min(data.count, pos + stride)))
                     clear = try AES.GCM.open(box, using: key, authenticating: AudioVault.context(id, length, index))
                     last = index
                 }
