@@ -9,7 +9,11 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    #if targetEnvironment(macCatalyst)
+    @State private var managingAccount = true
+    #else
     @State private var managingAccount = false
+    #endif
     @State private var nicknameInput = ""
     private enum Panel: String, Identifiable {
         case access, devices, equalizer, sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
@@ -90,7 +94,7 @@ struct SettingsView: View {
                 case 4: updatesSection
                 default:
                     accountSection(showRecord: false)
-                    logoutSection
+                    logoutSection.frame(maxWidth: 226)
                 }
             }
         }
@@ -694,6 +698,7 @@ struct InviteManagementView: View {
                         Text("每个邀请码可使用一次，7 天内有效").font(EnjoyType.metadata).foregroundStyle(muted)
                     }
                     .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                    #if !targetEnvironment(macCatalyst)
                     .background(alignment: .trailing) {
                         Image(systemName: "ticket").font(.system(size: 92))
                             .foregroundStyle(accent.opacity(0.10)).rotationEffect(.degrees(-22))
@@ -701,6 +706,7 @@ struct InviteManagementView: View {
                     }
                     .listeningPanel(account.accentPreset, scheme: scheme)
                     .clipShape(RoundedRectangle(cornerRadius: 24))
+                    #endif
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(EnjoyPressStyle(hasGlass: true))
@@ -733,6 +739,10 @@ struct InviteManagementView: View {
                 }
             }
             .padding(EnjoyLayout.margin)
+            #if targetEnvironment(macCatalyst)
+            .frame(maxWidth: 810)
+            .frame(maxWidth: .infinity)
+            #endif
             .playerClearance()
         }
         .background(EnjoyPageBackground())

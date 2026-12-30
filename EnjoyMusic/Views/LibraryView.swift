@@ -432,7 +432,6 @@ struct TrackCollectionListView: View {
                         #endif
                         TextField("搜索歌曲、歌手或专辑", text: $query).submitLabel(.search)
                         #if targetEnvironment(macCatalyst)
-                        .textFieldStyle(.plain)
                         if !query.isEmpty {
                             Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                                 .buttonStyle(DesktopPress()).accessibilityLabel("清空搜索")
@@ -781,9 +780,21 @@ private struct OfflineMusicPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 14) {
+                #if targetEnvironment(macCatalyst)
+                HStack(alignment: .firstTextBaseline) {
+                    ShelfHeading(title: "已下载")
+                    Text("\(player.downloads.count) 首").font(EnjoyType.metadata).foregroundStyle(.secondary)
+                    Spacer()
+                    if let policy = player.access {
+                        Label("今日已下载 \(policy.used) / \(policy.limit) 首", systemImage: "arrow.down.circle")
+                            .font(EnjoyType.row).foregroundStyle(.secondary)
+                    }
+                }
+                #else
                 if let policy = player.access {
                     Text("今日已下载 \(policy.used) 首 · 限额 \(policy.limit) 首").font(.headline)
                 }
+                #endif
                 Text("北京时间零点重置，当日重试不重复计数。每 7 天至少联网验证一次。")
                     .font(.footnote).foregroundStyle(.secondary)
                 if player.savingID != nil {
@@ -793,7 +804,10 @@ private struct OfflineMusicPage: View {
                     ContentUnavailableView("还没有离线音乐", systemImage: "arrow.down.circle", description: Text("在播放页的更多操作中选择下载到本机"))
                 }
                 ForEach(player.downloads, id: \.track.id) { entry in
-                    HStack {
+                    HStack(spacing: 14) {
+                        #if targetEnvironment(macCatalyst)
+                        CoverImage(url: entry.track.thumbnailCoverURL, cornerRadius: 8, side: 48)
+                        #endif
                         Button {
                             guard player.canReadDownloads else {
                                 player.reportAccessIssue()
@@ -809,12 +823,18 @@ private struct OfflineMusicPage: View {
                                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(EnjoyPressStyle())
+                        #if targetEnvironment(macCatalyst)
+                        Text(entry.track.formattedDuration).font(EnjoyType.counter).foregroundStyle(.secondary)
+                        #endif
                         Button { removing = entry.track } label: {
                             Image(systemName: "trash").enjoyButtonTarget()
                         }.buttonStyle(EnjoyPressStyle()).accessibilityLabel("删除下载")
                     }
                 }
             }.padding(EnjoyLayout.margin)
+            #if targetEnvironment(macCatalyst)
+            .frame(maxWidth: 960)
+            #endif
         }
         .background { EnjoyPageBackground() }
         .navigationTitle("离线音乐").navigationBarTitleDisplayMode(.inline)
@@ -862,7 +882,11 @@ private struct RuleDirectory: View {
                                                         onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                             } label: {
                                 HStack {
+                                    #if targetEnvironment(macCatalyst)
+                                    CoverImage(url: rows.first?.thumbnailCoverURL, cornerRadius: 9, side: 54)
+                                    #else
                                     Image(systemName: "wand.and.stars")
+                                    #endif
                                     Text(rule.name).font(.headline)
                                     Spacer()
                                     Text("\(rows.count) 首").foregroundStyle(.secondary)
@@ -875,12 +899,20 @@ private struct RuleDirectory: View {
                                     save()
                                 }
                             } label: { Image(systemName: "ellipsis").enjoyButtonTarget() }
-                        }.padding(10).enjoyGlass(cornerRadius: 20)
+                        }.padding(10)
+                        #if targetEnvironment(macCatalyst)
+                        .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
+                        #else
+                        .enjoyGlass(cornerRadius: 20)
+                        #endif
                     }
                     Button { editing = ListeningRule() } label: {
                         Label("新建智能歌单", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 45)
                     }.buttonStyle(EnjoyPressStyle())
                 }.padding().playerClearance()
+                #if targetEnvironment(macCatalyst)
+                .frame(maxWidth: 860)
+                #endif
             }
         }
         .navigationTitle("智能歌单").navigationBarTitleDisplayMode(.inline)
