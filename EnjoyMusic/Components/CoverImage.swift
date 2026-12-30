@@ -95,7 +95,7 @@ actor ArtworkStore {
     // and reuse these pixels when the window resizes or lyrics advance.
     func desktopBackdrop(_ cover: UIImage) -> UIImage? {
         if desktopSource === cover { return desktopPoster }
-        guard let image = renderPoster(cover, side: 256, sigma: 2.8) else { return nil }
+        guard let image = renderPoster(cover, side: 256, sigma: 5.8) else { return nil }
         desktopSource = cover
         desktopPoster = image
         return image

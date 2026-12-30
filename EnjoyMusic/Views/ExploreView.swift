@@ -452,16 +452,24 @@ struct ExploreView: View {
     private func songs(_ tracks: [Track], limit: Int) -> some View {
         VStack(spacing: 6) {
             if filter == 0 { resultHeading("歌曲", more: tracks.count > limit, tab: 2) }
-            LazyVStack(spacing: 0) {
-                ForEach(tracks.prefix(limit).indices, id: \.self) { index in
-                    TrackRowView(track: tracks[index], onTap: {
-                        selectResult()
-                        player.play(tracks: tracks, startIndex: index, openPlayer: true)
-                    }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
-                    onShowOptions: { searchFocused = false })
-                }
+            #if targetEnvironment(macCatalyst)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 344), spacing: 36)], spacing: 0) {
+                searchSongRows(tracks, limit: limit)
             }
+            #else
+            LazyVStack(spacing: 0) { searchSongRows(tracks, limit: limit) }
+            #endif
         }.padding(.horizontal, EnjoyLayout.margin)
+    }
+
+    private func searchSongRows(_ tracks: [Track], limit: Int) -> some View {
+        ForEach(tracks.prefix(limit).indices, id: \.self) { index in
+            TrackRowView(track: tracks[index], onTap: {
+                selectResult()
+                player.play(tracks: tracks, startIndex: index, openPlayer: true)
+            }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+            onShowOptions: { searchFocused = false })
+        }
     }
 
     private func albumResults(_ albums: [SearchCollection], all: Bool) -> some View {
