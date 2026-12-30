@@ -117,6 +117,7 @@ struct TrackRowView: View {
                 Divider()
                 if !isCurrent {
                     option("下一首播放", icon: "text.insert") { player.addNext(track) }
+                    option("添加到队尾", icon: "text.append") { player.enqueue([track]) }
                 }
                 let favorite = account.isFavorite(track)
                 option(favorite ? "取消收藏" : "收藏歌曲", icon: favorite ? "heart.slash" : "heart") {

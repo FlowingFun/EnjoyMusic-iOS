@@ -1,7 +1,7 @@
 name: Verify native client
 on:
   push:
-    branches: ['codex/recommend-landscape']
+    branches: ['codex/recommend-landscape', 'codex/player-library']
 permissions:
   contents: read
 concurrency:

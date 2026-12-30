@@ -12,7 +12,7 @@ struct SettingsView: View {
     @State private var managingAccount = false
     @State private var nicknameInput = ""
     private enum Panel: String, Identifiable {
-        case nickname, password, accent, appearance, lyrics, transition, cache, logout
+        case sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
         var id: String { rawValue }
     }
     @State private var panel: Panel?
@@ -106,6 +106,25 @@ struct SettingsView: View {
                             Task { await account.updatePlayerAppearance(style) }
                         }
                     }
+                }
+            }
+        case .sound:
+            FrostedPanel(title: "音质与歌词") {
+                PlaybackPreferences()
+            }
+        case .diagnostics:
+            FrostedPanel(title: "本次播放诊断") {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("仅展示本次会话最近 30 条记录，起播时间包含缓冲与手动暂停。").foregroundStyle(.secondary)
+                        if player.diagnostics.isEmpty { Text("暂无记录") }
+                        ForEach(Array(player.diagnostics.enumerated()), id: \.offset) { entry in
+                            Text(entry.element).monospacedDigit()
+                        }
+                        if !player.diagnostics.isEmpty {
+                            ShareLink(item: player.diagnostics.joined(separator: "\n")) { Label("分享诊断", systemImage: "square.and.arrow.up") }
+                        }
+                    }.font(.subheadline).padding()
                 }
             }
         case .transition:
@@ -305,6 +324,8 @@ struct SettingsView: View {
             settingsRow("播放页样式", icon: "rectangle.portrait.on.rectangle.portrait", value: account.playerAppearance.label) {
                 panel = .appearance
             }
+            settingsRow("音质与歌词", icon: "hifispeaker", value: player.networkLabel) { panel = .sound }
+            settingsRow("播放诊断", icon: "waveform.path.ecg", value: "") { panel = .diagnostics }
             settingsRow("歌曲衔接", icon: "waveform", value: player.transition.rawValue) { panel = .transition }
             settingsRow("播放页歌词", icon: "quote.bubble", value: lyricLabel(previewLines)) { panel = .lyrics }
             Toggle(isOn: Binding(
@@ -810,5 +831,32 @@ struct InviteManagementView: View {
             errorMessage = error.localizedDescription
         }
         revoking = nil
+    }
+}
+
+
+private struct PlaybackPreferences: View {
+    @Environment(PlaybackEngine.self) private var player
+    @AppStorage("lyricTranslation") private var translation = true
+    @AppStorage("lyricRoman") private var roman = true
+    @AppStorage("lyricSize") private var size = 22.0
+    @AppStorage("lyricSpacing") private var spacing = 6.0
+    var body: some View {
+        @Bindable var prefs = player
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Toggle("Wi-Fi 优先无损", isOn: $prefs.wifiLossless)
+                Toggle("蜂窝与热点优先无损", isOn: $prefs.cellularLossless)
+                Text("下一首生效。低数据模式和离线歌曲使用标准音质。").font(.footnote).foregroundStyle(.secondary)
+                Stepper("交叉淡化  \(Int(player.fadeLength == 0 ? 4 : player.fadeLength)) 秒",
+                        value: Binding(get: { player.fadeLength == 0 ? 4 : player.fadeLength },
+                                       set: { player.fadeLength = $0 }), in: 1...10)
+                Divider()
+                Toggle("显示翻译", isOn: $translation)
+                Toggle("显示罗马音", isOn: $roman)
+                Stepper("歌词字号  \(Int(size))", value: $size, in: 16...36)
+                Stepper("行间距  \(Int(spacing))", value: $spacing, in: 2...18, step: 2)
+            }.padding()
+        }
     }
 }

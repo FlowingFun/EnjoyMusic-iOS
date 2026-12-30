@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct PlayerView: View {
+    @AppStorage("lyricTranslation") private var showTranslation = true
+    @AppStorage("lyricRoman") private var showRoman = true
+    @AppStorage("lyricSize") private var lyricSize = 22.0
+    @AppStorage("lyricSpacing") private var lyricSpacing = 6.0
+    @ScaledMetric(relativeTo: .title2) private var textScale: CGFloat = 1
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var appColorScheme
@@ -590,15 +595,16 @@ struct PlayerView: View {
                                     } else {
                                         Text(line.text)
                                     }
-                                    if let sound = line.romanization, !sound.isEmpty {
+                                    if showRoman, let sound = line.romanization, !sound.isEmpty {
                                         Text(sound).font(.subheadline).opacity(0.74)
                                     }
-                                    if let translation = line.translation, !translation.isEmpty {
+                                    if showTranslation, let translation = line.translation, !translation.isEmpty {
                                         Text(translation).font(.body).opacity(0.86)
                                     }
                                 }
-                                    .font(.title2.weight(isCurrent ? .bold : .regular))
-                                    .lineSpacing(6)
+                                    .font(.system(size: lyricSize * textScale, weight: isCurrent ? .bold : .regular))
+                                    .lineSpacing(lyricSpacing)
+                                    .padding(.vertical, lyricSpacing / 2)
                                     .foregroundStyle(inkColor)
                                     .opacity(lyricOpacity(index: idx, browsing: browsingLyrics))
                                     .multilineTextAlignment(.leading)
@@ -609,6 +615,11 @@ struct PlayerView: View {
                                     )
                             }
                             .buttonStyle(EnjoyPressStyle())
+                            .contextMenu {
+                                ShareLink(item: line.text + " · " + (player.currentTrack?.title ?? "")) {
+                                    Label("分享这句歌词", systemImage: "square.and.arrow.up")
+                                }
+                            }
                             .id(idx)
                         }
                         Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.68 }

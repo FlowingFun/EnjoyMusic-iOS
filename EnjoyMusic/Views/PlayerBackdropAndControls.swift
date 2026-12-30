@@ -394,6 +394,7 @@ struct PanelConfirmation: View {
 // MARK: - In-Player Frosted Glass Sheets (Queue, Quality, More Menu)
 
 struct PlayerQueueSheet: View {
+    @State private var dragKey = UUID().uuidString
     @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 60
     @Environment(PlaybackEngine.self) private var player
     let onClose: () -> Void
@@ -492,6 +493,13 @@ struct PlayerQueueSheet: View {
                                         RoundedRectangle(cornerRadius: 15, style: .continuous)
                                             .fill(isCurrent ? Color.primary.opacity(0.09) : .clear)
                                     )
+                                    .draggable(dragKey + ":" + String(idx))
+                                    .dropDestination(for: String.self) { items, _ in
+                                        guard let token = items.first, token.hasPrefix(dragKey + ":"),
+                                              let source = Int(token.dropFirst(dragKey.count + 1)) else { return false }
+                                        player.moveQueue(source, to: idx)
+                                        return true
+                                    }
                                     .id(idx)
                                 }
                             }
@@ -543,7 +551,7 @@ struct PlayerMoreSheet: View {
         case root
         case artists
         case info
-        case appearance, timing
+        case appearance, timing, sleep
     }
 
     @State private var subPage: SubPage = .root
@@ -575,6 +583,16 @@ struct PlayerMoreSheet: View {
                         case .info: infoContent
                         case .appearance: appearanceOptions
                         case .timing: timingOptions
+                        case .sleep:
+                            VStack {
+                                ForEach([-1, 15, 30, 45, 60, 90, 0], id: \.self) { n in
+                                    menuRow(title: n < 0 ? "播完本首" : n == 0 ? "关闭" : "\(n) 分钟",
+                                            systemImage: n == 0 ? "xmark" : "moon") {
+                                        player.sleepAfter(n)
+                                        subPage = .root
+                                    }
+                                }
+                            }
                         }
                     }
                     .id(subPage)
@@ -594,6 +612,7 @@ struct PlayerMoreSheet: View {
         case .info: return "歌曲信息"
         case .appearance: return "封面样式"
         case .timing: return "歌词校准"
+        case .sleep: return "定时停止"
         }
     }
 
@@ -632,6 +651,9 @@ struct PlayerMoreSheet: View {
                     player.download(track)
                     onClose()
                 }
+            }
+            menuRow(title: "定时停止", detail: player.sleepLabel, systemImage: "moon", chevron: true) {
+                subPage = .sleep
             }
             menuRow(title: "歌曲信息", systemImage: "info.circle", chevron: true) {
                 withAnimation(.easeOut(duration: 0.2)) { subPage = .info }
