@@ -36,6 +36,18 @@ enum PlaybackOrderTests {
         print("Interruption and pending seek checks passed")
 
         let tracks = (0..<5).map(track)
+        for mode in PlayMode.allCases {
+            var test = PlaybackOrder(mode: mode, count: tracks.count, saved: [0, 3, 2, 1, 4])
+            for current in tracks.indices {
+                let next = test.predictableNext(from: current)
+                if mode == .one || (mode == .shuffle && current == 4) {
+                    precondition(next == nil)
+                } else {
+                    precondition(next == test.step(1, from: current, tracks: tracks, ended: true))
+                }
+            }
+        }
+        precondition(PlaybackOrder(count: 1).predictableNext(from: 0) == nil)
         precondition(PlayMode.order.next() == .one && PlayMode.one.next() == .shuffle)
         precondition(PlayMode.shuffle.next().rawValue == "repeat")
         var empty = PlaybackOrder()

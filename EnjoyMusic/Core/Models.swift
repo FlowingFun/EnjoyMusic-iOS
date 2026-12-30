@@ -529,6 +529,18 @@ struct PlaybackOrder: Sendable {
         !indices.isEmpty && (mode != .one || indices.last != current)
     }
 
+    // Never generate a new random round just to guess its first song.
+    func predictableNext(from current: Int) -> Int? {
+        guard indices.count > 1, indices.indices.contains(current) else { return nil }
+        switch mode {
+        case .one: return nil
+        case .order: return (current + 1) % indices.count
+        case .shuffle:
+            guard let position = indices.firstIndex(of: current) else { return nil }
+            return position + 1 < indices.count ? indices[position + 1] : upcoming?.first
+        }
+    }
+
     mutating func remove(at index: Int) {
         previous = nil
         upcoming = nil

@@ -112,6 +112,16 @@ final class PlaybackEngine {
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
 
+    private struct Preparation {
+        let id: String
+        let user: Int64
+        let original: Bool
+        let started = ContinuousClock.now
+        var response: PlaybackResponse?
+    }
+    private var preparation: Preparation?
+    private var prepareTask: Task<Void, Never>?
+
     private var cacheTask: Task<Void, Never>?
     private var playGeneration: Int = 0
     private var lastProgressSyncAt: Date = .distantPast
@@ -156,6 +166,7 @@ final class PlaybackEngine {
         intent = .paused
         pendingSeek = PlaybackSeek()
         updatingFavorites.removeAll()
+        discardPreparation()
         finishHandoff()
         isLoadingLyrics = false
         flushListeningSample(completed: false, skipped: false)
@@ -227,6 +238,7 @@ final class PlaybackEngine {
             queue.remove(at: idx)
             if idx < currentIndex { currentIndex -= 1 }
         }
+        discardPreparation()
         queue.insert(track, at: currentIndex + 1)
         order.insertAfter(currentIndex)
         consecutiveFailures = 0
@@ -236,6 +248,7 @@ final class PlaybackEngine {
 
     func removeFromQueue(at index: Int) {
         guard queue.indices.contains(index), index != currentIndex else { return }
+        discardPreparation()
         queue.remove(at: index)
         if index < currentIndex { currentIndex -= 1 }
         order.remove(at: index)
@@ -334,6 +347,7 @@ final class PlaybackEngine {
     }
 
     func cycleMode() {
+        discardPreparation()
         order = PlaybackOrder(mode: playMode.next(), count: queue.count, current: currentIndex)
         consecutiveFailures = 0
         syncQueueToAccount(positionMs: Int64(currentTime * 1000))
@@ -428,10 +442,53 @@ final class PlaybackEngine {
         }
     }
 
+    private func discardPreparation() {
+        prepareTask?.cancel()
+        prepareTask = nil
+        preparation = nil
+    }
+
+    // Resolve only the playback manifest. Never start another audio transfer
+    // or change the queue, listening history, play intent or Now Playing.
+    private func prepareNextIfNeeded() {
+        let remaining = duration - currentTime
+        if remaining > 15, preparation != nil { discardPreparation() }
+        guard remaining > 0, remaining <= 15, shouldResume, isPlaying,
+              let user = accountStore?.user?.id else { return }
+        if let preparation, preparation.started.duration(to: .now) < .seconds(25) { return }
+        discardPreparation()
+        guard let index = order.predictableNext(from: currentIndex), queue.indices.contains(index) else { return }
+        let next = queue[index]
+        guard next.id != currentTrack?.id else { return }
+        let original = quality == .original
+        preparation = Preparation(id: next.id, user: user, original: original)
+        prepareTask = Task(priority: .utility) { [weak self, api] in
+            guard let result = try? await api.fetchPlayback(source: next.source, trackId: next.trackId,
+                                                          originalQuality: original),
+                  !Task.isCancelled, result.status == "full", result.audioTicket?.isEmpty == false else { return }
+            self?.preparation?.response = result
+        }
+    }
+
+    private func takePreparation(for track: Track) -> PlaybackResponse? {
+        defer { discardPreparation() }
+        guard let preparation, preparation.id == track.id, preparation.user == accountStore?.user?.id,
+              preparation.original == (quality == .original),
+              preparation.started.duration(to: .now) < .seconds(25) else { return nil }
+        return preparation.response
+    }
+
     private func resolveAndPlay(track: Track, gen: Int) async {
+        guard gen == playGeneration else { return }
         var wantOriginal = (quality == .original)
         do {
-            var response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: wantOriginal)
+            let prepared = takePreparation(for: track)
+            var response: PlaybackResponse
+            if let prepared {
+                response = prepared
+            } else {
+                response = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: wantOriginal)
+            }
             guard gen == playGeneration else { return }
 
             if response.status == "unavailable", wantOriginal {
@@ -495,7 +552,7 @@ final class PlaybackEngine {
             }
 
             guard gen == playGeneration else { return }
-            mountAVPlayer(url: playbackURL, gen: gen, wasOriginal: wantOriginal, track: track)
+            mountAVPlayer(url: playbackURL, gen: gen, wasOriginal: wantOriginal, track: track, prepared: prepared != nil)
         } catch {
             guard gen == playGeneration else { return }
             isLoading = false
@@ -508,7 +565,7 @@ final class PlaybackEngine {
         }
     }
 
-    private func mountAVPlayer(url: URL, gen: Int, wasOriginal: Bool, track: Track) {
+    private func mountAVPlayer(url: URL, gen: Int, wasOriginal: Bool, track: Track, prepared: Bool) {
         let item = AVPlayerItem(url: url)
         let avPlayer = AVPlayer(playerItem: item)
         avPlayer.automaticallyWaitsToMinimizeStalling = true
@@ -532,7 +589,11 @@ final class PlaybackEngine {
                     }
                     self.updateNowPlayingInfo()
                 case .failed:
-                    if wasOriginal {
+                    if prepared {
+                        // A server-side replacement may invalidate even a fresh ticket.
+                        self.discardPreparation()
+                        self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.shouldResume, preserveMetadata: true)
+                    } else if wasOriginal {
                         self.quality = .standard
                         self.isSwitchingQuality = false
                         self.accountStore?.showToast("无损播放失败，已回退标准音质")
@@ -599,6 +660,7 @@ final class PlaybackEngine {
                 if sec.isFinite && sec >= 0 && self.pendingSeek.seconds == nil {
                     self.currentTime = sec
                     self.updateLyricFromClock()
+                    self.prepareNextIfNeeded()
                     self.accumulateListeningTime()
                     if Date().timeIntervalSince(self.lastProgressSyncAt) >= 12 {
                         self.lastProgressSyncAt = Date()
