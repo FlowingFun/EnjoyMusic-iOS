@@ -171,7 +171,7 @@ struct LibraryView: View {
                         } else {
                             let recent = account.recent
                             #if targetEnvironment(macCatalyst)
-                            TrackPages(tracks: Array(recent.prefix(6)), recommendation: false,
+                            TrackPages(tracks: recent, recommendation: false, previewLimit: 6,
                                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                                 .padding(.horizontal, -EnjoyLayout.margin)
                             #else

@@ -714,7 +714,7 @@ struct CollectionDetailView: View {
         #if targetEnvironment(macCatalyst)
         let side = min(fullWidth * 0.32, 250)
         let artist = route.kind == "artist"
-        HStack(spacing: 32) {
+        return HStack(spacing: 32) {
             Group {
                 if isAvatarOnlyArtist {
                     CoverImage(url: avatarFallbackURL, cornerRadius: 0, side: side)

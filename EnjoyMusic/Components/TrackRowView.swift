@@ -194,6 +194,9 @@ struct TrackPages: View {
     let tracks: [Track]
     @State private var position: Int? = 0
     var recommendation: Bool
+    #if targetEnvironment(macCatalyst)
+    var previewLimit: Int? = nil
+    #endif
     var onDarkSurface = false
     let onAddToPlaylist: (Track) -> Void
     let onOpenCollection: (CollectionRoute) -> Void
@@ -201,8 +204,9 @@ struct TrackPages: View {
     var body: some View {
         #if targetEnvironment(macCatalyst)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 285), spacing: 26)], spacing: 2) {
-            ForEach(tracks.indices, id: \.self) { index in
-                TrackRowView(track: tracks[index], showDuration: false, onDarkSurface: onDarkSurface, onTap: {
+            ForEach(tracks.indices.prefix(previewLimit ?? tracks.count), id: \.self) { index in
+                TrackRowView(track: tracks[index], showDuration: false, onDarkSurface: onDarkSurface,
+                             recommendation: recommendation, onTap: {
                     player.play(tracks: tracks, startIndex: index, openPlayer: false)
                 }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
             }

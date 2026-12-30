@@ -112,12 +112,18 @@ struct MainTabView: View {
     @State private var visited: Set<MainTab> = []
     @State private var shortcut: LibraryView.Destination?
     @State private var settingsRoutes = NavigationPath()
+    @State private var searchRequested = false
 
     private var tabs: some View {
         GeometryReader { proxy in
             HStack(spacing: 0) {
                 MacSidebar(compact: proxy.size.width < 900, tab: selectedTab, shortcut: shortcut,
-                           select: selectTab, library: openShortcut)
+                           select: selectTab, library: openShortcut, search: {
+                               exploreRoutes = NavigationPath()
+                               selectedTab = .explore
+                               searchRequested = true
+                           })
+                    .disabled(player.isPlayerPresented)
                 Divider()
                 VStack(spacing: 0) {
                     ZStack {
@@ -143,7 +149,10 @@ struct MainTabView: View {
         .background(MacWindowSetup())
         .tint(account.accentPreset.color(for: colorScheme))
         .onAppear { visited.insert(selectedTab) }
-        .onChange(of: selectedTab) { _, tab in visited.insert(tab) }
+        .onChange(of: selectedTab) { _, tab in
+            visited.insert(tab)
+            if tab != .explore { searchRequested = false }
+        }
         .onChange(of: libraryRoutes.count) { _, count in if count == 0 { shortcut = nil } }
     }
 
@@ -215,6 +224,9 @@ struct MainTabView: View {
                     onAddToPlaylist: { playlistPickerTrack = $0 },
                     onOpenCollection: { exploreRoutes.append($0) }
                 )
+                #if targetEnvironment(macCatalyst)
+                .environment(\.desktopSearch, $searchRequested)
+                #endif
                 .collectionDestinations(add: { playlistPickerTrack = $0 }, open: { exploreRoutes.append($0) })
             }
         case .library:
@@ -267,6 +279,17 @@ extension View {
 }
 
 #if targetEnvironment(macCatalyst)
+private struct DesktopSearchKey: EnvironmentKey {
+    static let defaultValue = Binding.constant(false)
+}
+
+extension EnvironmentValues {
+    var desktopSearch: Binding<Bool> {
+        get { self[DesktopSearchKey.self] }
+        set { self[DesktopSearchKey.self] = newValue }
+    }
+}
+
 struct MacWindowSetup: UIViewRepresentable {
     final class Probe: UIView {
         override func didMoveToWindow() {
@@ -315,14 +338,23 @@ private struct MacSidebar: View {
     let shortcut: LibraryView.Destination?
     let select: (MainTab) -> Void
     let library: (LibraryView.Destination) -> Void
+    let search: () -> Void
     private var accent: Color { account.accentPreset.color(for: scheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 10) {
+            let brandLayout = compact ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            brandLayout {
                 Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
                     .frame(width: 30, height: 30).foregroundStyle(accent)
-                if !compact { Text("轻柠音乐").font(.system(size: 19, weight: .semibold)) }
+                if !compact {
+                    Text("轻柠音乐").font(.system(size: 19, weight: .semibold))
+                    Spacer(minLength: 0)
+                }
+                Button(action: search) {
+                    Image(systemName: "magnifyingglass").frame(width: 30, height: 30)
+                }
+                .buttonStyle(DesktopPress()).keyboardShortcut("f").help("搜索 ⌘F").accessibilityLabel("搜索")
             }
             .padding(.horizontal, 10).padding(.top, 24).padding(.bottom, 8)
             ScrollView {

@@ -22,6 +22,10 @@ struct ExploreView: View {
     @State private var chartsError: String?
     @State private var isEditingHistory = false
     @FocusState private var searchFocused: Bool
+    #if targetEnvironment(macCatalyst)
+    @Environment(\.desktopSearch) private var desktopSearch
+    @Environment(\.isEnabled) private var enabled
+    #endif
 
     private var accentColor: Color {
         account.accentPreset.color(for: colorScheme)
@@ -63,6 +67,15 @@ struct ExploreView: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .toolbar(.hidden, for: .navigationBar)
+        #if targetEnvironment(macCatalyst)
+        .onChange(of: enabled) { if !enabled { searchFocused = false } }
+        .onChange(of: desktopSearch.wrappedValue, initial: true) { _, requested in
+            if requested {
+                searchFocused = true
+                desktopSearch.wrappedValue = false
+            }
+        }
+        #endif
         .onDisappear { searchFocused = false }
         .onChange(of: player.isPlayerPresented) { _, visible in
             if visible { searchFocused = false }
