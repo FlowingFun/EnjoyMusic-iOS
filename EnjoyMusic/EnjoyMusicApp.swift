@@ -1,27 +1,68 @@
 import SwiftUI
 import AppIntents
 
+// All scenes share the same transport, account and in-flight restoration.
+@MainActor
+final class MusicSession {
+    static let shared = MusicSession()
+    let account = AccountStore()
+    let player = PlaybackEngine()
+    private var startup: Task<Void, Never>?
+
+    func prepare() async {
+        if let startup { return await startup.value }
+        player.attach(accountStore: account)
+        let task = Task {
+            await account.bootstrap()
+            if account.isSignedIn { player.restoreSavedQueueIfNeeded() }
+        }
+        startup = task
+        await task.value
+    }
+
+    func start(_ mode: String) {
+        guard account.isSignedIn else { account.showToast("请先登录轻柠音乐"); return }
+        switch mode {
+        case "favorites", "recent":
+            let tracks = mode == "favorites" ? account.favorites : account.recent
+            guard !tracks.isEmpty else { account.showToast("这里还没有歌曲"); return }
+            player.play(tracks: tracks, startIndex: 0, openPlayer: true)
+        case "daily", "radio": player.startMix(mode)
+        default: break
+        }
+    }
+}
+
 @main
 struct EnjoyMusicApp: App {
-    @State private var accountStore = AccountStore()
-    @State private var playbackEngine = PlaybackEngine()
+    private let session = MusicSession.shared
 
     var body: some Scene {
         WindowGroup {
             RootContainerView()
-                .environment(accountStore)
-                .environment(playbackEngine)
-                .preferredColorScheme(accountStore.preferredColorScheme)
-                .task {
-                    playbackEngine.attach(accountStore: accountStore)
-                    await accountStore.bootstrap()
-                    RecommendationIntent.account = accountStore
-                    RecommendationIntent.engine = playbackEngine
-                    if accountStore.isSignedIn {
-                        playbackEngine.restoreSavedQueueIfNeeded()
-                    }
-                }
+                .environment(session.account)
+                .environment(session.player)
+                .preferredColorScheme(session.account.preferredColorScheme)
+                .task { await session.prepare() }
         }
+        #if targetEnvironment(macCatalyst)
+        .commands {
+            CommandMenu("播放") {
+                Button(session.player.showsPauseControl ? "暂停" : "播放") { session.player.togglePlayPause() }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                    .disabled(!session.account.isSignedIn || session.player.currentTrack == nil)
+                Button("上一首") { session.player.step(-1) }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                    .disabled(!session.player.canGoBack)
+                Button("下一首") { session.player.step(1) }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                    .disabled(!session.player.canGoForward)
+                Divider()
+                Button("每日推荐") { session.start("daily") }.disabled(!session.account.isSignedIn)
+                Button("私人漫游") { session.start("radio") }.disabled(!session.account.isSignedIn)
+            }
+        }
+        #endif
     }
 }
 
@@ -107,20 +148,13 @@ private struct RootContainerView: View {
 struct RecommendationIntent: AppIntent {
     static let title: LocalizedStringResource = "播放每日推荐"
     static let openAppWhenRun = true
-    @MainActor static weak var engine: PlaybackEngine?
-    @MainActor static weak var account: AccountStore?
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        for _ in 0..<50 {
-            if Self.engine != nil { break }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        guard let engine = Self.engine, let account = Self.account else {
-            return .result(dialog: "轻柠音乐还在准备中，请稍后再试")
-        }
-        guard account.isSignedIn else { return .result(dialog: "请先登录轻柠音乐") }
-        engine.startMix("daily")
+        let session = MusicSession.shared
+        await session.prepare()
+        guard session.account.isSignedIn else { return .result(dialog: "请先登录轻柠音乐") }
+        session.start("daily")
         return .result(dialog: "正在获取每日推荐")
     }
 }

@@ -9,8 +9,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
-    runs-on: macos-15
-    timeout-minutes: 15
+    runs-on: macos-26-intel
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v5
         with:
@@ -20,4 +20,16 @@ jobs:
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Compile Mac Catalyst
+        if: always()
+        run: |
+          xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
+      - name: Compile optional widget and CarPlay host
+        if: always()
+        run: |
+          command -v xcodegen || brew install xcodegen
+          python3 scripts/platforms.py --widget --carplay
+          xcodebuild -quiet -project build/platforms/Listening.xcodeproj -scheme EnjoyMusic \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
