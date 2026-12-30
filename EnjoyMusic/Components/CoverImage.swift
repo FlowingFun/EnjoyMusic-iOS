@@ -81,15 +81,34 @@ actor ArtworkStore {
     // Blur once on the artwork actor. Keep a tiny output and share it across panels.
     func blurredPoster(_ cover: UIImage) -> UIImage? {
         if posterSource === cover { return lastPoster }
-        guard let bitmap = cover.cgImage else { return nil }
-        let scale = 144 / CGFloat(max(bitmap.width, bitmap.height))
-        let input = CIImage(cgImage: bitmap).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let output = input.clampedToExtent().applyingGaussianBlur(sigma: 6.5).cropped(to: input.extent)
-        guard let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
-        let image = UIImage(cgImage: result)
+        guard let image = renderPoster(cover, side: 144, sigma: 6.5) else { return nil }
         posterSource = cover
         lastPoster = image
         return image
+    }
+
+    #if targetEnvironment(macCatalyst)
+    private weak var desktopSource: UIImage?
+    private var desktopPoster: UIImage?
+
+    // The Mac stage spans a window. Keep broad silhouettes and the horizon,
+    // and reuse these pixels when the window resizes or lyrics advance.
+    func desktopBackdrop(_ cover: UIImage) -> UIImage? {
+        if desktopSource === cover { return desktopPoster }
+        guard let image = renderPoster(cover, side: 256, sigma: 2.8) else { return nil }
+        desktopSource = cover
+        desktopPoster = image
+        return image
+    }
+    #endif
+
+    private func renderPoster(_ cover: UIImage, side: CGFloat, sigma: Double) -> UIImage? {
+        guard let bitmap = cover.cgImage else { return nil }
+        let scale = side / CGFloat(max(bitmap.width, bitmap.height))
+        let input = CIImage(cgImage: bitmap).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: input.extent)
+        guard let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
+        return UIImage(cgImage: result)
     }
 
     private init() {}

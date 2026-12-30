@@ -132,11 +132,7 @@ struct PlayerView: View {
             .coordinateSpace(name: "playerStage")
             .padding(insets)
             .background {
-                #if targetEnvironment(macCatalyst)
-                PlayerBackdrop(immersive: isImmersive, lyrics: true)
-                #else
                 PlayerBackdrop(immersive: isImmersive, lyrics: showFullLyrics)
-                #endif
             }
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius,
                                               style: .continuous))

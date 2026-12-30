@@ -20,14 +20,60 @@ struct PlayerBackdrop: View {
     let lyrics: Bool
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        DesktopPosterStage(immersive: immersive, cover: player.stageArtwork).id(immersive)
+        #else
         if immersive {
             SleeveGradient(cover: player.stageArtwork, lyrics: lyrics)
         } else {
             PosterBackground(cover: player.stageArtwork, placement: lyrics ? .lyrics : .classic)
         }
+        #endif
     }
 }
 
+#if targetEnvironment(macCatalyst)
+private struct DesktopPosterStage: View {
+    let immersive: Bool
+    let cover: UIImage?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var poster: UIImage?
+
+    var body: some View {
+        let dark = scheme == .dark
+        let shade = dark ? Color(red: 0.025, green: 0.04, blue: 0.065) : Color.white
+        let strong = contrast == .increased
+        ZStack {
+            // The surface is fully opaque, even with Reduce Transparency.
+            EnjoyTheme.cardSurface(for: scheme)
+            ArtworkDissolve(image: poster, duration: 0.55) {
+                EnjoyTheme.cardSurface(for: scheme)
+            }
+            .saturation(1.18)
+            LinearGradient(stops: [
+                .init(color: shade.opacity(dark ? 0.18 : 0.32), location: 0),
+                .init(color: shade.opacity(dark ? 0.30 : 0.44), location: 0.38),
+                .init(color: shade.opacity(dark ? 0.55 : 0.66), location: 0.66),
+                .init(color: shade.opacity(dark ? 0.44 : 0.60), location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [.clear, shade.opacity(dark ? 0.48 : 0.58)],
+                           startPoint: UnitPoint(x: 0.5, y: 0.42), endPoint: .bottom)
+            if strong { shade.opacity(0.25) }
+        }
+        .task(id: cover) {
+            guard let cover else { poster = nil; return }
+            let image: UIImage?
+            if immersive { image = await ArtworkStore.shared.desktopBackdrop(cover) }
+            else { image = await ArtworkStore.shared.blurredPoster(cover) }
+            guard !Task.isCancelled else { return }
+            poster = image
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+#else
 private struct SleeveGradient: View {
     let cover: UIImage?
     let lyrics: Bool
@@ -52,13 +98,7 @@ private struct SleeveGradient: View {
                 .init(color: shade.opacity(0.75), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
-        #if targetEnvironment(macCatalyst)
-        // The two sampled colors already form a fully opaque background.
-        // Keep the sleeve palette without compositing the window behind it.
-        .overlay(opaque ? shade.opacity(0.08) : Color.clear)
-        #else
         .overlay(opaque ? shade : Color.clear)
-        #endif
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: cover) {
@@ -69,6 +109,8 @@ private struct SleeveGradient: View {
         }
     }
 }
+
+#endif
 
 // MARK: - 440ms Crossfading Cover Artwork (1:1 with frontend/artwork-motion.js)
 
