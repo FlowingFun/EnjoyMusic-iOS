@@ -31,6 +31,21 @@ if sys.argv[1]=='prepare':
             data = Data(#"[{"id":"example","kind":"iPhone","playing":true,"current":false,"online":true,"trackKey":"demo/0","title":"风停以前","positionMs":83000}]"#.utf8)
             type = "application/json"
         case "/api/account/listening":''')
+    login=Path("EnjoyMusic/Views/LoginView.swift")
+    login.write_text(login.read_text().replace("private struct ServerSettingsView","struct ServerSettingsView"))
+    s=s.replace('if screen.hasPrefix("launch") {', """if screen == "queue-panel" {
+                    PlayerQueueSheet {}
+                } else if screen == "devices-panel" {
+                    PlayerDevicesSheet()
+                } else if screen == "more-panel" {
+                    PlayerMoreSheet(track: GalleryProtocol.tracks[0], onAddToPlaylist: { _ in }, onNavigateCollection: { _ in }, onClose: {})
+                } else if screen == "server-panel" {
+                    ServerSettingsView(cover: nil) {}
+                } else if screen == "quality-panel" {
+                    PlayerQualitySheet {}
+                } else if screen.hasPrefix("launch") {""")
+    s=s.replace('.dynamicTypeSize(screen', '.environment(account).environment(player).dynamicTypeSize(screen')
+    s=s.replace('let size = CGSize(width: width,', 'let size = screen.hasSuffix("-panel") ? CGSize(width: 590, height: 700) : CGSize(width: width,')
     app.write_text(s)
     main=Path('EnjoyMusic/Views/MainTabView.swift')
     main.write_text(main.read_text().replace('#if DEBUG && targetEnvironment(simulator)', '#if DEBUG'))
@@ -39,7 +54,7 @@ if sys.argv[1]=='prepare':
     sys.exit()
 exe=Path('DerivedData/Build/Products/Debug-maccatalyst/EnjoyMusic.app/Contents/MacOS/EnjoyMusic').resolve()
 screen_dir=Path('screens').resolve()
-for case in 'home explore library-light settings immersive lyrics queue devices login login-server artist album playlist classic settings-bottom search-dark report more home-dark home-small'.split():
+for case in 'queue-panel devices-panel more-panel server-panel quality-panel queue devices more login-server'.split():
     out=screen_dir/(case+'.jpg')
     env=dict(os.environ,GALLERY_SCREEN=case,CAPTURE_OUT=str(out))
     with open('gallery-output','w') as log:
