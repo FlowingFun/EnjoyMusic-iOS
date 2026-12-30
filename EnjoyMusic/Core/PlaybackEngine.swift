@@ -48,6 +48,33 @@ final class PlaybackEngine {
     var fadeLength = UserDefaults.standard.double(forKey: "mixLength") {
         didSet { UserDefaults.standard.set(fadeLength, forKey: "mixLength"); discardPreparation() }
     }
+    var tone = ToneSettings.restore(UserDefaults.standard.data(forKey: "toneSettings")) {
+        didSet {
+            guard tone != oldValue else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(tone), forKey: "toneSettings")
+            toneUpdate?.cancel()
+            if let item = player?.currentItem {
+                toneUpdate = Task { [weak self, weak item] in
+                    do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
+                    guard let self, let item, self.player?.currentItem === item else { return }
+                    if let active = self.player?.currentItem { self.applyTone(active) }
+                }
+            }
+        }
+    }
+    private var toneUpdate: Task<Void, Never>?
+    private func applyTone(_ item: AVPlayerItem) {
+        guard tone.active else {
+            if item.audioMix != nil { item.audioMix = nil }
+            return
+        }
+        guard item.status == .readyToPlay,
+              let track = item.tracks.compactMap({ $0.assetTrack }).first(where: { $0.mediaType == .audio }) else { return }
+        item.audioMix = tone.gains.withUnsafeBufferPointer { gains in
+            guard let base = gains.baseAddress else { return nil }
+            return QNMakeMix(track, base)
+        }
+    }
     private(set) var profile: AudioProfile?
     var normalize = UserDefaults.standard.bool(forKey: "normalizeAudio") {
         didSet {
@@ -161,6 +188,7 @@ final class PlaybackEngine {
     // Internals
     private var player: AVPlayer?
     private var timeObserver: Any?
+    private var mixBoundary: Any?
     private var lyricObserver: Any?
     private var itemStatusObserver: NSKeyValueObservation?
     private var itemTimeControlObserver: NSKeyValueObservation?
@@ -184,6 +212,8 @@ final class PlaybackEngine {
         let lossless: Bool
         let profile: AudioProfile?
         var overlap: Double
+        var start: Double = .infinity
+        var end: Double = .infinity
     }
     private var outgoing: AVPlayer?
     private var fadeTask: Task<Void, Never>?
@@ -209,26 +239,30 @@ final class PlaybackEngine {
         return age >= 0 && age < 7 * 86400
     }
     func reportAccessIssue() { accountStore?.showToast("请联网更新离线授权，或联系管理员检查权限") }
-    func verifyAccess() async {
-        guard let owner = offlineOwner, let token = api.token else { return }
+    @discardableResult
+    func verifyAccess() async -> Bool {
+        guard let owner = offlineOwner, let token = api.token else { return false }
         do {
             let values: [AudioAccess] = try await api.send(path: "/api/account/audio-access")
             guard token == api.token, owner == offlineOwner, let policy = values.first,
-                  accountStore?.user?.id == policy.id else { return }
+                  accountStore?.user?.id == policy.id else { return false }
             access = policy
             UserDefaults.standard.set(policy.limit > 0 ? Date().timeIntervalSince1970 : 0, forKey: accessKey)
             if policy.limit == 0 { cancelDownload(); discardPreparation() }
             if !policy.original && preparation?.original == true { discardPreparation() }
+            return true
         } catch let e as APIError where e.status == 401 {
             if token == api.token { UserDefaults.standard.removeObject(forKey: accessKey) }
         } catch { /* Offline use is bounded by the previous successful check. */ }
+        return false
     }
     private(set) var downloads: [OfflineLibrary.Entry] = []
+    private(set) var unreadable = Set<String>()
     private(set) var savingID: String?
     private var savingTask: Task<Void, Never>?
 
     func refreshDownloads() async {
-        guard let owner = offlineOwner else { return }
+        guard !Task.isCancelled, let owner = offlineOwner else { return }
         let entries = await OfflineLibrary.shared.entries(owner)
         if owner == offlineOwner { downloads = entries }
     }
@@ -251,6 +285,8 @@ final class PlaybackEngine {
                 let url = try api.audioURL(track: target, streamId: response.streamId, ticket: response.audioTicket, originalQuality: false, offline: true)
                 guard owner == offlineOwner, api.token == token else { throw CancellationError() }
                 try await OfflineLibrary.shared.save(owner, track: track, response: response, url: url, token: token, lyrics: lines, cover: cover)
+                guard owner == offlineOwner, token == api.token else { return }
+                unreadable.remove(track.id)
                 await refreshDownloads()
                 await verifyAccess()
                 if !Task.isCancelled { accountStore?.showToast("已下载到音乐库") }
@@ -266,6 +302,8 @@ final class PlaybackEngine {
         guard let owner = offlineOwner else { return }
         do {
             try await OfflineLibrary.shared.remove(owner, id)
+            guard owner == offlineOwner else { return }
+            unreadable.remove(id)
             await refreshDownloads()
         } catch { accountStore?.showToast("未能删除下载") }
     }
@@ -291,6 +329,7 @@ final class PlaybackEngine {
             let values = (path.isExpensive, path.isConstrained, path.status != .satisfied)
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                guard (self.expensive, self.constrained, self.offline) != values else { return }
                 (self.expensive, self.constrained, self.offline) = values
                 self.discardPreparation()
             }
@@ -344,6 +383,7 @@ final class PlaybackEngine {
         savingTask = nil
         savingID = nil
         downloads = []
+        unreadable.removeAll()
         access = nil
         updatingFavorites.removeAll()
         discardPreparation()
@@ -690,7 +730,7 @@ final class PlaybackEngine {
             originalAvailable = ready.originalAvailable
             profile = ready.profile
             quality = ready.lossless ? .original : .standard
-            if let previous, previous !== ready.player {
+            if let previous, previous !== ready.player, previous.timeControlStatus == .playing {
                 beginBlend(previous, into: ready.player, seconds: ready.overlap)
             }
             mountAVPlayer(url: ready.url, gen: gen, wasOriginal: ready.lossless, track: track,
@@ -722,6 +762,10 @@ final class PlaybackEngine {
                 let elapsed = start.duration(to: .now)
                 let progress = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
                 if progress >= seconds || to.timeControlStatus == .paused && progress > 0.6 { break }
+                if to.timeControlStatus != .playing && from.timeControlStatus == .playing {
+                    try? await Task.sleep(for: .milliseconds(32))
+                    continue
+                }
                 let (old, new) = MixTiming.levels(progress / seconds)
                 from.volume = old * originalGain
                 to.volume = new * incomingGain
@@ -746,22 +790,67 @@ final class PlaybackEngine {
             target = AVQueuePlayer(items: [item])
             target.actionAtItemEnd = .pause
         }
-        let lossless = preparation?.original == true
-        preparation?.ready = ReadyTrack(player: target, item: item, url: url, offset: offset,
-                                       originalAvailable: original, lossless: lossless, profile: analysis,
-                                       overlap: transition == .blend ? (fadeLength > 0 ? fadeLength : 4) : 3)
-        if transition == .auto, let a = profile?.tailBeat, let b = analysis?.headBeat {
-            preparation?.ready?.overlap = MixTiming.overlap(outgoing: a, incoming: b)
-        } else if transition == .auto, let old = AudioVault.localURL(current),
-           old.isFileURL, url.isFileURL {
-            let seconds = await Task.detached(priority: .utility) {
-                MixTiming.overlap(outgoing: AudioVault.beat(old, tail: true), incoming: AudioVault.beat(url, tail: false))
-            }.value
-            if !Task.isCancelled && preparation?.ready?.item === item { preparation?.ready?.overlap = seconds }
+        var ready = ReadyTrack(player: target, item: item, url: url, offset: offset,
+                               originalAvailable: original, lossless: preparation?.original == true,
+                               profile: analysis, overlap: transition == .blend ? (fadeLength > 0 ? fadeLength : 4) : 3)
+        if transition == .seamless {
+            preparation?.ready = ready
+            return
+        }
+        var cue = 0.0
+        if transition == .auto {
+            if let silence = analysis?.silenceMs, (350...8000).contains(silence) {
+                cue = Double(silence - 120) / 1000
+                let position = CMTime(seconds: cue, preferredTimescale: 1000)
+                guard await target.seek(to: position, toleranceBefore: .zero, toleranceAfter: .zero) else { return }
+            }
+            if let a = profile?.tailBeat, let b = analysis?.headBeat {
+                ready.overlap = MixTiming.overlap(outgoing: a, incoming: b)
+            } else if let old = AudioVault.localURL(current), old.isFileURL, url.isFileURL {
+                ready.overlap = await Task.detached(priority: .utility) {
+                    MixTiming.overlap(outgoing: AudioVault.beat(old, tail: true), incoming: AudioVault.beat(url, tail: false))
+                }.value
+            }
+        }
+        guard !Task.isCancelled, player === active, active.currentItem === current,
+              preparation != nil, !stopAtEnd else { return }
+        let tail = transition == .auto ? min(5, max(0, Double(profile?.trailingMs ?? 0) / 1000)) : 0
+        ready.end = duration - tail
+        let targetStart = ready.end - ready.overlap
+        ready.start = transition == .auto ? MixTiming.alignedStart(target: targetStart, overlap: ready.overlap,
+                        outgoing: profile, incoming: analysis, cue: cue) : targetStart
+        preparation?.ready = ready
+        guard ready.start > currentTime, ready.start.isFinite, duration > ready.overlap * 2 else { return }
+        let generation = playGeneration
+        let marker = NSValue(time: CMTime(seconds: ready.start, preferredTimescale: 1000))
+        mixBoundary = active.addBoundaryTimeObserver(forTimes: [marker], queue: .main) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.playGeneration == generation,
+                      let seconds = self.player?.currentTime().seconds else { return }
+                _ = self.beginTransition(at: seconds)
+            }
         }
     }
 
+    private func beginTransition(at seconds: Double) -> Bool {
+        guard let ready = preparation?.ready, ready.player !== player,
+              !stopAtEnd, shouldResume, isPlaying, pendingSeek.seconds == nil, seconds.isFinite,
+              seconds >= ready.start - 0.005, seconds < ready.end,
+              duration > 2 * ready.overlap, ready.item.status == .readyToPlay,
+              ready.item.isPlaybackLikelyToKeepUp || ready.item.isPlaybackBufferFull || ready.url.isFileURL
+        else { return false }
+        preparation?.ready?.overlap = max(0.1, ready.end - seconds)
+        step(1, fromEnded: true)
+        return true
+    }
+
+    private func removeMixBoundary() {
+        if let mixBoundary { player?.removeTimeObserver(mixBoundary) }
+        mixBoundary = nil
+    }
+
     private func discardPreparation() {
+        removeMixBoundary()
         if let ready = preparation?.ready, ready.player === player, ready.player.currentItem !== ready.item {
             ready.player.actionAtItemEnd = .pause
             if ready.player.items().contains(where: { $0 === ready.item }) { ready.player.remove(ready.item) }
@@ -787,7 +876,7 @@ final class PlaybackEngine {
         let owner = offlineOwner
         preparation = Preparation(id: next.id, user: user, original: original)
         prepareTask = Task(priority: .utility) { [weak self, api] in
-            if !original, self?.canReadDownloads == true, let owner, let (entry, file) = await OfflineLibrary.shared.local(owner, next.id) {
+            if !original, self?.canReadDownloads == true, self?.unreadable.contains(next.id) == false, let owner, let (entry, file) = await OfflineLibrary.shared.local(owner, next.id) {
                 if !Task.isCancelled { await self?.stage(file, offset: entry.offset, original: entry.originalAvailable, analysis: entry.analysis) }
                 return
             }
@@ -816,7 +905,7 @@ final class PlaybackEngine {
         guard gen == playGeneration else { return }
         var wantOriginal = (quality == .original)
         do {
-            if !wantOriginal, canReadDownloads, let owner = offlineOwner,
+            if !wantOriginal, canReadDownloads, !unreadable.contains(track.id), let owner = offlineOwner,
                let (entry, file) = await OfflineLibrary.shared.local(owner, track.id) {
                 guard gen == playGeneration, owner == offlineOwner else { return }
                 discardPreparation()
@@ -925,7 +1014,7 @@ final class PlaybackEngine {
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         self.player = avPlayer
         if outgoing == nil { avPlayer.volume = outputGain }
-        if transition == .auto, pendingSeek.seconds == nil, let silence = profile?.silenceMs,
+        if reuse == nil, transition == .auto, pendingSeek.seconds == nil, let silence = profile?.silenceMs,
            (350...8000).contains(silence), currentTime < 0.2 {
             pendingSeek.request(Double(silence - 120) / 1000, duration: duration)
         }
@@ -939,6 +1028,7 @@ final class PlaybackEngine {
                     if itemSeconds.isFinite && itemSeconds > 0 {
                         self.duration = itemSeconds
                     }
+                    if let active = self.player?.currentItem { self.applyTone(active) }
                     self.applyPendingSeek()
                     self.isLoading = false
                     self.isSwitchingQuality = false
@@ -949,6 +1039,12 @@ final class PlaybackEngine {
                     self.updateNowPlayingInfo()
                 case .failed:
                     if url.isFileURL && url.lastPathComponent == "audio.qna" {
+                        if !self.offline, self.unreadable.insert(track.id).inserted {
+                            self.note("离线文件读取失败，改用在线音源")
+                            self.accountStore?.showToast("离线文件不可用，已尝试在线播放")
+                            self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.shouldResume, preserveMetadata: true)
+                            return
+                        }
                         self.isLoading = false
                         self.isSwitchingQuality = false
                         self.isPlaying = false
@@ -1038,15 +1134,8 @@ final class PlaybackEngine {
                     self.currentTime = sec
                     self.updateLyricFromClock()
                     self.prepareNextIfNeeded()
-                    let tail = self.transition == .auto ? min(5.0, Double(self.profile?.trailingMs ?? 0) / 1000) : 0
-                    if let ready = self.preparation?.ready, ready.player !== self.player,
-                       self.shouldResume, self.isPlaying, ready.item.status == .readyToPlay,
-                       self.duration > 2 * ready.overlap, self.duration - sec - tail <= ready.overlap,
-                       self.duration > sec {
-                        self.preparation?.ready?.overlap = max(0.1, self.duration - sec - tail)
-                        self.step(1, fromEnded: true)
-                        return
-                    }
+                    // If buffering delayed the boundary, use the remaining fade window.
+                    if self.beginTransition(at: sec) { return }
                     self.accumulateListeningTime()
                     if Date().timeIntervalSince(self.lastProgressSyncAt) >= 12 {
                         self.lastProgressSyncAt = Date()
@@ -1058,6 +1147,7 @@ final class PlaybackEngine {
     }
 
     private func stopPlayer(retainOutput: Bool = false) {
+        removeMixBoundary()
         if !retainOutput {
             endBlend()
             // Keep only a completed manifest for the incoming track.
@@ -1590,14 +1680,19 @@ private func filterDisplayLyrics(_ lines: [LyricLine], title: String, artist: St
 
 extension PlaybackEngine {
     func handleDevices() async {
+        #if targetEnvironment(macCatalyst)
+        let kind = "Mac"
+        #else
         let kind = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #endif
         var nextCheck = Date.distantPast
         while !Task.isCancelled, let token = api.token {
             if Date() >= nextCheck {
-                await verifyAccess()
-                nextCheck = Date().addingTimeInterval(3600)
+                let refreshed = await verifyAccess()
+                nextCheck = Date().addingTimeInterval(refreshed ? 3600 : 60)
                 guard !Task.isCancelled && token == api.token else { return }
             }
+            let generation = playGeneration
             let deadline = takeoverDeadline
             let pulse = DevicePulse(trackKey: currentTrack?.id ?? "",
                                     takeover: isPlaying && (deadline ?? .distantPast) > Date(),
@@ -1606,6 +1701,7 @@ extension PlaybackEngine {
                 let result: DeviceResponse = try await api.send(path: "/api/account/devices", method: "POST", body: pulse)
                 guard !Task.isCancelled, token == api.token else { return }
                 if pulse.takeover && takeoverDeadline == deadline { takeoverDeadline = nil }
+                guard generation == playGeneration else { continue }
                 switch result.command {
                 case "play": setPlaying(true)
                 case "pause": setPlaying(false)
@@ -1613,6 +1709,7 @@ extension PlaybackEngine {
                 case "previous": step(-1)
                 default: break
                 }
+                if result.waited == true || !result.command.isEmpty { continue }
             } catch APIError.http(status: 401, message: _, code: _) {
                 if api.token == token { try? await accountStore?.refreshState(force: true) }
                 return
@@ -1625,7 +1722,7 @@ extension PlaybackEngine {
 }
 
 extension PlaybackEngine {
-    func startMix(_ mode: String, seed: Track? = nil) {
+    func startMix(_ mode: String, seed: Track? = nil, onStarted: (@MainActor () -> Void)? = nil) {
         let generation = playGeneration
         mixRequest?.cancel()
         mixRequest = Task { [weak self] in
@@ -1639,6 +1736,7 @@ extension PlaybackEngine {
                     return
                 }
                 play(tracks: result, startIndex: 0, openPlayer: true)
+                onStarted?()
                 if mode == "radio" {
                     order = PlaybackOrder(mode: .order, count: result.count)
                     radio = true

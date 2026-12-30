@@ -312,6 +312,7 @@
 				ENJOYMUSIC_API_BASE_URL = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = EnjoyMusic/Core/Tone.h;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.1.65;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;
@@ -334,6 +335,7 @@
 				ENJOYMUSIC_API_BASE_URL = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EnjoyMusic/Info.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = EnjoyMusic/Core/Tone.h;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.1.65;
 				PRODUCT_BUNDLE_IDENTIFIER = app.enjoymusic.ios;

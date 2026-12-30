@@ -40,7 +40,8 @@ base = dict(MARKETING_VERSION=setting("MARKETING_VERSION"),
             GENERATE_INFOPLIST_FILE="NO", TARGETED_DEVICE_FAMILY="1,2",
             SUPPORTS_MACCATALYST="NO", CODE_SIGN_STYLE="Automatic")
 bundle = setting("PRODUCT_BUNDLE_IDENTIFIER")
-settings = dict(PRODUCT_BUNDLE_IDENTIFIER=bundle, ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon",
+settings = dict(SWIFT_OBJC_BRIDGING_HEADER=str(app / "Core" / "Tone.h"),
+                PRODUCT_BUNDLE_IDENTIFIER=bundle, ASSETCATALOG_COMPILER_APPICON_NAME="AppIcon",
                 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME="AccentColor")
 files = [dict(path=str(app), excludes=["Info.plist"])]
 targets = dict(EnjoyMusic=dict(type="application", platform="iOS", sources=files,

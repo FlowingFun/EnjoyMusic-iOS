@@ -8,10 +8,21 @@ final class MusicSession {
     let account = AccountStore()
     let player = PlaybackEngine()
     private var startup: Task<Void, Never>?
+    private var monitoring: Task<Void, Never>?
+    private var localFiles: Task<Void, Never>?
+
+    private func updateIdentity(_ user: Int64?) {
+        monitoring?.cancel()
+        localFiles?.cancel()
+        guard user != nil else { player.resetOnLogout(); return }
+        monitoring = Task { [player] in await player.handleDevices() }
+        localFiles = Task { [player] in await player.refreshDownloads() }
+    }
 
     func prepare() async {
         if let startup { return await startup.value }
         player.attach(accountStore: account)
+        account.onIdentityChanged = { [weak self] id in self?.updateIdentity(id) }
         let task = Task {
             await account.bootstrap()
             if account.isSignedIn { player.restoreSavedQueueIfNeeded() }
@@ -20,14 +31,15 @@ final class MusicSession {
         await task.value
     }
 
-    func start(_ mode: String) {
+    func start(_ mode: String, onStarted: (@MainActor () -> Void)? = nil) {
         guard account.isSignedIn else { account.showToast("请先登录轻柠音乐"); return }
         switch mode {
         case "favorites", "recent":
             let tracks = mode == "favorites" ? account.favorites : account.recent
             guard !tracks.isEmpty else { account.showToast("这里还没有歌曲"); return }
             player.play(tracks: tracks, startIndex: 0, openPlayer: true)
-        case "daily", "radio": player.startMix(mode)
+            onStarted?()
+        case "daily", "radio": player.startMix(mode, onStarted: onStarted)
         default: break
         }
     }
@@ -125,8 +137,6 @@ private struct RootContainerView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: showingLaunch)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: account.toastMessage)
-        .task(id: account.user?.id) { await player.refreshDownloads() }
-        .task(id: account.user?.id) { if account.isSignedIn { await player.handleDevices() } }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, !account.isBootstrapping else { return }
             // Reuse the conditional state sync to renew the server session.
@@ -138,8 +148,6 @@ private struct RootContainerView: View {
         .onChange(of: account.isSignedIn) { _, signedIn in
             if signedIn {
                 player.restoreSavedQueueIfNeeded()
-            } else {
-                player.resetOnLogout()
             }
         }
     }

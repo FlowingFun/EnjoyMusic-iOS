@@ -5,31 +5,35 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: check-native-${{ github.ref }}
+  group: check-platforms-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [iOS, Catalyst, Extensions]
     runs-on: macos-26-intel
     timeout-minutes: 23
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Compile for iOS without signing
+      - name: Compile without signing
+        env:
+          TARGET: ${{ matrix.target }}
+          HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
-          xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-      - name: Compile Mac Catalyst
-        if: always()
-        run: |
-          xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
-            -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
-      - name: Compile optional widget and CarPlay host
-        if: always()
-        run: |
-          command -v xcodegen || brew install xcodegen
-          python3 scripts/platforms.py --widget --carplay
-          xcodebuild -quiet -project build/platforms/Listening.xcodeproj -scheme EnjoyMusic \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+          project=EnjoyMusic.xcodeproj
+          destination='generic/platform=iOS Simulator'
+          if [[ "$TARGET" == Catalyst ]]; then
+            destination='generic/platform=macOS,variant=Mac Catalyst'
+          elif [[ "$TARGET" == Extensions ]]; then
+            command -v xcodegen || brew install xcodegen
+            python3 scripts/platforms.py --widget --carplay
+            project=build/platforms/Listening.xcodeproj
+          fi
+          xcodebuild -quiet -project "$project" -scheme EnjoyMusic -configuration Debug \
+            -destination "$destination" CODE_SIGNING_ALLOWED=NO build

@@ -12,7 +12,7 @@ struct SettingsView: View {
     @State private var managingAccount = false
     @State private var nicknameInput = ""
     private enum Panel: String, Identifiable {
-        case access, devices, sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
+        case access, devices, equalizer, sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
         var id: String { rawValue }
     }
     @State private var panel: Panel?
@@ -111,6 +111,8 @@ struct SettingsView: View {
         case .access: AccessEditor()
         case .devices:
             FrostedPanel(title: "登录与播放设备") { DeviceListView() }
+        case .equalizer:
+            FrostedPanel(title: "均衡器") { ToneEditor() }
         case .sound:
             FrostedPanel(title: "音质与歌词") {
                 PlaybackPreferences()
@@ -330,6 +332,7 @@ struct SettingsView: View {
                 panel = .appearance
             }
             settingsRow("音质与歌词", icon: "hifispeaker", value: player.networkLabel) { panel = .sound }
+            settingsRow("均衡器", icon: "slider.horizontal.3", value: player.tone.label) { panel = .equalizer }
             settingsRow("播放诊断", icon: "waveform.path.ecg", value: "") { panel = .diagnostics }
             settingsRow("歌曲衔接", icon: "waveform", value: player.transition == .blend ? "交叉淡化" : player.transition.rawValue) { panel = .transition }
             settingsRow("播放页歌词", icon: "quote.bubble", value: lyricLabel(previewLines)) { panel = .lyrics }
@@ -887,7 +890,8 @@ private struct DeviceListView: View {
         do {
             try await account.api.sendNoContent(path: path + "/" + device.id + command,
                                                method: command.isEmpty ? "DELETE" : "POST")
-            message = command.isEmpty ? "已退出该设备" : "指令已发送，等待设备响应"
+            message = command.isEmpty ? "已退出该设备" : "指令已发送"
+            if !command.isEmpty { try await Task.sleep(for: .milliseconds(800)) }
             await load()
         } catch { message = error.localizedDescription }
     }
@@ -895,7 +899,7 @@ private struct DeviceListView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("同一账号的在线设备可互相控制。离线设备将在下次联网时退出。")
+                Text("遥控其他设备时，声音仍从那台设备播放。要在这里听，请到音乐库接续播放。")
                     .font(.footnote).foregroundStyle(.secondary)
                 if !message.isEmpty { Text(message).font(.subheadline) }
                 ForEach(devices) { device in
@@ -978,6 +982,41 @@ private struct AccessEditor: View {
                 do { users = try await account.api.send(path: path, query: [URLQueryItem(name: "all", value: "1")]) }
                 catch { message = error.localizedDescription }
             }
+        }
+    }
+}
+
+private struct ToneEditor: View {
+    @Environment(PlaybackEngine.self) private var player
+
+    var body: some View {
+        @Bindable var prefs = player
+        Toggle("启用均衡器", isOn: $prefs.tone.enabled)
+            .frame(minHeight: EnjoyLayout.buttonSide)
+        HStack {
+            Text("预设")
+            Spacer()
+            Menu(player.tone.label) {
+                ForEach(ToneSettings.presets.indices, id: \.self) { index in
+                    Button(ToneSettings.presets[index].name) {
+                        player.tone = ToneSettings(enabled: true, gains: ToneSettings.presets[index].values)
+                    }
+                }
+            }.frame(minHeight: EnjoyLayout.buttonSide)
+        }
+        Text("调节范围 ±9 dB。提升频段时会预留音量余量，减少失真。")
+            .font(.footnote).foregroundStyle(.secondary)
+        ForEach(ToneSettings.labels.indices, id: \.self) { index in
+            HStack(spacing: 12) {
+                Text(ToneSettings.labels[index]).frame(width: 42, alignment: .leading)
+                Slider(value: $prefs.tone.gains[index], in: -9...9, step: 0.5)
+                    .accessibilityLabel(ToneSettings.labels[index] + " Hz")
+                    .accessibilityValue(String(format: "%+.1f dB", player.tone.gains[index]))
+                Text(String(format: "%+.1f", player.tone.gains[index])).frame(width: 48, alignment: .trailing)
+            }
+            .monospacedDigit().font(.subheadline)
+            .frame(minHeight: EnjoyLayout.buttonSide)
+            .disabled(!player.tone.enabled)
         }
     }
 }

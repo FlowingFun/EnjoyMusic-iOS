@@ -18,7 +18,7 @@ actor AudioCacheManager {
         self.cacheDirectory = base.appendingPathComponent("EnjoyMusicAudio", isDirectory: true)
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         let old = (try? FileManager.default.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil)) ?? []
-        for file in old where file.pathExtension == "mp3" { try? FileManager.default.removeItem(at: file) }
+        for file in old where file.pathExtension == "mp3" || file.lastPathComponent.hasPrefix(".partial-") { try? FileManager.default.removeItem(at: file) }
     }
 
     var limitMB: Int {
@@ -135,7 +135,8 @@ actor OfflineLibrary {
         directory(owner).appending(path: SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined())
     }
     func entries(_ owner: String) -> [Entry] {
-        let urls = (try? fm.contentsOfDirectory(at: directory(owner), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        let urls = (try? fm.contentsOfDirectory(at: directory(owner), includingPropertiesForKeys: nil)) ?? []
+        for folder in urls where folder.lastPathComponent.hasPrefix(".partial-") { try? fm.removeItem(at: folder) }
         return urls.compactMap { url -> Entry? in
             guard let data = try? Data(contentsOf: url.appending(path: "entry.json")),
                   fm.fileExists(atPath: url.appending(path: "audio.qna").path) else { return nil }
@@ -170,7 +171,8 @@ actor OfflineLibrary {
         let data = try await AudioVault.fetch(url, token: token)
         try Task.checkCancellation()
         let bytes = Int64(data.count)
-        let tmp = root.appending(path: "." + UUID().uuidString)
+        // No await below this point. Other writes in this actor cannot overlap.
+        let tmp = root.appending(path: ".partial-" + UUID().uuidString)
         try fm.createDirectory(at: tmp, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: tmp) }
         try AudioVault.write(data, to: tmp.appending(path: "audio.qna"), identity: base.lastPathComponent)
@@ -179,7 +181,11 @@ actor OfflineLibrary {
         try JSONEncoder().encode(lyrics).write(to: tmp.appending(path: "lyrics.json"))
         try cover?.write(to: tmp.appending(path: "cover.jpg"))
         try Task.checkCancellation()
-        try fm.moveItem(at: tmp, to: base)
+        if fm.fileExists(atPath: base.path) {
+            _ = try fm.replaceItemAt(base, withItemAt: tmp)
+        } else {
+            try fm.moveItem(at: tmp, to: base)
+        }
     }
 }
 
@@ -217,16 +223,28 @@ final class AudioVault: NSObject, AVAssetResourceLoaderDelegate {
     static func write(_ data: Data, to url: URL, identity: String? = nil) throws {
         let key = try KeychainStore.audioKey()
         let name = identity ?? url.lastPathComponent
-        var output = Data()
-        output.reserveCapacity(data.count + (data.count / chunk + 1) * overhead)
+        // Stage only authenticated ciphertext next to its destination. Keep
+        // one sealed block in memory and publish only after a complete write.
+        let fm = FileManager.default
+        let tmp = url.deletingLastPathComponent().appending(path: ".partial-" + UUID().uuidString)
+        try Data().write(to: tmp, options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication])
+        defer { try? fm.removeItem(at: tmp) }
+        let output = try FileHandle(forWritingTo: tmp)
+        defer { try? output.close() }
         for start in stride(from: 0, to: data.count, by: chunk) {
             try Task.checkCancellation()
             let bytes = data[start..<min(data.count, start + chunk)]
             let sealed = try AES.GCM.seal(bytes, using: key, authenticating: context(name, data.count, start / chunk))
             guard let combined = sealed.combined else { throw URLError(.cannotCreateFile) }
-            output.append(combined)
+            try output.write(contentsOf: combined)
         }
-        try output.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try output.close()
+        try Task.checkCancellation()
+        if fm.fileExists(atPath: url.path) {
+            _ = try fm.replaceItemAt(url, withItemAt: tmp)
+        } else {
+            try fm.moveItem(at: tmp, to: url)
+        }
     }
 
     @MainActor static func localURL(_ item: AVPlayerItem) -> URL? {

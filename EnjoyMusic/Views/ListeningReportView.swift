@@ -64,6 +64,10 @@ struct ListeningReportView: View {
                         }
                         .font(.caption)
                         .foregroundStyle(EnjoyTheme.ink(scheme).opacity(0.78))
+                        if let points = report.trend, points.count > 1, points.count <= 31,
+                           let peak = points.max(by: { $0.ms < $1.ms }), peak.ms > 0 {
+                            trendChart(points, peak: peak)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
@@ -212,6 +216,29 @@ struct ListeningReportView: View {
         case 1: return r.artists ?? []
         case 3: return r.months ?? []
         default: return r.albums ?? []
+        }
+    }
+
+    private func trendChart(_ points: [ListeningPoint], peak: ListeningPoint) -> some View {
+        let accent = account.accentPreset.color(for: scheme)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(points, id: \.name) { point in
+                    Capsule()
+                        .fill(accent.opacity(point.name == peak.name ? 0.94 : (point.ms > 0 ? 0.45 : 0.13)))
+                        .frame(maxWidth: 20)
+                        .frame(height: max(3, 44 * CGFloat(point.ms) / CGFloat(peak.ms)))
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel(point.name + "，" + Self.duration(point.ms))
+                }
+            }
+            HStack {
+                Text(points.first?.name ?? "")
+                Spacer()
+                Text("最多 " + peak.name + " · " + Self.duration(peak.ms))
+                Spacer()
+                Text(points.last?.name ?? "")
+            }.font(.caption2).foregroundStyle(.secondary)
         }
     }
 

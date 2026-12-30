@@ -381,6 +381,8 @@ struct LyricsResponse: Codable, Sendable {
 }
 
 struct AudioProfile: Codable, Sendable {
+    var headPhaseMs: Int? = nil
+    var tailPhaseMs: Int? = nil
     let headMs, tailMs, silenceMs, trailingMs, rate, kbps: Int
     let lufs: Double
     let bytes: Int64
@@ -726,6 +728,11 @@ struct ListeningRank: Codable, Identifiable, Equatable, Sendable {
     var id: String { "\(name)-\(artist)-\(plays)" }
 }
 
+struct ListeningPoint: Codable, Sendable {
+    let name: String
+    let ms: Int64
+}
+
 struct ListeningReportResponse: Codable, Sendable {
     let config: ListeningConfig
     let totals: ListeningTotals
@@ -734,6 +741,7 @@ struct ListeningReportResponse: Codable, Sendable {
     let artists: [ListeningRank]?
     let albums: [ListeningRank]?
     let months: [ListeningRank]?
+    var trend: [ListeningPoint]? = nil
 }
 
 struct ListeningSample: Codable, Sendable {
@@ -807,10 +815,12 @@ enum TransitionStyle: String, CaseIterable {
 enum MixTiming {
     static func beat(_ energy: [Double]) -> Double? {
         guard energy.count >= 400 else { return nil }
-        let onset = zip(energy.dropFirst(), energy).map { max(0, $0 - $1) }
+        let differences = zip(energy.dropFirst(), energy).map { max(0, $0 - $1) }
+        let mean = differences.reduce(0, +) / Double(differences.count)
+        let onset = differences.map { $0 - mean }
         let total = onset.reduce(0.0) { $0 + $1 * $1 }
         guard total > 0.000001 else { return nil }
-        var best = 0.16
+        var best = 0.20
         var period: Double?
         for lag in 33...85 {
             var sum = 0.0
@@ -821,6 +831,21 @@ enum MixTiming {
             }
         }
         return period
+    }
+
+    // The next track is cued before its first audible sample. Align the two
+    // grids at the midpoint of the fade, minimizing drift without pitch changes.
+    static func alignedStart(target: Double, overlap: Double, outgoing: AudioProfile?, incoming: AudioProfile?,
+                             cue: Double) -> Double {
+        guard let a = outgoing, let b = incoming, let period = a.tailBeat,
+              let next = b.headBeat, abs(next - period) / period <= 0.04,
+              let oldPhase = a.tailPhaseMs, (0..<a.tailMs).contains(oldPhase),
+              let newPhase = b.headPhaseMs, (0..<b.headMs).contains(newPhase) else { return target }
+        let incomingOrigin = Double(newPhase) / 1000 - cue
+        let incomingBeat = incomingOrigin + ((overlap / 2 - incomingOrigin) / next).rounded() * next
+        let origin = Double(oldPhase) / 1000
+        let oldBeat = origin + ((target + incomingBeat - origin) / period).rounded() * period
+        return max(0, oldBeat - incomingBeat)
     }
 
     static func overlap(outgoing: Double?, incoming: Double?) -> Double {
@@ -845,6 +870,7 @@ struct ListeningDevice: Codable, Identifiable, Sendable {
 }
 
 struct DevicePulse: Encodable {
+    let wait = true
     let trackKey: String
     let takeover: Bool
     let kind: String
@@ -853,6 +879,7 @@ struct DevicePulse: Encodable {
 }
 
 struct DeviceResponse: Decodable {
+    let waited: Bool?
     let command: String
 }
 
@@ -927,5 +954,28 @@ extension Track {
             with: "", options: .regularExpression
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? title.lowercased() : name
+    }
+}
+
+struct ToneSettings: Codable, Sendable, Equatable {
+    static let labels = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
+    static let presets: [(name: String, values: [Float])] = [
+        ("平直", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ("人声", [-2, -1, 0, -1, 1, 2, 3, 2, 0, 0]),
+        ("低频", [3, 4, 3, 1, 0, 0, 0, 0, 0, 0]),
+        ("柔和", [0, 1, 1, 0, 0, 0, -1, -2, -2, -1])
+    ]
+    var enabled = false
+    var gains = presets[0].values
+    var active: Bool { enabled && gains.count == Self.labels.count && gains.contains { $0 != 0 } }
+    var label: String {
+        if !enabled { return "关闭" }
+        return Self.presets.first { $0.values == gains }?.name ?? "自定"
+    }
+    static func restore(_ data: Data?) -> Self {
+        guard let data, let valid = try? JSONDecoder().decode(Self.self, from: data),
+              valid.gains.count == labels.count,
+              valid.gains.allSatisfy({ $0.isFinite && abs($0) <= 9 }) else { return Self() }
+        return valid
     }
 }

@@ -27,5 +27,6 @@ targets:
       - path: EnjoyMusic
     settings:
       base:
+        SWIFT_OBJC_BRIDGING_HEADER: EnjoyMusic/Core/Tone.h
         CODE_SIGN_STYLE: Automatic
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"

@@ -6,7 +6,12 @@ import UIKit
 @Observable
 @MainActor
 final class AccountStore {
-    var user: UserProfile?
+    var onIdentityChanged: ((Int64?) -> Void)?
+    var user: UserProfile? {
+        didSet {
+            if oldValue?.id != user?.id { onIdentityChanged?(user?.id) }
+        }
+    }
     var avatarImage: UIImage?
     var isBootstrapping = true
     var isSyncing = false

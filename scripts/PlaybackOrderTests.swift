@@ -19,6 +19,19 @@ enum PlaybackOrderTests {
         let pool = [track(1), track(2), track(1), track(3)]
         let rule = ListeningRule(artists: "artist", favoritesOnly: true, excludeRecent: true)
         precondition(rule.results(favorites: pool, recent: [track(2)], library: [], offline: []).map(\.trackId) == ["1","3"])
+        var previous = AudioProfile(headMs: 500, tailMs: 500, silenceMs: 0, trailingMs: 0,
+                                    rate: 44100, kbps: 320, lufs: -13, bytes: 500)
+        var incoming = previous
+        previous.tailPhaseMs = 200
+        incoming.headPhaseMs = 100
+        let aligned = MixTiming.alignedStart(target: 96, overlap: 4, outgoing: previous, incoming: incoming, cue: 0.5)
+        precondition(abs(aligned - 96.1) < 0.0001)
+        incoming.headPhaseMs = nil
+        precondition(MixTiming.alignedStart(target: 96, overlap: 4, outgoing: previous, incoming: incoming, cue: 0) == 96)
+        precondition(!ToneSettings.restore(Data("{}".utf8)).active)
+        let values = ToneSettings(enabled: true, gains: ToneSettings.presets[1].values)
+        let savedTone = try JSONEncoder().encode(values)
+        precondition(ToneSettings.restore(savedTone) == values && values.active)
         let profile = AudioProfile(headMs: 500, tailMs: 0, silenceMs: 0, trailingMs: 0, rate: 48000, kbps: 320, lufs: -10, bytes: 1000)
         precondition(profile.headBeat == 0.5 && profile.tailBeat == nil && abs(profile.gain - 0.5012) < 0.001)
         // A call ending must not override pause, unplug or a later command.
