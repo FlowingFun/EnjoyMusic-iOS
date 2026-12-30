@@ -132,7 +132,6 @@ struct MainTabView: View {
                 MacSidebar(compact: collapsed || available < 900, tab: selectedTab, shortcut: shortcut,
                            select: selectTab, library: openShortcut, search: search,
                            toggle: { collapsed.toggle() }, canExpand: available >= 900)
-                    .padding(.leading, 10).padding(.vertical, 10)
                 browser
                 if showingQueue && !floating { queueInspector }
             }
@@ -147,8 +146,9 @@ struct MainTabView: View {
             .disabled(player.isPlayerPresented)
         }
         .background {
-            LinearGradient(colors: [account.accentPreset.swatchColor.opacity(0.10), .clear],
-                           startPoint: .topLeading, endPoint: .center)
+            EnjoyTheme.pageBase(for: colorScheme)
+            RadialGradient(colors: [account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.16 : 0.10), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 360)
         }
         .background(MacWindowSetup())
         .tint(account.accentPreset.color(for: colorScheme))
@@ -371,10 +371,14 @@ struct DesktopPress: ButtonStyle {
         var body: some View {
             label.contentShape(Rectangle())
                 .background {
+                    if selected || pressed {
+                        Color.clear.enjoyGlass(cornerRadius: radius, interactive: true)
+                            .allowsHitTesting(false)
+                    }
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(selected ? AnyShapeStyle(Color.accentColor.opacity(pressed ? 0.21 : hovering ? 0.16 : 0.11))
-                                       : AnyShapeStyle(.primary.opacity(pressed ? 0.13 : hovering ? 0.065 : 0)))
+                        .fill(.primary.opacity(pressed ? 0.10 : hovering ? 0.05 : 0))
                 }
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .onHover { hovering = $0 }
         }
     }
@@ -383,6 +387,8 @@ struct DesktopPress: ButtonStyle {
 private struct MacSidebar: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme
+    @AppStorage("macSidebarPlaylistList") private var listMode = false
+
     let compact: Bool
     let tab: MainTab
     let shortcut: LibraryView.Destination?
@@ -392,105 +398,184 @@ private struct MacSidebar: View {
     let toggle: () -> Void
     let canExpand: Bool
     private var accent: Color { account.accentPreset.color(for: scheme) }
+    private var ink: Color { EnjoyTheme.ink(scheme) }
+    private var secondary: Color { EnjoyTheme.secondaryInk(scheme) }
+    private var showGrid: Bool { !compact && !listMode }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 9) {
-                if !compact {
-                    Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
-                        .frame(width: 26, height: 26).foregroundStyle(accent)
-                    Text("轻柠音乐").font(.system(size: 17, weight: .semibold))
-                    Spacer(minLength: 0)
-                }
-                if canExpand {
-                    Button(action: toggle) {
-                        Image(systemName: "sidebar.left").frame(width: 32, height: 32)
-                    }
-                    .buttonStyle(DesktopPress())
-                    .help(compact ? "展开侧栏" : "收起侧栏")
-                    .accessibilityLabel("切换侧栏")
-                } else {
-                    Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
-                        .frame(width: 26, height: 32).foregroundStyle(accent)
-                        .accessibilityLabel("轻柠音乐")
-                }
-            }
-            .padding(.horizontal, 8).padding(.top, 18)
-            .frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            header
+            primaryNavigation
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    entry("推荐", "house", tab == .home) { select(.home) }.keyboardShortcut("1")
-                    entry("发现", "safari", tab == .explore) { select(.explore) }.keyboardShortcut("2")
-                    entry("音乐库", "square.stack", tab == .library && shortcut == nil) { select(.library) }.keyboardShortcut("3")
-                    entry("搜索", "magnifyingglass", false, action: search).keyboardShortcut("f")
-                    heading("我的音乐")
+                    if !compact { heading("我的音乐") }
                     link("收藏歌曲", "heart", .favorites)
                     link("最近播放", "clock", .recent)
                     link("离线音乐", "arrow.down.circle", .offline)
                     link("听歌统计", "chart.bar", .report)
                     if !account.library.playlists.isEmpty {
-                        heading("我的歌单")
-                        LazyVStack(spacing: 2) {
-                            ForEach(account.library.playlists) { list in
-                                let destination = LibraryView.Destination.playlist(list.id)
-                                Button { library(destination) } label: {
-                                    HStack(spacing: 12) {
-                                        CoverImage(url: list.coverSong?.thumbnailCoverURL, cornerRadius: 5, side: 26)
-                                        if !compact { Text(list.name).lineLimit(1) }
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 39, alignment: compact ? .center : .leading)
-                                    .padding(.horizontal, 10)
-                                }
-                                .buttonStyle(DesktopPress(selected: tab == .library && shortcut == destination))
-                                .help(list.name).accessibilityLabel(list.name)
-                            }
-                        }
+                        playlists
                     }
                 }
-            }.scrollIndicators(.hidden)
-            Divider().padding(.horizontal, 8)
-            Button { select(.settings) } label: {
-                HStack(spacing: 10) {
-                    AccountAvatar(side: 32)
-                    if !compact {
-                        Text(account.user?.displayName ?? "设置").lineLimit(1)
-                        Spacer()
-                        Image(systemName: "gearshape").foregroundStyle(.secondary)
-                    }
-                }.padding(9)
+                .padding(.vertical, compact ? 12 : 20)
             }
-            .buttonStyle(DesktopPress(selected: tab == .settings))
-            .keyboardShortcut(",").accessibilityLabel("设置").help("设置")
+            .scrollIndicators(.hidden)
+            profile
         }
-        .font(.system(size: 15, weight: .regular))
-        .padding(.horizontal, compact ? 8 : 14).padding(.bottom, 10)
-        .frame(width: compact ? 72 : 220)
-        .enjoyGlass(cornerRadius: 22)
-        .shadow(color: .black.opacity(scheme == .dark ? 0.10 : 0.035), radius: 9, y: 2)
+        .padding(.horizontal, compact ? 12 : 18)
+        .frame(width: compact ? 72 : 234)
+    }
+
+    private var header: some View {
+        HStack(spacing: 2) {
+            if !compact {
+                Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
+                    .frame(width: 26, height: 26).foregroundStyle(accent)
+                    .padding(.trailing, 6)
+                Text("轻柠音乐").font(.system(size: 17, weight: .semibold)).fixedSize()
+                Spacer(minLength: 0)
+            }
+            if !compact || !canExpand { searchButton }
+            if canExpand {
+                Button(action: toggle) {
+                    Image(systemName: "sidebar.left").frame(width: 32, height: 32)
+                }
+                .buttonStyle(DesktopPress())
+                .help(compact ? "展开侧栏" : "收起侧栏")
+                .accessibilityLabel(compact ? "展开侧栏" : "收起侧栏")
+            }
+        }
+        .font(.system(size: 15, weight: .medium))
+        .foregroundStyle(ink)
+        .padding(.leading, compact ? 0 : 7)
+        .frame(height: 45)
+        .padding(.top, 8)
+        .padding(.bottom, compact ? 6 : 18)
+    }
+
+    private var searchButton: some View {
+        Button(action: search) {
+            Image(systemName: "magnifyingglass").frame(width: 32, height: 32)
+        }
+        .buttonStyle(DesktopPress())
+        .keyboardShortcut("f").accessibilityLabel("搜索").help("搜索 ⌘F")
+    }
+
+    private var primaryNavigation: some View {
+        let layout = compact ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
+            if compact && canExpand { searchButton }
+            destination(.home, "sparkles").keyboardShortcut("1")
+            destination(.explore, "safari.fill").keyboardShortcut("2")
+            destination(.library, "square.stack.fill").keyboardShortcut("3")
+        }
+    }
+
+    private func destination(_ item: MainTab, _ symbol: String) -> some View {
+        let active = tab == item && (item != .library || shortcut == nil)
+        return Button { select(item) } label: {
+            VStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(height: 22)
+                if !compact {
+                    Text(item.title).font(EnjoyType.metadata.weight(active ? .semibold : .medium))
+                }
+            }
+            .foregroundStyle(active ? accent : ink)
+            .frame(maxWidth: .infinity, minHeight: compact ? 42 : 64)
+        }
+        .buttonStyle(DesktopPress(selected: active, radius: 18))
+        .accessibilityLabel(item.title).help(item.title)
     }
 
     private func heading(_ text: String) -> some View {
-        Group {
-            if compact { Divider() }
-            else { Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary) }
-        }.padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 6)
+        Text(text).font(EnjoyType.metadata.weight(.medium)).foregroundStyle(secondary)
+            .padding(.leading, 9).frame(height: 32).accessibilityAddTraits(.isHeader)
     }
 
     private func link(_ title: String, _ symbol: String, _ value: LibraryView.Destination) -> some View {
-        entry(title, symbol, tab == .library && shortcut == value) { library(value) }
+        let active = tab == .library && shortcut == value
+        return Button { library(value) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .symbolVariant(active ? .fill : .none)
+                    .frame(width: 22).font(.system(size: 16, weight: .medium))
+                if !compact { Text(title).font(active ? EnjoyType.title : EnjoyType.row) }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: compact ? .center : .leading)
+            .foregroundStyle(active ? accent : ink)
+        }
+        .buttonStyle(DesktopPress(selected: active, radius: 15))
+        .accessibilityLabel(title).help(title)
     }
 
-    private func entry(_ title: String, _ symbol: String, _ active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).frame(width: 20).font(.system(size: 17, weight: active ? .semibold : .regular))
-                if !compact { Text(title).fontWeight(active ? .semibold : .regular) }
+    private var playlists: some View {
+        VStack(spacing: 6) {
+            if !compact {
+                HStack {
+                    heading("我的歌单")
+                    Spacer()
+                    Button { listMode.toggle() } label: {
+                        Image(systemName: listMode ? "square.grid.2x2" : "list.bullet")
+                            .font(.system(size: 14, weight: .medium)).foregroundStyle(secondary)
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(DesktopPress())
+                    .help(listMode ? "切换为封面" : "切换为列表")
+                    .accessibilityLabel(listMode ? "切换为封面" : "切换为列表")
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 38, alignment: compact ? .center : .leading)
-            .padding(.horizontal, 10)
-            .foregroundStyle(active ? accent : .primary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: showGrid ? 2 : 1),
+                      spacing: showGrid ? 8 : 3) {
+                ForEach(account.library.playlists) { playlist in
+                    playlistButton(playlist)
+                }
+            }
         }
-        .buttonStyle(DesktopPress(selected: active)).accessibilityLabel(title).help(title)
+        .padding(.top, compact ? 14 : 18)
+    }
+
+    private func playlistButton(_ playlist: UserPlaylist) -> some View {
+        let value = LibraryView.Destination.playlist(playlist.id)
+        let active = tab == .library && shortcut == value
+        let layout = showGrid ? AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+                              : AnyLayout(HStackLayout(spacing: 10))
+        return Button { library(value) } label: {
+            layout {
+                CoverImage(url: playlist.coverSong?.thumbnailCoverURL, cornerRadius: showGrid ? 11 : 8,
+                           side: showGrid ? nil : 32)
+                if !compact {
+                    Text(playlist.name).lineLimit(1)
+                        .font(showGrid ? EnjoyType.metadata.weight(.medium) : EnjoyType.caption)
+                        .foregroundStyle(active ? accent : ink)
+                }
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+        }
+        .buttonStyle(DesktopPress(selected: active, radius: 16))
+        .help(playlist.name).accessibilityLabel(playlist.name)
+    }
+
+    private var profile: some View {
+        Button { select(.settings) } label: {
+            HStack(spacing: 11) {
+                AccountAvatar(side: 36)
+                if !compact {
+                    Text(account.user?.displayName ?? "设置").font(EnjoyType.title).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "gearshape").font(.system(size: 16, weight: .medium))
+                }
+            }
+            .padding(.horizontal, compact ? 4 : 9)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundStyle(tab == .settings ? accent : ink)
+        }
+        .buttonStyle(DesktopPress(selected: tab == .settings, radius: 22))
+        .keyboardShortcut(",").accessibilityLabel("设置").help("设置")
+        .frame(height: 78).padding(.bottom, 14)
     }
 }
 
