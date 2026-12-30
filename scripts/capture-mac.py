@@ -15,6 +15,7 @@ if sys.argv[1]=='prepare':
                     scene.sizeRestrictions?.minimumSize = size
                     scene.sizeRestrictions?.maximumSize = size
                     try? await Task.sleep(for: .milliseconds(screen == "login-server" ? 3000 : 2100))
+                    print("Reduce transparency", UIAccessibility.isReduceTransparencyEnabled)
                     let fmt = UIGraphicsImageRendererFormat()
                     fmt.scale = 1
                     let image = UIGraphicsImageRenderer(bounds: win.bounds, format: fmt).image { canvas in
@@ -59,7 +60,10 @@ if sys.argv[1]=='prepare':
     player=Path('EnjoyMusic/Views/PlayerView.swift')
     player.write_text(player.read_text().replace('if scene == "queue" { panel = .queue }','if scene == "queue" { panel = .queue }\n            if scene == "devices" { panel = .devices }'))
     settings=Path("EnjoyMusic/Views/SettingsView.swift")
-    settings.write_text(settings.read_text().replace("@State private var section = 0", '@State private var section = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "settings-bottom" ? 2 : 0'))
+    settings.write_text(settings.read_text()
+        .replace('managingAccount = screen == "settings-account"', 'managingAccount = true')
+        .replace('.defaultScrollAnchor(ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.hasPrefix("settings-bottom") == true ? .bottom : .top)', '.defaultScrollAnchor(.top)')
+        .replace("@State private var section = 0", '@State private var section = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "settings-bottom" ? 2 : 0'))
     sys.exit()
 exe=Path('DerivedData/Build/Products/Debug-maccatalyst/EnjoyMusic.app/Contents/MacOS/EnjoyMusic').resolve()
 screen_dir=Path('screens').resolve()

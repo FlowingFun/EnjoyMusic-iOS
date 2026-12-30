@@ -52,7 +52,13 @@ private struct SleeveGradient: View {
                 .init(color: shade.opacity(0.75), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
+        #if targetEnvironment(macCatalyst)
+        // The two sampled colors already form a fully opaque background.
+        // Keep the sleeve palette without compositing the window behind it.
+        .overlay(opaque ? shade.opacity(0.08) : Color.clear)
+        #else
         .overlay(opaque ? shade : Color.clear)
+        #endif
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: cover) {
@@ -542,13 +548,22 @@ struct PlaybackQueueContent: View {
                                     .buttonStyle(EnjoyPressStyle())
                                     .accessibilityAddTraits(isCurrent ? .isSelected : [])
                                     #if targetEnvironment(macCatalyst)
-                                Text(item.formattedDuration).font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary).fixedSize()
-                                #endif
-                                if isCurrent && (player.isPlaying || player.isLoading) {
-                                        AudioWaveView(color: .primary, height: 14)
-                                            .frame(width: EnjoyLayout.buttonSide)
-                                    } else if !isCurrent {
+                                    Text(item.formattedDuration).font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary).fixedSize()
+                                    #endif
+                                    if isCurrent {
+                                        if player.isPlaying || player.isLoading {
+                                            AudioWaveView(color: .primary, height: 14)
+                                                .frame(width: EnjoyLayout.buttonSide)
+                                        }
+                                        #if targetEnvironment(macCatalyst)
+                                        if !player.isPlaying && !player.isLoading {
+                                            Image(systemName: "pause.fill").font(.caption)
+                                                .frame(width: EnjoyLayout.buttonSide)
+                                                .foregroundStyle(.secondary).accessibilityHidden(true)
+                                        }
+                                        #endif
+                                    } else {
                                         Button {
                                             player.removeFromQueue(at: idx)
                                         } label: {

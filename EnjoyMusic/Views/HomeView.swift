@@ -662,6 +662,7 @@ private extension HomeView {
 }
 
 private struct DesktopFeature: View {
+    @Environment(\.colorScheme) private var scheme
     let url: URL?
     let category: String
     let icon: String
@@ -686,6 +687,7 @@ private struct DesktopFeature: View {
                     Spacer(minLength: 0)
                     Image(systemName: action).font(.system(size: 15, weight: .medium))
                         .frame(width: small ? 34 : 42, height: small ? 34 : 42)
+                        .foregroundStyle(EnjoyTheme.ink(scheme))
                         .enjoyGlassCircle(interactive: false)
                 }
             }

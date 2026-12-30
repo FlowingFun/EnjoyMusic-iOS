@@ -402,17 +402,23 @@ private struct MacSidebar: View {
                     Text("轻柠音乐").font(.system(size: 17, weight: .semibold))
                     Spacer(minLength: 0)
                 }
-                Button(action: toggle) {
-                    Image(systemName: "sidebar.left").frame(width: 32, height: 32)
+                if canExpand {
+                    Button(action: toggle) {
+                        Image(systemName: "sidebar.left").frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(DesktopPress())
+                    .help(compact ? "展开侧栏" : "收起侧栏")
+                    .accessibilityLabel("切换侧栏")
+                } else {
+                    Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
+                        .frame(width: 26, height: 32).foregroundStyle(accent)
+                        .accessibilityLabel("轻柠音乐")
                 }
-                .buttonStyle(DesktopPress()).disabled(!canExpand)
-                .help(canExpand ? (compact ? "展开侧栏" : "收起侧栏") : "放大窗口可展开侧栏")
-                .accessibilityLabel("切换侧栏")
             }
             .padding(.horizontal, 8).padding(.top, 18)
             .frame(maxWidth: .infinity)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 2) {
                     entry("推荐", "house", tab == .home) { select(.home) }.keyboardShortcut("1")
                     entry("发现", "safari", tab == .explore) { select(.explore) }.keyboardShortcut("2")
                     entry("音乐库", "square.stack", tab == .library && shortcut == nil) { select(.library) }.keyboardShortcut("3")
@@ -424,18 +430,20 @@ private struct MacSidebar: View {
                     link("听歌统计", "chart.bar", .report)
                     if !account.library.playlists.isEmpty {
                         heading("我的歌单")
-                        ForEach(account.library.playlists) { list in
-                            let destination = LibraryView.Destination.playlist(list.id)
-                            Button { library(destination) } label: {
-                                HStack(spacing: 12) {
-                                    CoverImage(url: list.coverSong?.thumbnailCoverURL, cornerRadius: 5, side: 26)
-                                    if !compact { Text(list.name).lineLimit(1) }
+                        LazyVStack(spacing: 2) {
+                            ForEach(account.library.playlists) { list in
+                                let destination = LibraryView.Destination.playlist(list.id)
+                                Button { library(destination) } label: {
+                                    HStack(spacing: 12) {
+                                        CoverImage(url: list.coverSong?.thumbnailCoverURL, cornerRadius: 5, side: 26)
+                                        if !compact { Text(list.name).lineLimit(1) }
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 39, alignment: compact ? .center : .leading)
+                                    .padding(.horizontal, 10)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 39, alignment: compact ? .center : .leading)
-                                .padding(.horizontal, 10)
+                                .buttonStyle(DesktopPress(selected: tab == .library && shortcut == destination))
+                                .help(list.name).accessibilityLabel(list.name)
                             }
-                            .buttonStyle(DesktopPress(selected: tab == .library && shortcut == destination))
-                            .help(list.name).accessibilityLabel(list.name)
                         }
                     }
                 }
@@ -458,6 +466,7 @@ private struct MacSidebar: View {
         .padding(.horizontal, compact ? 8 : 14).padding(.bottom, 10)
         .frame(width: compact ? 72 : 220)
         .enjoyGlass(cornerRadius: 22)
+        .shadow(color: .black.opacity(scheme == .dark ? 0.10 : 0.035), radius: 9, y: 2)
     }
 
     private func heading(_ text: String) -> some View {
@@ -543,6 +552,7 @@ private struct MacTransport: View {
         }
         .frame(height: 78)
         .enjoyGlass(cornerRadius: 24)
+        .shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.065), radius: 12, y: 3)
         .sheet(isPresented: $devices) { PlayerDevicesSheet().environment(account).environment(player) }
     }
 
@@ -574,13 +584,12 @@ private struct MacScrubber: View {
                 let fraction = duration > 0 ? CGFloat(time / duration) : 0
                 let active = hovering || preview != nil
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.primary.opacity(0.13))
-                    Capsule().fill(.primary).frame(width: width * fraction)
+                    Capsule().fill(.primary.opacity(0.13)).frame(height: active ? 6 : 4)
+                    Capsule().fill(.primary).frame(width: width * fraction, height: active ? 6 : 4)
                     Circle().fill(.primary).frame(width: 10, height: 10)
                         .offset(x: max(0, width - 10) * fraction)
                         .opacity(active ? 1 : 0)
                 }
-                .frame(height: active ? 6 : 4)
                 .frame(height: 34)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
@@ -593,6 +602,11 @@ private struct MacScrubber: View {
                 .onHover { hovering = $0 }
             }
             .frame(height: 34)
+            .overlay(alignment: .top) {
+                if compact && preview != nil {
+                    Text(Track.formatSeconds(time)).offset(y: -10).allowsHitTesting(false)
+                }
+            }
             .disabled(duration <= 0)
             .accessibilityElement()
             .accessibilityLabel("播放进度")
@@ -605,7 +619,6 @@ private struct MacScrubber: View {
             if !compact { Text(Track.formatSeconds(duration)).fixedSize() }
         }
         .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
-
     }
 }
 #endif
