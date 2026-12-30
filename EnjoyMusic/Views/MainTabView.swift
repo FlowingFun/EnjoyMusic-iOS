@@ -523,7 +523,7 @@ private struct MacTransport: View {
                     }.buttonStyle(EnjoyPressStyle(compact: true)).accessibilityLabel(player.showsPauseControl ? "暂停" : "播放")
                     key("forward.end.fill", "下一首") { player.step(1) }.disabled(!player.canGoForward)
                 }
-                MacScrubber(compact: width < 760)
+                MacScrubber(compact: width < 760).id(track.id)
                 HStack(spacing: wide ? 4 : 0) {
                     key(player.playMode.symbolName, player.playMode.label) { player.cycleMode() }
                     key(player.macVolume == 0 ? "speaker.slash" : "speaker.wave.2", "音量") { volumeOpen.toggle() }
@@ -562,20 +562,50 @@ private struct MacTransport: View {
 private struct MacScrubber: View {
     @Environment(PlaybackEngine.self) private var player
     let compact: Bool
-    @State private var preview: Double?
+    @GestureState private var preview: Double?
+    @State private var hovering = false
     var body: some View {
         let duration = player.duration.isFinite ? max(0, player.duration) : 0
         let time = min(duration, max(0, preview ?? player.currentTime))
         HStack(spacing: 8) {
             if !compact { Text(Track.formatSeconds(time)).fixedSize() }
-            Slider(value: Binding(get: { time }, set: { preview = $0 }), in: 0...max(1, duration)) { dragging in
-                if !dragging, let preview { player.seek(to: preview); self.preview = nil }
+            GeometryReader { bounds in
+                let width = max(1, bounds.size.width)
+                let fraction = duration > 0 ? CGFloat(time / duration) : 0
+                let active = hovering || preview != nil
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.13))
+                    Capsule().fill(.primary).frame(width: width * fraction)
+                    Circle().fill(.primary).frame(width: 10, height: 10)
+                        .offset(x: max(0, width - 10) * fraction)
+                        .opacity(active ? 1 : 0)
+                }
+                .frame(height: active ? 6 : 4)
+                .frame(height: 34)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .updating($preview) { drag, sample, _ in
+                        sample = duration * min(1, max(0, Double(drag.location.x / width)))
+                    }
+                    .onEnded { drag in
+                        player.seek(to: duration * min(1, max(0, Double(drag.location.x / width))))
+                    })
+                .onHover { hovering = $0 }
             }
-            .tint(.primary).disabled(duration <= 0).accessibilityLabel("播放进度")
+            .frame(height: 34)
+            .disabled(duration <= 0)
+            .accessibilityElement()
+            .accessibilityLabel("播放进度")
+            .accessibilityValue(Track.formatSeconds(time) + " / " + Track.formatSeconds(duration))
+            .accessibilityAdjustableAction { direction in
+                if duration > 0 {
+                    player.seek(to: min(duration, max(0, time + (direction == .increment ? 5 : -5))))
+                }
+            }
             if !compact { Text(Track.formatSeconds(duration)).fixedSize() }
         }
         .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
-        .onChange(of: player.currentTrack?.id) { preview = nil }
+
     }
 }
 #endif

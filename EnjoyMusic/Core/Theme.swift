@@ -53,11 +53,19 @@ enum EnjoyType {
     static let page = Font.title2.weight(.medium)
     static let detail = Font.title3.weight(.medium)
     static let section = Font.headline.weight(.medium)
+    #if targetEnvironment(macCatalyst)
+    static let title = Font.system(size: 15, weight: .medium)
+    static let row = Font.system(size: 15)
+    static let caption = Font.system(size: 14)
+    static let metadata = Font.system(size: 13)
+    static let counter = Font.system(size: 13).monospacedDigit()
+    #else
     static let title = Font.callout.weight(.medium)
     static let row = Font.subheadline
     static let caption = Font.footnote
     static let metadata = Font.footnote
     static let counter = Font.system(.caption, design: .rounded).monospacedDigit()
+    #endif
 }
 
 enum EnjoyTheme {
@@ -120,11 +128,16 @@ struct EnjoyPageBackground: View {
         let dark = scheme == .dark
         ZStack {
             EnjoyTheme.pageBase(for: scheme)
+            #if targetEnvironment(macCatalyst)
+            RadialGradient(colors: [accent.swatchColor.opacity(dark ? 0.07 : 0.035), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 440)
+            #else
             RadialGradient(colors: [accent.swatchColor.opacity(dark ? 0.16 : 0.105), .clear],
                            center: UnitPoint(x: 0.16, y: 0),
                            startRadius: 0, endRadius: 460)
             RadialGradient(colors: [accent.companion.opacity(dark ? 0.095 : 0.065), .clear],
                            center: .bottomTrailing, startRadius: 0, endRadius: 350)
+            #endif
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)

@@ -61,7 +61,9 @@ struct LibraryView: View {
             WaveRefreshScrollView(onRefresh: {
                 do {
                     try await account.refreshState(force: true)
+                    #if !targetEnvironment(macCatalyst)
                     await loadMonth(force: true)
+                    #endif
                 } catch {
                     guard !Task.isCancelled, !(error is CancellationError) else { return }
                     account.showToast("音乐库刷新失败，请稍后重试")
@@ -77,6 +79,9 @@ struct LibraryView: View {
                             .accessibilityLabel("新建歌单")
                             .padding(.trailing, EnjoyLayout.margin)
                         }
+                    #if targetEnvironment(macCatalyst)
+                    desktopLibrary
+                    #else
                     let covers = coverGroups
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : (horizontalSize == .regular ? 4 : 2)), spacing: 10) {
@@ -170,11 +175,6 @@ struct LibraryView: View {
                             .padding(.vertical, 12)
                         } else {
                             let recent = account.recent
-                            #if targetEnvironment(macCatalyst)
-                            TrackPages(tracks: recent, recommendation: false, previewLimit: 6,
-                                       onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
-                                .padding(.horizontal, -EnjoyLayout.margin)
-                            #else
                             VStack(spacing: 0) {
                                 ForEach(recent.prefix(6).indices, id: \.self) { idx in
                                     TrackRowView(
@@ -189,16 +189,18 @@ struct LibraryView: View {
                                 }
                             }
                             .padding(.bottom, 6)
-                            #endif
                         }
                     }
                     .padding(.horizontal, EnjoyLayout.margin)
+                    #endif
                 }
                 .playerClearance()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        #if !targetEnvironment(macCatalyst)
         .task { await loadMonth() }
+        #endif
         .sheet(isPresented: $creating) {
             NameEditorSheet(title: "新建歌单", value: $newPlaylist, submitLabel: "创建") { name in
                 try await account.createPlaylist(name: name)
@@ -208,6 +210,92 @@ struct LibraryView: View {
             libraryPage(destination)
         }
     }
+
+    #if targetEnvironment(macCatalyst)
+    @AppStorage("macLibraryAsList") private var asList = false
+    @State private var filter = 0
+
+    private var desktopLibrary: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(spacing: 12) {
+                MusicTabs(labels: ["歌单", "专辑", "歌手"], selection: $filter)
+                Spacer(minLength: 8)
+                NavigationLink(value: Destination.smart) {
+                    Label("智能歌单", systemImage: "wand.and.stars").font(.callout)
+                        .padding(.horizontal, 12).frame(height: 34)
+                }.buttonStyle(DesktopPress())
+                Button { asList.toggle() } label: {
+                    Image(systemName: asList ? "square.grid.2x2" : "list.bullet")
+                        .frame(width: 34, height: 34)
+                }.buttonStyle(DesktopPress()).help(asList ? "封面视图" : "列表视图")
+                .accessibilityLabel(asList ? "封面视图" : "列表视图")
+            }
+            if filter == 0 {
+                NavigationLink(value: Destination.playlists) {
+                    HStack {
+                        ShelfHeading(title: "我的歌单")
+                        Text(String(account.library.playlists.count)).foregroundStyle(.secondary)
+                        Spacer()
+                        SeeAllLabel()
+                    }
+                }.buttonStyle(DesktopPress())
+                if account.library.playlists.isEmpty {
+                    Button { newPlaylist = ""; creating = true } label: {
+                        Label("创建第一张歌单", systemImage: "plus.circle")
+                            .frame(maxWidth: .infinity, minHeight: 112)
+                    }.buttonStyle(DesktopPress())
+                } else {
+                    LazyVGrid(columns: libraryColumns, spacing: asList ? 4 : 20) {
+                        ForEach(account.library.playlists) { list in
+                            NavigationLink(value: Destination.playlist(list.id)) {
+                                libraryItem(list.name, subtitle: "\(list.tracks.count) 首",
+                                            url: list.coverSong?.thumbnailCoverURL, artist: false)
+                            }.buttonStyle(DesktopPress())
+                        }
+                    }
+                }
+            }
+            let items = filter == 0 ? savedPlaylists : (filter == 1 ? savedAlbums : savedArtists)
+            if !items.isEmpty {
+                ShelfHeading(title: ["收藏的歌单", "收藏的专辑", "收藏的歌手"][filter])
+                LazyVGrid(columns: libraryColumns, spacing: asList ? 4 : 20) {
+                    ForEach(items, id: \.uniqueKey) { value in
+                        Button {
+                            let route: CollectionRoute
+                            switch value.kind {
+                            case "artist": route = .artist(source: value.source, id: value.id, title: value.name, cover: value.coverUrl)
+                            case "album": route = .album(source: value.source, id: value.id, title: value.name, cover: value.coverUrl)
+                            default: route = .playlist(source: value.source, id: value.id, title: value.name, cover: value.coverUrl)
+                            }
+                            onOpenCollection(route)
+                        } label: {
+                            libraryItem(value.name, subtitle: value.artist ?? "", url: value.coverUrl.flatMap(URL.init),
+                                        artist: value.kind == "artist")
+                        }.buttonStyle(DesktopPress())
+                    }
+                }
+            } else if filter != 0 {
+                ContentUnavailableView(filter == 1 ? "还没有收藏的专辑" : "还没有收藏的歌手",
+                                       systemImage: filter == 1 ? "opticaldisc" : "person.2")
+            }
+        }.padding(.horizontal, EnjoyLayout.margin)
+    }
+
+    private var libraryColumns: [GridItem] {
+        asList ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 146), spacing: 18)]
+    }
+
+    private func libraryItem(_ title: String, subtitle: String, url: URL?, artist: Bool) -> some View {
+        let layout = asList ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 9))
+        return layout {
+            CoverImage(url: url, cornerRadius: 12, isCircle: artist, side: asList ? 48 : nil)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(EnjoyType.title).lineLimit(1)
+                if !subtitle.isEmpty { Text(subtitle).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(5).contentShape(Rectangle())
+    }
+    #endif
 
     @ViewBuilder
     private func libraryPage(_ destination: Destination) -> some View {
@@ -264,16 +352,6 @@ struct LibraryView: View {
     }
 
     private func categoryTile(icon: String, tone: AccentTone, art: [URL], title: String, count: String) -> some View {
-        #if targetEnvironment(macCatalyst)
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 22, weight: .medium)).foregroundStyle(tone.ink(colorScheme))
-            Text(title).font(EnjoyType.row.weight(.semibold))
-            Text(count).font(EnjoyType.metadata.monospacedDigit()).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(18)
-        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 15))
-        .accessibilityElement(children: .combine)
-        #else
         VStack(alignment: .leading, spacing: 5) {
             Image(systemName: icon).enjoyIcon(.category).foregroundStyle(tone.ink(colorScheme))
                 .padding(.bottom, 6)
@@ -293,7 +371,6 @@ struct LibraryView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(count)
-        #endif
     }
 
     @ViewBuilder private func tileArt(_ art: [URL], icon: String, tone: AccentTone) -> some View {
@@ -350,7 +427,17 @@ struct TrackCollectionListView: View {
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     HStack {
+                        #if targetEnvironment(macCatalyst)
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        #endif
                         TextField("搜索歌曲、歌手或专辑", text: $query).submitLabel(.search)
+                        #if targetEnvironment(macCatalyst)
+                        .textFieldStyle(.plain)
+                        if !query.isEmpty {
+                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(DesktopPress()).accessibilityLabel("清空搜索")
+                        }
+                        #endif
                         Menu {
                             Picker("排序", selection: $sort) {
                                 Text("默认顺序").tag(0)
@@ -360,7 +447,12 @@ struct TrackCollectionListView: View {
                             }
                         } label: { Image(systemName: "arrow.up.arrow.down").enjoyButtonTarget() }
                         Button(selecting ? "完成" : "多选") { selecting.toggle(); selected.removeAll() }
-                    }.padding(.horizontal, 14).enjoyGlass(cornerRadius: 22).padding(.horizontal, EnjoyLayout.margin)
+                    }.padding(.horizontal, 14).enjoyGlass(cornerRadius: 22)
+                    #if targetEnvironment(macCatalyst)
+                    .frame(maxWidth: 540).frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.bottom, 12)
+                    #endif
+                    .padding(.horizontal, EnjoyLayout.margin)
                     if selecting {
                         HStack {
                             Button("全选") { selected = Set(rows.map(\.id)) }

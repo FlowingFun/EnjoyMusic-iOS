@@ -416,10 +416,14 @@ struct CollectionDetailView: View {
 
         case .allAlbums:
             let albums = page.albums ?? []
+            #if targetEnvironment(macCatalyst)
+            let cols = [GridItem(.adaptive(minimum: 154), spacing: 18)]
+            #else
             let cols = [
                 GridItem(.flexible(), spacing: 12),
                 GridItem(.flexible(), spacing: 12),
             ]
+            #endif
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(page.name)的专辑")
@@ -500,12 +504,32 @@ struct CollectionDetailView: View {
         posterHeight: CGFloat
     ) -> some View {
         let album = route.kind == "album"
+        #if targetEnvironment(macCatalyst)
+        let split = fullWidth >= 820
+        let layout = split ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                           : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+        return layout {
+            collectionHeader(page: page, fullWidth: fullWidth, posterHeight: posterHeight)
+                .frame(width: split ? min(382, fullWidth * 0.37) : nil)
+            recordTracks(page, album: album)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, split ? max(64, posterHeight - min(fullWidth * 0.32, 250)) : 0)
+        }
+        #else
         return VStack(alignment: .leading, spacing: 16) {
             collectionHeader(
                 page: page, fullWidth: fullWidth,
                 posterHeight: posterHeight
             )
 
+            recordTracks(page, album: album)
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func recordTracks(_ page: CatalogPage, album: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
             if !page.tracks.isEmpty {
                 NavigationLink {
                     TrackCollectionListView(title: page.name, tracks: page.tracks, showDuration: true,
@@ -712,16 +736,19 @@ struct CollectionDetailView: View {
 
     private func collectionHeader(page: CatalogPage, fullWidth: CGFloat, posterHeight: CGFloat) -> some View {
         #if targetEnvironment(macCatalyst)
-        let side = min(fullWidth * 0.32, 250)
         let artist = route.kind == "artist"
-        return HStack(spacing: 32) {
+        let split = !artist && fullWidth >= 820
+        let side = split ? min(318, fullWidth * 0.37 - 2 * EnjoyLayout.margin) : min(fullWidth * 0.32, 250)
+        let layout = split ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+                           : AnyLayout(HStackLayout(spacing: 32))
+        return layout {
             Group {
                 if isAvatarOnlyArtist {
                     CoverImage(url: avatarFallbackURL, cornerRadius: 0, side: side)
                 } else { posterPixels }
             }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: artist ? side / 2 : 14, style: .continuous))
+            .frame(width: artist && !isAvatarOnlyArtist ? side * 1.35 : side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: isAvatarOnlyArtist ? side / 2 : 18, style: .continuous))
             .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
             VStack(alignment: .leading, spacing: 14) {
                 Text(artist ? "歌手" : route.kind == "album" ? "专辑" : "歌单")
@@ -731,7 +758,7 @@ struct CollectionDetailView: View {
             }
         }
         .padding(.horizontal, EnjoyLayout.margin)
-        .padding(.top, posterHeight - side - 12)
+        .padding(.top, posterHeight - min(fullWidth * 0.32, 250) - 12)
         .padding(.bottom, 12)
         #else
         VStack(spacing: 16) {

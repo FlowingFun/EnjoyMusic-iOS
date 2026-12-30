@@ -63,35 +63,38 @@ struct SettingsView: View {
         }
     }
 
+    #if targetEnvironment(macCatalyst)
+    @State private var section = 0
+    #endif
+
     @ViewBuilder
     private func settingsBody(width: CGFloat, compact: Bool) -> some View {
         #if targetEnvironment(macCatalyst)
-        let wide = width >= 910 && typeSize <= .xLarge
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 22) {
             heading
-            if wide {
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(spacing: 24) {
-                        accountSection(showRecord: false)
-                        appearanceSection(stacked: false)
-                        cacheSection
-                    }
-                    VStack(spacing: 24) {
-                        playbackSection
-                        updatesSection
-                        logoutSection
-                    }
+            Picker("设置分类", selection: $section) {
+                Text("账号").tag(0)
+                Text("外观").tag(1)
+                Text("播放").tag(2)
+                Text("存储").tag(3)
+                Text("关于").tag(4)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(maxWidth: 550)
+            .padding(.horizontal, EnjoyLayout.margin)
+            Group {
+                switch section {
+                case 1: appearanceSection(stacked: compact)
+                case 2: playbackSection
+                case 3: cacheSection
+                case 4: updatesSection
+                default:
+                    accountSection(showRecord: false)
+                    logoutSection
                 }
-            } else {
-                accountSection(showRecord: false)
-                appearanceSection(stacked: compact)
-                playbackSection
-                cacheSection
-                updatesSection
-                logoutSection
             }
         }
-        .frame(maxWidth: wide ? 1200 : 750)
+        .frame(maxWidth: 810, alignment: .leading)
         #else
         VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
             heading
@@ -493,9 +496,14 @@ struct SettingsView: View {
             .padding(.horizontal, 14).padding(.vertical, 8)
             .tint(accentColor)
             .background {
+                #if targetEnvironment(macCatalyst)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(.primary.opacity(0.035))
+                #else
                 // Leave the stronger, two-colour gradient to the profile.
                 let wash = account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.42 : 0.32)
                 Color.clear.categoryGlass(wash).allowsHitTesting(false)
+                #endif
             }
     }
 

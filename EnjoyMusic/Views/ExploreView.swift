@@ -48,9 +48,16 @@ struct ExploreView: View {
                 }
             }) {
                 VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+                    #if targetEnvironment(macCatalyst)
+                    HStack {
+                        PageHeading(tab: .explore).frame(width: 160)
+                        Spacer(minLength: 12)
+                        searchBar.frame(maxWidth: 440).padding(.top, 8)
+                    }.padding(.trailing, EnjoyLayout.margin)
+                    #else
                     PageHeading(tab: .explore)
-                    searchBar
-                        .padding(.horizontal, EnjoyLayout.margin)
+                    searchBar.padding(.horizontal, EnjoyLayout.margin)
+                    #endif
 
                     if trimmedQuery.isEmpty {
                         if !account.searchHistory.isEmpty {
@@ -136,8 +143,13 @@ struct ExploreView: View {
                 .accessibilityLabel("清空搜索")
             }
         }
+        #if targetEnvironment(macCatalyst)
+        .frame(minHeight: 40)
+        .enjoyGlass(cornerRadius: 22)
+        #else
         .frame(minHeight: 52)
         .enjoyGlass(cornerRadius: 26)
+        #endif
         .overlay(Capsule().strokeBorder(accentColor.opacity(searchFocused ? 0.45 : 0), lineWidth: 1.5).allowsHitTesting(false))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: searchFocused)
     }
@@ -292,6 +304,14 @@ struct ExploreView: View {
                 searchFocused = false
                 onOpenCollection(.chart(source: chart.source, id: chart.id, title: chart.name, cover: chart.coverUrl))
             } label: {
+                #if targetEnvironment(macCatalyst)
+                HStack(spacing: 14) {
+                    CoverImage(url: art, cornerRadius: 11, side: 60)
+                    Text(chart.name).font(.system(size: 20, weight: .semibold)).lineLimit(2)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right").font(.callout)
+                }.padding(14).background(tone.wash.opacity(0.12))
+                #else
                 HStack {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(chart.name).font(.title2.bold()).lineLimit(2)
@@ -312,6 +332,7 @@ struct ExploreView: View {
                 .clipped()
                 .background(tone.wash.opacity(0.09))
                 .contentShape(Rectangle())
+                #endif
             }
             .buttonStyle(EnjoyPressStyle())
             .accessibilityLabel("查看" + chart.name)
@@ -329,7 +350,11 @@ struct ExploreView: View {
             }
         }
         .padding(.bottom, 10)
+        #if targetEnvironment(macCatalyst)
+        .background(tone.wash.opacity(0.048))
+        #else
         .background { ChartWash(url: art, fallback: tone.wash) }
+        #endif
         .background(EnjoyTheme.pageBase(for: colorScheme))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
@@ -416,10 +441,15 @@ struct ExploreView: View {
     }
 
     private func albumResults(_ albums: [SearchCollection], all: Bool) -> some View {
-        VStack(spacing: 12) {
-            if !all { resultHeading("专辑", more: albums.count > 2, tab: 3) }
+        #if targetEnvironment(macCatalyst)
+        let previewCount = 6
+        #else
+        let previewCount = 2
+        #endif
+        return VStack(spacing: 12) {
+            if !all { resultHeading("专辑", more: albums.count > previewCount, tab: 3) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 16)], spacing: 18) {
-                ForEach(albums.prefix(all ? albums.count : 2).indices, id: \.self) { i in
+                ForEach(albums.prefix(all ? albums.count : previewCount).indices, id: \.self) { i in
                     let album = albums[i]
                     Button {
                         selectResult()

@@ -58,10 +58,12 @@ if sys.argv[1]=='prepare':
     main.write_text(main.read_text().replace("@State private var queueOpen = false", '@State private var queueOpen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "home-inspector"').replace('#if DEBUG && targetEnvironment(simulator)', '#if DEBUG'))
     player=Path('EnjoyMusic/Views/PlayerView.swift')
     player.write_text(player.read_text().replace('if scene == "queue" { panel = .queue }','if scene == "queue" { panel = .queue }\n            if scene == "devices" { panel = .devices }'))
+    settings=Path("EnjoyMusic/Views/SettingsView.swift")
+    settings.write_text(settings.read_text().replace("@State private var section = 0", '@State private var section = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "settings-bottom" ? 2 : 0'))
     sys.exit()
 exe=Path('DerivedData/Build/Products/Debug-maccatalyst/EnjoyMusic.app/Contents/MacOS/EnjoyMusic').resolve()
 screen_dir=Path('screens').resolve()
-for case in 'home home-inspector explore library-light settings immersive lyrics login artist album playlist classic settings-bottom search-dark report home-dark home-small queue-panel devices-panel more-panel server-panel quality-panel'.split():
+for case in 'home home-inspector home-long explore library-light settings immersive instrumental lyrics login artist album playlist classic settings-bottom search-dark report home-dark home-small queue-panel devices-panel more-panel server-panel quality-panel'.split():
     out=screen_dir/(case+'.jpg')
     env=dict(os.environ,GALLERY_SCREEN=case,CAPTURE_OUT=str(out))
     with open('gallery-output','w') as log:
@@ -85,3 +87,6 @@ for case in 'home home-inspector explore library-light settings immersive lyrics
         if case=='home':sys.exit(1)
         continue
     print(case,len(out.read_bytes()),flush=True)
+    import base64
+    data=base64.b64encode(out.read_bytes()).decode()
+    for i in range(0,len(data),5000): print('MACSHOT',case,i,data[i:i+5000])
