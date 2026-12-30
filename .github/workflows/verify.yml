@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         target: [iOS, Catalyst, Extensions]
-    runs-on: ${{ matrix.target == 'Extensions' && 'macos-26' || 'macos-26-intel' }}
+    runs-on: macos-26-intel
     timeout-minutes: 23
     steps:
       - uses: actions/checkout@v5
@@ -31,7 +31,15 @@ jobs:
           if [[ "$TARGET" == Catalyst ]]; then
             destination='generic/platform=macOS,variant=Mac Catalyst'
           elif [[ "$TARGET" == Extensions ]]; then
-            command -v xcodegen || brew install xcodegen
+            if ! command -v xcodegen; then
+              zip="$RUNNER_TEMP/xcodegen.zip"
+              curl -fsSL --retry 2 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$zip"
+              echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $zip" | shasum -a 256 -c -
+              unzip -q "$zip" -d "$RUNNER_TEMP/tools"
+              binary=$(find "$RUNNER_TEMP/tools" -type f -name xcodegen | head -1)
+              test -n "$binary"
+              export PATH="$(dirname "$binary"):$PATH"
+            fi
             python3 scripts/platforms.py --widget --carplay
             project=build/platforms/Listening.xcodeproj
           fi

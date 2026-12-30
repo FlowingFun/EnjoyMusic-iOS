@@ -26,12 +26,11 @@ enum StateBenchmark {
         let user = UserProfile(id: 1, username: "listener", role: "member")
         let recent = SectionEnvelope(revision: 1, data: Array(tracks.prefix(100)))
         let library = LibrarySectionData(playlists: [UserPlaylist(id: "1", name: "列表", tracks: tracks)])
-        let queue = QueueSectionData(tracks: tracks, index: 0, positionMs: 0, mode: "repeat")
         let full = AccountSectionsResponse(favorites: SectionEnvelope(revision: 1, data: tracks),
             recent: recent, library: SectionEnvelope(revision: 1, data: library),
-            queue: SectionEnvelope(revision: 1, data: queue), settings: SectionEnvelope(revision: 1, data: .init()))
-        let partial = AccountSectionsResponse(favorites: nil, recent: recent, library: nil, queue: nil, settings: nil)
-        let empty = AccountSectionsResponse(favorites: nil, recent: nil, library: nil, queue: nil, settings: nil)
+            settings: SectionEnvelope(revision: 1, data: .init()))
+        let partial = AccountSectionsResponse(favorites: nil, recent: recent, library: nil, settings: nil)
+        let empty = AccountSectionsResponse(favorites: nil, recent: nil, library: nil, settings: nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
         for (name, sections, runs) in [("full", full, 12), ("recent", partial, 160), ("unchanged", empty, 10000)] {
@@ -42,7 +41,6 @@ enum StateBenchmark {
                 for _ in 0..<runs {
                     let result = try JSONDecoder().decode(AccountStateResponse.self, from: data)
                     precondition(result.user == user && result.sections.recent?.data?.count == sections.recent?.data?.count)
-                    precondition(result.sections.queue?.data?.tracks.count == sections.queue?.data?.tracks.count)
                     precondition(result.sections.library?.data?.playlists.count == sections.library?.data?.playlists.count)
                 }
                 samples.append(start.duration(to: .now) / runs)

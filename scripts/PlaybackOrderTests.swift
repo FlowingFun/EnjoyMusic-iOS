@@ -22,8 +22,8 @@ enum PlaybackOrderTests {
         let other = await local.restore(owner: "two")
         precondition(other == nil)
         local.checkpoint(99000, revision: UUID(), index: 7)
-        let stale = await local.restore(owner: "one")
-        precondition(stale?.0.positionMs == 7000)
+        let staleQueue = await local.restore(owner: "one")
+        precondition(staleQueue?.0.positionMs == 7000)
         let payload = try JSONEncoder().encode(QueueOffer(q))
         precondition(!String(decoding: payload, as: UTF8.self).contains("title"))
         let bytes = try Data(contentsOf: folder.appendingPathComponent("progress")).count

@@ -867,6 +867,30 @@ struct PlayerMoreSheet: View {
     }
 }
 
+private struct MovePlaybackIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 16, y: 6))
+        p.addLine(to: CGPoint(x: 16, y: 4.5))
+        p.addQuadCurve(to: CGPoint(x: 13.5, y: 2), control: CGPoint(x: 16, y: 2))
+        p.addLine(to: CGPoint(x: 5.5, y: 2))
+        p.addQuadCurve(to: CGPoint(x: 3, y: 4.5), control: CGPoint(x: 3, y: 2))
+        p.addLine(to: CGPoint(x: 3, y: 19.5))
+        p.addQuadCurve(to: CGPoint(x: 5.5, y: 22), control: CGPoint(x: 3, y: 22))
+        p.addLine(to: CGPoint(x: 13.5, y: 22))
+        p.addQuadCurve(to: CGPoint(x: 16, y: 19.5), control: CGPoint(x: 16, y: 22))
+        p.addLine(to: CGPoint(x: 16, y: 18))
+        p.move(to: CGPoint(x: 8, y: 18.5))
+        p.addLine(to: CGPoint(x: 11, y: 18.5))
+        p.move(to: CGPoint(x: 22, y: 12))
+        p.addLine(to: CGPoint(x: 8, y: 12))
+        p.move(to: CGPoint(x: 12, y: 8))
+        p.addLine(to: CGPoint(x: 8, y: 12))
+        p.addLine(to: CGPoint(x: 12, y: 16))
+        return p.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+    }
+}
+
 struct PlayerDevicesSheet: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -911,33 +935,52 @@ struct PlayerDevicesSheet: View {
     }
 
     private func key(_ d: ListeningDevice, _ symbol: String, _ label: String, _ action: String) -> some View {
-        Button { perform(d, action) } label: {
-            Image(systemName: symbol).enjoyButtonTarget()
-        }.accessibilityLabel(label).buttonStyle(EnjoyPressStyle())
+        let primary = action == "play" || action == "pause"
+        return Button { perform(d, action) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: primary ? 21 : 19, weight: .semibold))
+                .frame(width: 52, height: 52)
+                .background {
+                    if primary { Color.clear.enjoyGlassCircle() }
+                }
+                .contentShape(Circle())
+        }.accessibilityLabel(label).buttonStyle(EnjoyPressStyle(hasGlass: primary))
     }
 
     private func deviceRow(_ d: ListeningDevice) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(d.label, systemImage: d.kind == "Web" || d.kind == "Mac" ? "desktopcomputer" : "iphone")
-                .font(.headline)
-            HStack {
-                Text(d.title).lineLimit(1)
-                Spacer()
-                Text(Track.formatTime(d.positionMs)).monospacedDigit()
-            }.font(.subheadline).foregroundStyle(.secondary)
-            HStack(spacing: 22) {
+            HStack(spacing: 12) {
+                Image(systemName: d.kind == "Web" || d.kind == "Mac" ? "desktopcomputer" : d.kind == "iPad" ? "ipad" : "iphone")
+                    .font(.title3.weight(.medium))
+                    .frame(width: 45, height: 45)
+                    .background(.primary.opacity(0.07), in: Circle())
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 7) {
+                        Text(d.kind).font(.headline)
+                        Text(String(d.id.suffix(4))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        if d.playing { Image(systemName: "waveform").font(.caption.weight(.semibold)).foregroundStyle(.tint) }
+                    }
+                    HStack(spacing: 6) {
+                        Text(d.title).lineLimit(1)
+                        Text(Track.formatSeconds(Double(d.positionMs) / 1000)).monospacedDigit().fixedSize()
+                    }.font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if d.playing, d.trackKey != nil {
+                    Button {
+                        if player.showsPauseControl { confirming = d } else { perform(d, "begin") }
+                    } label: {
+                        MovePlaybackIcon().stroke(style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+                            .frame(width: 22, height: 22).enjoyButtonTarget().enjoyGlassCircle()
+                    }.buttonStyle(EnjoyPressStyle(hasGlass: true))
+                        .accessibilityLabel("在本机继续播放")
+                }
+            }
+            HStack(spacing: 24) {
                 key(d, "backward.end.fill", "上一首", "previous")
                 key(d, d.playing ? "pause.fill" : "play.fill", d.playing ? "暂停" : "播放", d.playing ? "pause" : "play")
                 key(d, "forward.end.fill", "下一首", "next")
             }.frame(maxWidth: .infinity)
-            if d.playing, d.trackKey != nil {
-                Button {
-                    if player.showsPauseControl { confirming = d } else { perform(d, "begin") }
-                } label: {
-                    Label("在本机继续播放", systemImage: "arrow.down.to.line")
-                        .frame(maxWidth: .infinity, minHeight: 45).enjoyGlass(cornerRadius: 23)
-                }.buttonStyle(EnjoyPressStyle(hasGlass: true))
-            }
         }.padding(16).enjoyGlass(cornerRadius: 22).disabled(busy || player.transferring)
     }
 
@@ -945,22 +988,40 @@ struct PlayerDevicesSheet: View {
         FrostedPanel(title: "播放设备") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Label("本机音频输出", systemImage: "speaker.wave.2")
-                        Spacer()
+                    HStack(spacing: 12) {
+                        CoverImage(url: player.currentTrack?.thumbnailCoverURL, cornerRadius: 11, side: 45)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("本机").font(.headline)
+                            Text(player.currentTrack?.title ?? "暂无播放")
+                                .lineLimit(1).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if player.previousQueue != nil {
+                            Button { player.undoTransfer(); message = "已恢复原队列" } label: {
+                                Image(systemName: "arrow.uturn.backward").enjoyButtonTarget().enjoyGlassCircle()
+                            }.buttonStyle(EnjoyPressStyle(hasGlass: true)).disabled(busy)
+                                .accessibilityLabel("恢复接续前的队列（暂停）")
+                        }
                         AudioRouteButton().frame(width: 45, height: 45)
                     }
-                    if player.previousQueue != nil {
-                        Button("恢复接续前的队列（暂停）") { player.undoTransfer(); message = "已恢复原队列" }
-                            .frame(minHeight: 45).disabled(busy)
-                    }
                     if !message.isEmpty { Text(message).font(.footnote) }
+                    Text("其他设备").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                        .padding(.top, 6)
                     if devices.isEmpty {
-                        Text(loaded ? "没有其他播放设备" : "正在查找设备…").font(.subheadline)
+                        VStack(spacing: 12) {
+                            Image(systemName: "laptopcomputer.and.iphone").font(.title)
+                            Text(loaded ? "没有其他播放设备" : "正在查找设备…").font(.subheadline)
+                        }.foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 34)
                     } else {
-                        Text("遥控时声音留在原设备，接续后改由本机播放。")
-                            .font(.footnote).foregroundStyle(.secondary)
                         ForEach(devices) { deviceRow($0) }
+                        if devices.contains(where: { $0.playing }) {
+                            HStack(spacing: 6) {
+                                MovePlaybackIcon().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                                    .frame(width: 15, height: 15)
+                                Text("接到本机播放，原设备将暂停")
+                            }.font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        }
                     }
                 }.padding(.horizontal, 18).padding(.bottom, 20)
             }
