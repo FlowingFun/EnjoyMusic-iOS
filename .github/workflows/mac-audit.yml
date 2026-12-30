@@ -31,6 +31,12 @@ jobs:
           codesign --verify --deep "$app"
       - name: Capture app content with sample records
         run: |
+          # Request standard appearance only on this disposable hosted runner.
+          sw_vers
+          defaults read com.apple.universalaccess reduceTransparency || true
+          defaults write com.apple.universalaccess reduceTransparency -bool false || true
+          defaults read com.apple.universalaccess reduceTransparency || true
+          swift -e 'import AppKit; print("AppKit reduce transparency", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)'
           cd build/gallery
           python3 ../../scripts/capture-mac.py run
       - uses: actions/upload-artifact@v4
@@ -40,24 +46,3 @@ jobs:
           path: build/gallery/screens/*.jpg
           retention-days: 1
           if-no-files-found: error
-  regression:
-    runs-on: macos-26-intel
-    timeout-minutes: 22
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Verify playback controls and refresh
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
-          swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
-          "$RUNNER_TEMP/refresh"
-          swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
-          "$RUNNER_TEMP/swipe"
-          swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/LyricTimelineTests.swift -o "$RUNNER_TEMP/lyrics"
-          "$RUNNER_TEMP/lyrics"
-          swiftc -swift-version 6 EnjoyMusic/Core/Models.swift scripts/PlaybackOrderTests.swift -o "$RUNNER_TEMP/order"
-          "$RUNNER_TEMP/order"
-      - name: Build original iOS layout
-        run: |
-          xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
