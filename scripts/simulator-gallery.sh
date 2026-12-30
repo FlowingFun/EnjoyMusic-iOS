@@ -40,7 +40,12 @@ seed("Views/LibraryView.swift", "struct LibraryView: View {", """struct LibraryV
 seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)', """        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $previewReport) { ListeningReportView() }
         .task { previewReport = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.hasPrefix("report") == true }""")
-seed("Views/ExploreView.swift", '@State private var query = ""', '''@State private var query = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "search-dark" ? "林夏" : ""''')
+seed("Views/ExploreView.swift", '@State private var query = ""', '''@State private var query = { () -> String in
+        let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+        if scene == "search-dark" { return "林夏" }
+        return scene.hasPrefix("search-") ? "林" : ""
+    }()''')
+seed("Views/ExploreView.swift", '@State private var filter = 0', '@State private var filter = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "search-artists" ? 1 : 0')
 seed("Views/ExploreView.swift", "if charts.isEmpty {\n", """if !trimmedQuery.isEmpty { runSearch(trimmedQuery, immediate: true) }
             if charts.isEmpty {\n""")
 seed("Views/SettingsView.swift", "        .toolbar(.hidden, for: .navigationBar)", """        .defaultScrollAnchor(ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.hasPrefix("settings-bottom") == true ? .bottom : .top)

@@ -12,6 +12,8 @@ struct ExploreView: View {
     @State private var query = ""
     @State private var searchResult: CatalogSearchResponse?
     @State private var filter = 0
+    @State private var artistColumns = 3
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var searchTask: Task<Void, Never>?
@@ -367,26 +369,20 @@ struct ExploreView: View {
         } else if let result = searchResult {
             let artists = result.artists ?? []
             let albums = result.albums ?? []
-            MusicTabs(labels: ["综合", "歌曲", "歌手", "专辑"], selection: $filter)
+            MusicTabs(labels: ["综合", "歌手", "歌曲", "专辑"], selection: $filter)
                 .padding(.horizontal, EnjoyLayout.margin)
                 .onChange(of: filter) { _, _ in searchFocused = false }
             if filter == 0 {
-                let artist = artists.first { $0.name.localizedCaseInsensitiveCompare(trimmedQuery) == .orderedSame }
-                let albumMatch = albums.first?.name.localizedCaseInsensitiveCompare(trimmedQuery) == .orderedSame
-                if let artist { artistRow(artist) }
-                if albumMatch { albumResults(albums, all: false) }
+                if !artists.isEmpty { artistResults(artists, all: false) }
                 if !result.tracks.isEmpty { songs(result.tracks, limit: 4) }
-                if artist == nil, let first = artists.first { artistRow(first) }
-                if !albumMatch && !albums.isEmpty { albumResults(albums, all: false) }
+                if !albums.isEmpty { albumResults(albums, all: false) }
                 if artists.isEmpty && albums.isEmpty && result.tracks.isEmpty {
                     ContentUnavailableView.search(text: trimmedQuery)
                 }
-            } else if filter == 1 && !result.tracks.isEmpty {
+            } else if filter == 1 && !artists.isEmpty {
+                artistResults(artists, all: true)
+            } else if filter == 2 && !result.tracks.isEmpty {
                 songs(result.tracks, limit: result.tracks.count)
-            } else if filter == 2 && !artists.isEmpty {
-                LazyVStack(spacing: 14) {
-                    ForEach(artists.indices, id: \.self) { i in artistRow(artists[i]) }
-                }
             } else if filter == 3 && !albums.isEmpty {
                 albumResults(albums, all: true)
             } else {
@@ -395,22 +391,50 @@ struct ExploreView: View {
         }
     }
 
-    private func artistRow(_ artist: SearchCollection) -> some View {
-        Button {
-            selectResult()
-            onOpenCollection(.artist(source: artist.source, id: artist.id, title: artist.name, cover: artist.coverUrl))
-        } label: {
-            HStack(spacing: 14) {
-                CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true, side: 64)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(artist.name).font(.headline)
-                    Text("歌手").font(EnjoyType.metadata).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").enjoyIcon(.compact).mediaDisc()
-            }.contentShape(Rectangle())
+    private func artistResults(_ artists: [SearchCollection], all: Bool) -> some View {
+        let gap: CGFloat = 16
+        #if targetEnvironment(macCatalyst)
+        let minimum: CGFloat = 120
+        #else
+        let minimum: CGFloat = typeSize.isAccessibilitySize ? 136 : 92
+        #endif
+        // A partial name still gets the first shelf. Keep an exact match at
+        // its head without disturbing the ranking of the other artists.
+        var ranked = artists
+        if let index = artists.firstIndex(where: { $0.name.localizedCaseInsensitiveCompare(trimmedQuery) == .orderedSame }),
+           index != 0 {
+            let match = ranked.remove(at: index)
+            ranked.insert(match, at: 0)
         }
-        .buttonStyle(EnjoyPressStyle())
+        let visible = ranked.prefix(all ? ranked.count : artistColumns)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: artistColumns)
+        return VStack(alignment: .leading, spacing: 14) {
+            if !all { resultHeading("歌手", more: ranked.count > artistColumns, tab: 1) }
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+                ForEach(visible, id: \.self) { artist in
+                    Button {
+                        selectResult()
+                        onOpenCollection(.artist(source: artist.source, id: artist.id,
+                                                 title: artist.name, cover: artist.coverUrl))
+                    } label: {
+                        VStack(spacing: 9) {
+                            CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true)
+                                .frame(maxWidth: 146)
+                            Text(artist.name).font(EnjoyType.title)
+                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                                .multilineTextAlignment(.center).lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(EnjoyPressStyle())
+                    .accessibilityLabel("歌手，" + artist.name)
+                }
+            }
+        }
+        .onGeometryChange(for: Int.self) { bounds in
+            max(1, Int((bounds.size.width + gap) / (minimum + gap)))
+        } action: { artistColumns = $0 }
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
@@ -427,7 +451,7 @@ struct ExploreView: View {
 
     private func songs(_ tracks: [Track], limit: Int) -> some View {
         VStack(spacing: 6) {
-            if filter == 0 { resultHeading("歌曲", more: tracks.count > limit, tab: 1) }
+            if filter == 0 { resultHeading("歌曲", more: tracks.count > limit, tab: 2) }
             LazyVStack(spacing: 0) {
                 ForEach(tracks.prefix(limit).indices, id: \.self) { index in
                     TrackRowView(track: tracks[index], onTap: {
