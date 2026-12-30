@@ -9,6 +9,20 @@ enum PlaybackOrderTests {
     }
 
     static func main() async throws {
+        var media = PlaybackBytes()
+        precondition(!media.accept("bytes 0-3/999999999", start: 0, end: nil))
+        precondition(media.accept("bytes 0-9/10", start: 0, end: nil))
+        precondition(media.append(Data([0, 1, 2]), at: 0))
+        precondition(media.accept("bytes 7-9/10", start: 7, end: nil))
+        precondition(media.append(Data([7, 8, 9]), at: 7))
+        precondition(media.available(1, through: 9) == 1..<3 && !media.complete)
+        precondition(media.nextBoundary(3) == 7)
+        precondition(!media.accept("bytes 3-6/11", start: 3, end: 7))
+        precondition(!media.accept("bytes 0-6/10", start: 3, end: 7))
+        precondition(media.accept("bytes 3-6/10", start: 3, end: 7))
+        precondition(media.append(Data([3, 4, 5, 6]), at: 3))
+        precondition(!media.append(Data([10]), at: 10))
+        precondition(media.complete && media.bytes == Data(0...9))
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let local = LocalQueue(folder: folder)

@@ -1103,3 +1103,38 @@ final class LocalQueue: Sendable {
         }
     }
 }
+
+// Byte positions are absolute in the ticket's stream revision. A seek may
+// leave holes. Never respond with a hole or persist an incomplete stream.
+struct PlaybackBytes {
+    private(set) var bytes = Data()
+    private var received = IndexSet()
+    var size: Int { bytes.count }
+    var complete: Bool { size > 0 && received.count == size }
+
+    mutating func accept(_ header: String?, start: Int, end: Int?) -> Bool {
+        guard let header, let total = Int(header.split(separator: "/").last ?? ""),
+              (1...(50 << 20)).contains(total), size == 0 || total == size,
+              start >= 0, start < (end ?? total), (end ?? total) <= total,
+              header == "bytes \(start)-\((end ?? total) - 1)/\(total)" else { return false }
+        if size == 0 { bytes = Data(count: total) }
+        return true
+    }
+
+    mutating func append(_ data: Data, at start: Int) -> Bool {
+        guard start >= 0, start <= size, data.count <= size - start else { return false }
+        let range = start..<(start + data.count)
+        bytes.replaceSubrange(range, with: data)
+        received.insert(integersIn: range)
+        return true
+    }
+
+    func available(_ offset: Int, through end: Int) -> Range<Int>? {
+        guard offset < end, let span = received.rangeView.first(where: { $0.contains(offset) }) else { return nil }
+        return offset..<min(span.upperBound, end)
+    }
+
+    func nextBoundary(_ offset: Int) -> Int? {
+        size == 0 ? nil : (received.integerGreaterThanOrEqualTo(offset) ?? size)
+    }
+}

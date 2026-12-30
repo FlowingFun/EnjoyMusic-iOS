@@ -314,7 +314,9 @@ final class PlaybackEngine {
         } catch { accountStore?.showToast("未能删除下载") }
     }
 
-    private var cacheTask: Task<Void, Never>?
+    private var stallTask: Task<Void, Never>?
+    private var failedEndObserver: NSObjectProtocol?
+    private var recoveries = 0
     private var playGeneration: Int = 0
     private var lastProgressSyncAt: Date = .distantPast
     private var requestedArtworkURL: URL?
@@ -546,6 +548,7 @@ final class PlaybackEngine {
     }
 
     private func pauseOutput() {
+        stallTask?.cancel()
         endBlend()
         finishHandoff()
         player?.pause()
@@ -652,6 +655,7 @@ final class PlaybackEngine {
             if expensive { cellularLossless = target == .original }
             else { wifiLossless = target == .original }
         }
+        recoveries = 0
         quality = target
         isSwitchingQuality = true
         startTrack(track, seekSeconds: resumeAt, autoPlay: resume, preserveMetadata: true)
@@ -716,6 +720,7 @@ final class PlaybackEngine {
             coverStyle = nil
             originalAvailable = false
             quality = wantsOriginal(track) ? .original : .standard
+            recoveries = 0
             recordedCurrentTrack = false
             beginListeningSession(for: track)
         }
@@ -969,33 +974,19 @@ final class PlaybackEngine {
                 originalQuality: wantOriginal
             )
 
-            // Prefer local cached MP3 for standard quality.
-            let playbackURL: URL
-            if !wantOriginal,
-               let userId = accountStore?.user?.id,
-               let cached = await AudioCacheManager.shared.cachedFileURL(userId: userId, trackKey: targetTrack.id, streamId: response.streamId) {
-                playbackURL = cached
-            } else {
-                playbackURL = remoteURL
-                guard gen == playGeneration else { return }
-                if !wantOriginal, let userId = accountStore?.user?.id {
-                    let streamId = response.streamId
-                    cacheTask = Task(priority: .utility) { [weak self] in
-                        // Never race the initial playback buffer or cache a quick skip.
-                        do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                        guard self?.playGeneration == gen, self?.player?.timeControlStatus == .playing else { return }
-                        await AudioCacheManager.shared.cacheInBackground(
-                            from: remoteURL,
-                            userId: userId,
-                            trackKey: targetTrack.id,
-                            streamId: streamId
-                        )
-                    }
+            var playbackURL = remoteURL
+            var writer: (@Sendable (Data) async -> Void)?
+            if !wantOriginal, let user = accountStore?.user?.id {
+                let cache = AudioCacheManager.shared
+                if let file = await cache.cachedFileURL(userId: user, trackKey: targetTrack.id, streamId: response.streamId) {
+                    playbackURL = file
+                } else if recoveries == 0, response.status == "full", response.streamId?.isEmpty == false {
+                    writer = await cache.writer(userId: user, trackKey: targetTrack.id, streamId: response.streamId)
                 }
             }
-
             guard gen == playGeneration else { return }
-            mountAVPlayer(url: playbackURL, gen: gen, wasOriginal: wantOriginal, track: track, prepared: prepared != nil)
+            mountAVPlayer(url: playbackURL, gen: gen, wasOriginal: wantOriginal, track: track,
+                          prepared: prepared != nil, writer: writer)
         } catch {
             guard gen == playGeneration else { return }
             if wantOriginal && !Task.isCancelled {
@@ -1015,8 +1006,44 @@ final class PlaybackEngine {
         }
     }
 
-    private func mountAVPlayer(url: URL, gen: Int, wasOriginal: Bool, track: Track, prepared: Bool, reuse: AVQueuePlayer? = nil) {
-        let item = reuse?.currentItem ?? AudioVault.item(url)
+    // Keep the queue, listening session, lyrics and the latest user seek.
+    // A fresh ticket also gives a failed custom loader a native fallback.
+    @discardableResult
+    private func recoverPlayback(_ gen: Int) -> Bool {
+        guard gen == playGeneration, shouldResume, let track = currentTrack, !offline, recoveries < 2 else { return false }
+        recoveries += 1
+        let position = pendingSeek.seconds ?? currentTime
+        note("网络播放恢复 · 第\(recoveries)次")
+        discardPreparation()
+        startTrack(track, seekSeconds: position, autoPlay: true, preserveMetadata: true)
+        return true
+    }
+
+    private func watchBuffer(_ gen: Int) {
+        stallTask?.cancel()
+        stallTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            while let self, gen == self.playGeneration, self.shouldResume,
+                  self.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+                if !self.offline {
+                    if !self.recoverPlayback(gen) {
+                        self.setPlaying(false)
+                        self.isLoading = false
+                        self.statusMessage = "网络不稳定，点播放继续"
+                    }
+                    return
+                }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            }
+        }
+    }
+
+    private func mountAVPlayer(url: URL, gen: Int, wasOriginal: Bool, track: Track, prepared: Bool, reuse: AVQueuePlayer? = nil,
+                               writer: (@Sendable (Data) async -> Void)? = nil) {
+        let item = reuse?.currentItem ?? writer.map { PlaybackStream.item(url, writer: $0) } ?? AudioVault.item(url)
+        if !url.isFileURL {
+            item.preferredForwardBufferDuration = constrained ? 10 : (expensive ? 30 : 18)
+        }
         let avPlayer = reuse ?? AVQueuePlayer(items: [item])
         avPlayer.actionAtItemEnd = .pause
         avPlayer.automaticallyWaitsToMinimizeStalling = true
@@ -1067,6 +1094,8 @@ final class PlaybackEngine {
                         guard gen == self.playGeneration else { return }
                         self.discardPreparation()
                         self.startTrack(track, seekSeconds: self.currentTime, autoPlay: self.shouldResume, preserveMetadata: true)
+                    } else if !wasOriginal && self.recoverPlayback(gen) {
+                        return
                     } else if prepared {
                         // A server-side replacement may invalidate even a fresh ticket.
                         self.discardPreparation()
@@ -1095,6 +1124,7 @@ final class PlaybackEngine {
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
                 guard self.player?.timeControlStatus == controlStatus else { return }
+                self.stallTask?.cancel()
                 switch controlStatus {
                 case .playing:
                     guard self.shouldResume else { self.player?.pause(); return }
@@ -1112,6 +1142,7 @@ final class PlaybackEngine {
                     if self.lastTickAt == nil { self.lastTickAt = Date() }
                     self.updateNowPlayingInfo()
                 case .waitingToPlayAtSpecifiedRate:
+                    if !url.isFileURL && self.shouldResume { self.watchBuffer(gen) }
                     self.isLoading = true
                     self.isPlaying = false
                     self.lastTickAt = nil
@@ -1126,6 +1157,18 @@ final class PlaybackEngine {
             }
         }
 
+        if !url.isFileURL {
+            failedEndObserver = addNonisolatedNotificationObserver(name: .AVPlayerItemFailedToPlayToEndTime, object: item) { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.playGeneration == gen, self.shouldResume else { return }
+                    if !self.recoverPlayback(gen) {
+                        self.setPlaying(false)
+                        self.isLoading = false
+                        self.statusMessage = "连接中断，点播放继续"
+                    }
+                }
+            }
+        }
         endObserver = addNonisolatedNotificationObserver(name: .AVPlayerItemDidPlayToEndTime, object: item) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, gen == self.playGeneration else { return }
@@ -1166,8 +1209,10 @@ final class PlaybackEngine {
                 preparation?.ready = nil
             }
         }
-        cacheTask?.cancel()
-        cacheTask = nil
+        stallTask?.cancel()
+        stallTask = nil
+        if let failedEndObserver { NotificationCenter.default.removeObserver(failedEndObserver) }
+        failedEndObserver = nil
         if let observer = timeObserver, let player {
             player.removeTimeObserver(observer)
         }

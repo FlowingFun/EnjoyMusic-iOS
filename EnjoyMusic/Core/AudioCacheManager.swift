@@ -11,7 +11,6 @@ actor AudioCacheManager {
     private let limitKey = "enjoymusic.audioCacheLimitMB"
     private let cacheDirectory: URL
     private var generation = 0
-    private var pending: Set<URL> = []
 
     init() {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
@@ -42,23 +41,20 @@ actor AudioCacheManager {
         return url
     }
 
-    func cacheInBackground(from remoteURL: URL, userId: Int64, trackKey: String, streamId: String?) async {
-        let maxBytes = Int64(limitMB) * 1024 * 1024
-        guard maxBytes > 0 else { return }
+    func writer(userId: Int64, trackKey: String, streamId: String?) -> (@Sendable (Data) async -> Void)? {
+        guard limitMB > 0 else { return nil }
         let target = fileURL(userId: userId, trackKey: trackKey, streamId: streamId)
-        guard !Task.isCancelled, !fileManager.fileExists(atPath: target.path),
-              pending.insert(target).inserted else { return }
-        defer { pending.remove(target) }
         let started = generation
+        return { data in await self.store(data, at: target, generation: started) }
+    }
+
+    private func store(_ data: Data, at target: URL, generation started: Int) {
+        guard started == generation, data.count > 16384, data.count <= limitMB * 1024 * 1024,
+              !fileManager.fileExists(atPath: target.path) else { return }
         do {
-            let data = try await AudioVault.fetch(remoteURL)
-            guard !Task.isCancelled, started == generation, limitMB > 0,
-                  data.count <= maxBytes, !fileManager.fileExists(atPath: target.path) else { return }
             try AudioVault.write(data, to: target)
             evictIfNeeded()
-        } catch {
-            // Caching is best-effort and never blocks playback.
-        }
+        } catch { /* Playback is independent of disk space and keychain availability. */ }
     }
 
     func totalBytes() -> Int64 {
@@ -381,4 +377,165 @@ final class AudioVault: NSObject, AVAssetResourceLoaderDelegate {
 
 private final class LocalAudioItem: AVPlayerItem, @unchecked Sendable {
     var vault: AudioVault?
+}
+
+// All mutable state belongs to queue, shared by AVFoundation and the
+// single-transfer URLSession delegate. No plaintext or ticket goes to disk.
+final class PlaybackStream: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate, @unchecked Sendable {
+    private let url: URL
+    private let queue = DispatchQueue(label: "music.playback.stream", qos: .userInitiated)
+    private var session: URLSession?
+    private var transfer: URLSessionDataTask?
+    private var requests: [AVAssetResourceLoadingRequest] = []
+    private var buffer = PlaybackBytes()
+    private var offset = 0
+    private var end: Int?
+    private var retries = 0
+    private var retryScheduled = false
+    private var writer: (@Sendable (Data) async -> Void)?
+
+    private init(url: URL, writer: @escaping @Sendable (Data) async -> Void) {
+        self.url = url
+        self.writer = writer
+    }
+
+    @MainActor static func item(_ url: URL, writer: @escaping @Sendable (Data) async -> Void) -> AVPlayerItem {
+        let stream = PlaybackStream(url: url, writer: writer)
+        let asset = AVURLAsset(url: URL(string: "stream-audio://play/\(UUID().uuidString).mp3")!)
+        asset.resourceLoader.setDelegate(stream, queue: stream.queue)
+        let item = StreamingItem(asset: asset)
+        item.stream = stream
+        return item
+    }
+
+    func close() {
+        queue.async {
+            self.session?.invalidateAndCancel()
+            self.session = nil
+            self.transfer = nil
+            self.requests.removeAll()
+        }
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
+                        shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
+        requests.append(request)
+        pump()
+        return true
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel request: AVAssetResourceLoadingRequest) {
+        requests.removeAll { $0 === request }
+        pump()
+    }
+
+    private func pump() {
+        requests.removeAll { $0.isCancelled || $0.isFinished }
+        var needed: Int?
+        for request in requests {
+            guard buffer.size > 0 else { needed = 0; break }
+            if let info = request.contentInformationRequest {
+                info.contentType = UTType.mp3.identifier
+                info.contentLength = Int64(buffer.size)
+                info.isByteRangeAccessSupported = true
+            }
+            guard let data = request.dataRequest else { request.finishLoading(); continue }
+            var pos = Int(max(data.requestedOffset, data.currentOffset))
+            guard pos >= 0, pos <= buffer.size else {
+                request.finishLoading(with: URLError(.badServerResponse))
+                continue
+            }
+            let stop = data.requestsAllDataToEndOfResource ? buffer.size :
+                min(buffer.size, Int(data.requestedOffset) + min(data.requestedLength, buffer.size))
+            if let span = buffer.available(pos, through: stop) {
+                data.respond(with: buffer.bytes.subdata(in: span))
+                pos = span.upperBound
+            }
+            if pos >= stop { request.finishLoading() }
+            else if needed == nil { needed = pos }
+        }
+        requests.removeAll { $0.isCancelled || $0.isFinished }
+        guard let needed, !retryScheduled else { return }
+        if transfer != nil {
+            if needed == offset { return }
+            transfer?.cancel()
+        }
+        if session == nil {
+            let callbacks = OperationQueue()
+            callbacks.maxConcurrentOperationCount = 1
+            callbacks.underlyingQueue = queue
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = nil
+            config.timeoutIntervalForRequest = 8
+            session = URLSession(configuration: config, delegate: self, delegateQueue: callbacks)
+        }
+        offset = needed
+        end = buffer.nextBoundary(needed)
+        var request = URLRequest(url: url)
+        request.setValue("bytes=\(needed)-" + (end.map { String($0 - 1) } ?? ""), forHTTPHeaderField: "Range")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        transfer = session?.dataTask(with: request)
+        transfer?.resume()
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+        guard transfer === dataTask else { completionHandler(.cancel); return }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 206,
+              ["audio/mpeg", "audio/mp3"].contains(http.mimeType ?? ""),
+              buffer.accept(http.value(forHTTPHeaderField: "Content-Range"), start: offset, end: end) else {
+            completionHandler(.cancel)
+            if let status = (response as? HTTPURLResponse)?.statusCode, (500...599).contains(status) {
+                retry()
+            } else { fail() }
+            return
+        }
+        end = end ?? buffer.size
+        completionHandler(.allow)
+        pump()
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard transfer === dataTask else { return }
+        guard let end, data.count <= end - offset, buffer.append(data, at: offset) else { fail(); return }
+        offset += data.count
+        pump()
+        if buffer.complete, let writer {
+            self.writer = nil
+            let bytes = buffer.bytes
+            Task(priority: .utility) { await writer(bytes) }
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard transfer === task else { return }
+        if offset != end { retry(); return }
+        transfer = nil
+        pump()
+    }
+
+    private func retry() {
+        transfer = nil
+        guard retries < 2 else { fail(); return }
+        retries += 1
+        retryScheduled = true
+        queue.asyncAfter(deadline: .now() + .milliseconds(300 * retries)) {
+            self.retryScheduled = false
+            self.pump()
+        }
+    }
+
+    private func fail() {
+        transfer?.cancel()
+        transfer = nil
+        for request in requests where !request.isCancelled && !request.isFinished {
+            request.finishLoading(with: URLError(.networkConnectionLost))
+        }
+        requests.removeAll()
+    }
+}
+
+private final class StreamingItem: AVPlayerItem, @unchecked Sendable {
+    var stream: PlaybackStream?
+    deinit { stream?.close() }
 }
