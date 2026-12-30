@@ -1523,3 +1523,29 @@ private func filterDisplayLyrics(_ lines: [LyricLine], title: String, artist: St
         return line
     }
 }
+
+extension PlaybackEngine {
+    func handleDevices() async {
+        let kind = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        while !Task.isCancelled, let token = api.token {
+            let pulse = DevicePulse(kind: kind, title: String((currentTrack?.title ?? "").prefix(100)), playing: showsPauseControl)
+            do {
+                let result: DeviceResponse = try await api.send(path: "/api/account/devices", method: "POST", body: pulse)
+                guard !Task.isCancelled, token == api.token else { return }
+                switch result.command {
+                case "play": setPlaying(true)
+                case "pause": setPlaying(false)
+                case "next": step(1)
+                case "previous": step(-1)
+                default: break
+                }
+            } catch APIError.http(status: 401, message: _, code: _) {
+                if api.token == token { try? await accountStore?.refreshState(force: true) }
+                return
+            } catch {
+                try? await Task.sleep(for: .seconds(12))
+            }
+            try? await Task.sleep(for: .seconds(isPlaying ? 4 : 9))
+        }
+    }
+}

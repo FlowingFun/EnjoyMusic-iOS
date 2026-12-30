@@ -71,13 +71,13 @@ struct HomeView: View {
                             if !home.featuredAlbums.isEmpty {
                                 featuredSection(home.featuredAlbums, width: width, height: height, top: top, wide: wide)
                             }
-                            if !account.recent.isEmpty {
+                            let filters = account.discovery
+                            let picks = home.tracks.filter { filters.allows($0) }
+                            if !account.recent.isEmpty && !filters.hideRecent {
                                 recentSection
                             }
-                            if !home.tracks.isEmpty {
-                                recommendedTracksSection(home.tracks)
-                            }
-                            if !home.playlists.isEmpty {
+                            if !home.tracks.isEmpty { recommendedTracksSection(picks) }
+                            if !home.playlists.isEmpty && !filters.hideLists {
                                 playlistsSection(home.playlists)
                             }
                         }
@@ -241,6 +241,15 @@ struct HomeView: View {
         return VStack(spacing: 4) {
             HStack {
                 ShelfHeading(title: "为你推荐")
+                Menu {
+                    @Bindable var store = account
+                    Toggle("隐藏现场版", isOn: $store.discovery.excludeLive)
+                    Toggle("隐藏最近播放", isOn: $store.discovery.hideRecent)
+                    Toggle("隐藏推荐歌单", isOn: $store.discovery.hideLists)
+                    Button("恢复所有推荐") { account.discovery = DiscoveryFilters() }
+                } label: {
+                    Image(systemName: "slider.horizontal.3").enjoyButtonTarget()
+                }.accessibilityLabel("推荐偏好")
                 Spacer()
                 Button {
                     player.play(tracks: tracks, startIndex: 0, openPlayer: true)
@@ -261,8 +270,12 @@ struct HomeView: View {
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
+            if tracks.isEmpty {
+                Text("本组歌曲已隐藏，可调整推荐偏好或下拉刷新").font(.subheadline).foregroundStyle(.secondary)
+            } else {
             TrackPages(tracks: tracks, recommendation: true,
                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+            }
         }
     }
 

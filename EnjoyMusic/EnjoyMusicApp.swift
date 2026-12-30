@@ -82,6 +82,7 @@ private struct RootContainerView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: showingLaunch)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: account.toastMessage)
         .task(id: account.user?.id) { await player.refreshDownloads() }
+        .task(id: account.user?.id) { if account.isSignedIn { await player.handleDevices() } }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, !account.isBootstrapping else { return }
             // Reuse the conditional state sync to renew the server session.

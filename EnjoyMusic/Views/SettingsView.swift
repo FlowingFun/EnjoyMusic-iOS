@@ -12,7 +12,7 @@ struct SettingsView: View {
     @State private var managingAccount = false
     @State private var nicknameInput = ""
     private enum Panel: String, Identifiable {
-        case sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
+        case devices, sound, diagnostics, nickname, password, accent, appearance, lyrics, transition, cache, logout
         var id: String { rawValue }
     }
     @State private var panel: Panel?
@@ -108,6 +108,8 @@ struct SettingsView: View {
                     }
                 }
             }
+        case .devices:
+            FrostedPanel(title: "登录与播放设备") { DeviceListView() }
         case .sound:
             FrostedPanel(title: "音质与歌词") {
                 PlaybackPreferences()
@@ -240,6 +242,7 @@ struct SettingsView: View {
                         panel = .nickname
                     }
                     settingsRow("修改密码", icon: "lock") { panel = .password }
+                    settingsRow("登录与播放设备", icon: "ipad.and.iphone") { panel = .devices }
                     if account.avatarImage != nil {
                         settingsRow("移除头像", icon: "person.crop.circle.badge.minus", navigates: false) {
                             Task {
@@ -858,5 +861,76 @@ private struct PlaybackPreferences: View {
                 Stepper("行间距  \(Int(spacing))", value: $spacing, in: 2...18, step: 2)
             }.padding()
         }
+    }
+}
+
+private struct DeviceListView: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    @State private var devices: [ListeningDevice] = []
+    @State private var removing: ListeningDevice?
+    @State private var message = ""
+    private let path = "/api/account/devices"
+
+    private func load() async {
+        do {
+            let value: [ListeningDevice] = try await account.api.send(path: path)
+            if !Task.isCancelled { devices = value }
+        } catch { if !Task.isCancelled { message = error.localizedDescription } }
+    }
+
+    private func send(_ device: ListeningDevice, _ command: String) async {
+        do {
+            try await account.api.sendNoContent(path: path + "/" + device.id + command,
+                                               method: command.isEmpty ? "DELETE" : "POST")
+            message = command.isEmpty ? "已退出该设备" : "指令已发送，等待设备响应"
+            await load()
+        } catch { message = error.localizedDescription }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("同一账号的在线设备可互相控制。离线设备将在下次联网时退出。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if !message.isEmpty { Text(message).font(.subheadline) }
+                ForEach(devices) { device in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(device.label).font(.headline)
+                            Spacer()
+                            if device.current { Text("本机") }
+                            else { Button("退出登录") { removing = device }.frame(minHeight: 45) }
+                        }
+                        Text(device.online ? (device.title.isEmpty ? "在线" : device.title) : "离线或未报告状态")
+                            .lineLimit(1).foregroundStyle(.secondary)
+                        if device.online && !device.current && !device.title.isEmpty {
+                            HStack(spacing: 18) {
+                                control("backward.end.fill", "上一首", device, "/previous")
+                                control(device.playing ? "pause.fill" : "play.fill", device.playing ? "暂停" : "播放",
+                                        device, device.playing ? "/pause" : "/play")
+                                control("forward.end.fill", "下一首", device, "/next")
+                            }
+                        }
+                    }.padding(14).enjoyGlass(cornerRadius: 18)
+                }
+            }.padding()
+        }
+        .task {
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        .confirmationDialog("退出这台设备？", isPresented: Binding(get: { removing != nil },
+            set: { if !$0 { removing = nil } }), presenting: removing) { device in
+            Button("退出 " + device.label, role: .destructive) { Task { await send(device, "") } }
+        }
+    }
+
+    private func control(_ icon: String, _ label: String, _ device: ListeningDevice, _ command: String) -> some View {
+        Button { Task { await send(device, command) } } label: {
+            Image(systemName: icon).enjoyButtonTarget()
+        }.accessibilityLabel(label).buttonStyle(EnjoyPressStyle())
     }
 }

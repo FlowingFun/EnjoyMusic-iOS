@@ -13,6 +13,19 @@ final class AccountStore {
 
     // Synced sections
     @ObservationIgnored var onFavoritesChanged: (() -> Void)?
+    private var preferenceRevision = 0
+    var discovery: DiscoveryFilters {
+        get {
+            _ = preferenceRevision
+            guard let data = UserDefaults.standard.data(forKey: "discovery." + preferencesKey),
+                  let filters = try? JSONDecoder().decode(DiscoveryFilters.self, from: data) else { return DiscoveryFilters() }
+            return filters
+        }
+        set {
+            UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "discovery." + preferencesKey)
+            preferenceRevision += 1
+        }
+    }
     private var favoriteIndex = FavoriteIndex()
     private(set) var favorites: [Track] = [] {
         didSet {
@@ -709,5 +722,25 @@ final class AccountStore {
         guard let userId = user?.id else { return }
         searchHistory = []
         UserDefaults.standard.removeObject(forKey: historyKey(for: userId))
+    }
+}
+
+extension AccountStore {
+    var preferencesKey: String { api.baseURL + "." + String(user?.id ?? -1) }
+    func addMany(_ tracks: [Track], playlist id: String) async {
+        do {
+            var added = 0
+            try await commitSection(key: "library", buildNext: { [self] in
+                var next = library
+                added = 0
+                guard let index = next.playlists.firstIndex(where: { $0.id == id }) else { return next }
+                var known = Set(next.playlists[index].tracks.map(\.id))
+                let batch = tracks.filter { known.insert($0.id).inserted }
+                added = batch.count
+                next.playlists[index].tracks.insert(contentsOf: batch, at: 0)
+                return next
+            }, applyLocal: { [self] in library = $0 })
+            showToast("已加入 \(added) 首")
+        } catch { showToast(error.localizedDescription) }
     }
 }

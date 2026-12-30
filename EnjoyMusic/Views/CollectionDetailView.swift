@@ -479,6 +479,14 @@ struct CollectionDetailView: View {
                 posterHeight: posterHeight
             )
 
+            if !page.tracks.isEmpty {
+                NavigationLink {
+                    TrackCollectionListView(title: page.name, tracks: page.tracks, showDuration: true,
+                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                } label: {
+                    Label("搜索与批量整理", systemImage: "text.magnifyingglass").font(.subheadline).frame(minHeight: 45)
+                }.buttonStyle(EnjoyPressStyle()).padding(.horizontal, EnjoyLayout.margin)
+            }
             if owned != nil, page.tracks.isEmpty {
                 ContentUnavailableView("歌单为空", systemImage: "music.note",
                                        description: Text("在任意歌曲的更多菜单中选择「加入歌单」"))

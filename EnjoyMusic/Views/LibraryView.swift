@@ -50,7 +50,7 @@ struct LibraryView: View {
     }
 
     fileprivate enum Destination: Hashable {
-        case favorites, playlists, albums, artists, report, recent, offline
+        case smart, favorites, playlists, albums, artists, report, recent, offline
         case playlist(String)
     }
 
@@ -121,6 +121,13 @@ struct LibraryView: View {
                             }.padding().enjoyGlass(cornerRadius: 20)
                         }.buttonStyle(EnjoyPressStyle(hasGlass: true)).padding(.horizontal, EnjoyLayout.margin)
                     }
+                    NavigationLink(value: Destination.smart) {
+                        HStack {
+                            Label("智能歌单", systemImage: "wand.and.stars").font(.headline)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
+                        }.padding().enjoyGlass(cornerRadius: 20)
+                    }.buttonStyle(EnjoyPressStyle(hasGlass: true)).padding(.horizontal, EnjoyLayout.margin)
                     NavigationLink(value: Destination.offline) {
                         HStack {
                             Label("离线音乐", systemImage: "arrow.down.circle").font(.headline)
@@ -241,6 +248,8 @@ struct LibraryView: View {
                 isCircle: true,
                 onOpenCollection: onOpenCollection
             )
+        case .smart:
+            RuleDirectory(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
         case .offline:
             OfflineMusicPage()
         case .report:
@@ -317,6 +326,10 @@ struct TrackCollectionListView: View {
 
     let title: String
     let tracks: [Track]
+    @State private var query = ""
+    @State private var selected: Set<String> = []
+    @State private var selecting = false
+    @State private var sort = 0
     let showDuration: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
@@ -326,19 +339,45 @@ struct TrackCollectionListView: View {
     }
 
     var body: some View {
+        let rows = sortedTracks(tracks, query, sort)
+        let chosen = rows.filter { selected.contains($0.id) }
         ZStack {
             EnjoyPageBackground()
 
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if !tracks.isEmpty {
+                    HStack {
+                        TextField("搜索歌曲、歌手或专辑", text: $query).submitLabel(.search)
+                        Menu {
+                            Picker("排序", selection: $sort) {
+                                Text("默认顺序").tag(0)
+                                Text("按歌名").tag(1)
+                                Text("按歌手").tag(2)
+                                Text("按专辑").tag(3)
+                            }
+                        } label: { Image(systemName: "arrow.up.arrow.down").enjoyButtonTarget() }
+                        Button(selecting ? "完成" : "多选") { selecting.toggle(); selected.removeAll() }
+                    }.padding(.horizontal, 14).enjoyGlass(cornerRadius: 22).padding(.horizontal, EnjoyLayout.margin)
+                    if selecting {
                         HStack {
-                            Text("共 \(tracks.count) 首")
+                            Button("全选") { selected = Set(rows.map(\.id)) }
+                            Spacer()
+                            Button("队尾 · \(chosen.count)") { player.enqueue(chosen) }.disabled(chosen.isEmpty)
+                            Menu("加入歌单") {
+                                ForEach(account.library.playlists) { list in
+                                    Button(list.name) { Task { await account.addMany(chosen, playlist: list.id) } }
+                                }
+                            }.disabled(chosen.isEmpty || account.library.playlists.isEmpty)
+                        }.frame(minHeight: 45).padding(.horizontal, EnjoyLayout.margin)
+                    }
+                    if !rows.isEmpty {
+                        HStack {
+                            Text("共 \(rows.count) 首")
                                 .font(EnjoyType.metadata)
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button {
-                                player.play(tracks: tracks, startIndex: 0, openPlayer: true)
+                                player.play(tracks: rows, startIndex: 0, openPlayer: true)
                             } label: {
                                 Label("播放", systemImage: "play.fill")
                                     .font(EnjoyType.title)
@@ -353,19 +392,26 @@ struct TrackCollectionListView: View {
                         .padding(.bottom, 12)
                     }
 
-                    if tracks.isEmpty {
+                    if rows.isEmpty {
                         ContentUnavailableView("暂无歌曲", systemImage: "music.note")
                             .padding(.top, 80)
                     } else {
-                        ForEach(tracks.indices, id: \.self) { idx in
-                            let track = tracks[idx]
+                        ForEach(rows.indices, id: \.self) { idx in
+                            let track = rows[idx]
+                            HStack(spacing: 6) {
+                            if selecting { Image(systemName: selected.contains(track.id) ? "checkmark.circle.fill" : "circle") }
                             TrackRowView(
                                 track: track,
                                 showDuration: showDuration,
-                                onTap: { player.play(tracks: tracks, startIndex: idx, openPlayer: true) },
+                                onTap: {
+                                    if selecting {
+                                        if !selected.insert(track.id).inserted { selected.remove(track.id) }
+                                    } else { player.play(tracks: rows, startIndex: idx, openPlayer: true) }
+                                },
                                 onAddToPlaylist: onAddToPlaylist,
                                 onOpenCollection: onOpenCollection
                             )
+                            }
                         }
                         .padding(.horizontal, EnjoyLayout.margin)
                     }
@@ -374,6 +420,7 @@ struct TrackCollectionListView: View {
                 .playerClearance()
             }
         }
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -672,6 +719,105 @@ private struct OfflineMusicPage: View {
         .task { await player.refreshDownloads() }
         .confirmationDialog("删除本机下载？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { track in
             Button("删除《" + track.title + "》", role: .destructive) { Task { await player.deleteDownload(track.id) } }
+        }
+    }
+}
+
+private func sortedTracks(_ input: [Track], _ query: String, _ sort: Int) -> [Track] {
+    let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    let filtered = words.isEmpty ? input : input.filter { track in
+        let text = [track.title, track.artist, track.album].joined(separator: " ")
+        return words.allSatisfy { text.localizedCaseInsensitiveContains($0) }
+    }
+    guard sort > 0 else { return filtered }
+    let field: KeyPath<Track, String> = sort == 1 ? \.title : sort == 2 ? \.artist : \.album
+    return filtered.sorted { $0[keyPath: field].localizedStandardCompare($1[keyPath: field]) == .orderedAscending }
+}
+
+private struct RuleDirectory: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    var onAddToPlaylist: (Track) -> Void
+    var onOpenCollection: (CollectionRoute) -> Void
+    @State private var rules: [ListeningRule] = []
+    @State private var editing: ListeningRule?
+    private var key: String { "smart.rules." + account.preferencesKey }
+
+    var body: some View {
+        ZStack {
+            EnjoyPageBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("按本机规则从收藏、歌单、离线和最近播放中自动挑选。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    ForEach(rules) { rule in
+                        let rows = rule.results(favorites: account.favorites, recent: account.recent,
+                                                library: account.library.playlists.flatMap(\.tracks),
+                                                offline: player.downloads.map(\.track))
+                        HStack {
+                            NavigationLink {
+                                TrackCollectionListView(title: rule.name, tracks: rows, showDuration: true,
+                                                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                            } label: {
+                                HStack {
+                                    Image(systemName: "wand.and.stars")
+                                    Text(rule.name).font(.headline)
+                                    Spacer()
+                                    Text("\(rows.count) 首").foregroundStyle(.secondary)
+                                }.frame(minHeight: 45).contentShape(Rectangle())
+                            }.buttonStyle(EnjoyPressStyle())
+                            Menu {
+                                Button("编辑规则") { editing = rule }
+                                Button("删除规则", role: .destructive) {
+                                    rules.removeAll { $0.id == rule.id }
+                                    save()
+                                }
+                            } label: { Image(systemName: "ellipsis").enjoyButtonTarget() }
+                        }.padding(10).enjoyGlass(cornerRadius: 20)
+                    }
+                    Button { editing = ListeningRule() } label: {
+                        Label("新建智能歌单", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 45)
+                    }.buttonStyle(EnjoyPressStyle())
+                }.padding().playerClearance()
+            }
+        }
+        .navigationTitle("智能歌单").navigationBarTitleDisplayMode(.inline)
+        .task(id: key) {
+            rules = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([ListeningRule].self, from: $0) }
+                ?? [ListeningRule(name: "好久不见", favoritesOnly: true, excludeRecent: true),
+                    ListeningRule(name: "收藏中的非现场版", favoritesOnly: true, excludeLive: true)]
+        }
+        .sheet(item: $editing) { rule in
+            RuleEditor(rule: rule) { value in
+                if let i = rules.firstIndex(where: { $0.id == value.id }) { rules[i] = value }
+                else { rules.append(value) }
+                save()
+                editing = nil
+            }
+        }
+    }
+
+    private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(rules), forKey: key) }
+}
+
+private struct RuleEditor: View {
+    @State var rule: ListeningRule
+    let save: (ListeningRule) -> Void
+    var body: some View {
+        FrostedPanel(title: "智能歌单规则") {
+            ScrollView {
+                VStack(spacing: 14) {
+                    TextField("歌单名称", text: $rule.name).padding(12).enjoyGlass(cornerRadius: 16)
+                    TextField("歌手，可用逗号分隔", text: $rule.artists).padding(12).enjoyGlass(cornerRadius: 16)
+                    Toggle("只看收藏", isOn: $rule.favoritesOnly)
+                    Toggle("只看离线歌曲", isOn: $rule.downloadsOnly)
+                    Toggle("排除最近播放", isOn: $rule.excludeRecent)
+                    Toggle("排除现场版", isOn: $rule.excludeLive)
+                    Stepper("最多 \(rule.limit) 首", value: $rule.limit, in: 10...500, step: 10)
+                    Button("保存规则") { save(rule) }.frame(minHeight: 45)
+                        .disabled(rule.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.padding()
+            }.scrollDismissesKeyboard(.immediately)
         }
     }
 }

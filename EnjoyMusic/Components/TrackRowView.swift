@@ -119,6 +119,14 @@ struct TrackRowView: View {
                     option("下一首播放", icon: "text.insert") { player.addNext(track) }
                     option("添加到队尾", icon: "text.append") { player.enqueue([track]) }
                 }
+                if recommendation {
+                    option("不感兴趣", icon: "minus.circle") {
+                        account.discovery.hidden.insert(track.id)
+                    }
+                    option("隐藏这位歌手的推荐", icon: "person.crop.circle.badge.minus") {
+                        account.discovery.muted.insert(track.artist)
+                    }
+                }
                 let favorite = account.isFavorite(track)
                 option(favorite ? "取消收藏" : "收藏歌曲", icon: favorite ? "heart.slash" : "heart") {
                     Task { await account.toggleFavorite(track) }

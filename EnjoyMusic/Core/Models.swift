@@ -813,3 +813,72 @@ enum MixTiming {
         return (Float(cos(angle)), Float(sin(angle)))
     }
 }
+
+struct ListeningDevice: Codable, Identifiable, Sendable {
+    let id: String
+    let kind: String
+    let title: String
+    let playing: Bool
+    let current: Bool
+    let online: Bool
+    var label: String { (kind.isEmpty ? "登录会话" : kind) + " · " + String(id.suffix(4)) }
+}
+
+struct DevicePulse: Encodable {
+    let kind: String
+    let title: String
+    let playing: Bool
+}
+
+struct DeviceResponse: Decodable {
+    let command: String
+}
+
+struct ListeningRule: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name = ""
+    var artists = ""
+    var favoritesOnly = false
+    var excludeRecent = false
+    var excludeLive = false
+    var downloadsOnly = false
+    var limit = 50
+
+    func results(favorites: [Track], recent: [Track], library: [Track], offline: [Track]) -> [Track] {
+        let credits = artists.components(separatedBy: CharacterSet(charactersIn: ",，、/"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let played = Set(recent.map(\.id))
+        let saved = Set(offline.map(\.id))
+        let pool = favoritesOnly ? favorites : favorites + library + offline + recent
+        var seen = Set<String>()
+        var result: [Track] = []
+        for track in pool where seen.insert(track.id).inserted {
+            if excludeRecent && played.contains(track.id) { continue }
+            if downloadsOnly && !saved.contains(track.id) { continue }
+            if excludeLive && track.isLiveRecording { continue }
+            if !credits.isEmpty && !credits.contains(where: { track.artist.localizedCaseInsensitiveContains($0) }) { continue }
+            result.append(track)
+            if result.count >= limit { break }
+        }
+        return result
+    }
+}
+
+extension Track {
+    var isLiveRecording: Bool {
+        let name = (title + " " + album).lowercased()
+        return name.contains("现场") || name.contains("演唱会") ||
+            name.range(of: #"\blive\b"#, options: .regularExpression) != nil
+    }
+}
+
+struct DiscoveryFilters: Codable {
+    var hidden = Set<String>()
+    var muted = Set<String>()
+    var excludeLive = false
+    var hideRecent = false
+    var hideLists = false
+    func allows(_ track: Track) -> Bool {
+        !hidden.contains(track.id) && !muted.contains(track.artist) && !(excludeLive && track.isLiveRecording)
+    }
+}
