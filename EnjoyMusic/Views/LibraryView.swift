@@ -30,7 +30,7 @@ struct LibraryView: View {
 
     private var coverGroups: [[URL]] {
         let favorites = account.favorites.prefix(2).compactMap { $0.thumbnailCoverURL }
-        let lists = account.library.playlists.prefix(2).compactMap { $0.tracks.first?.thumbnailCoverURL }
+        let lists = account.library.playlists.prefix(2).compactMap { $0.coverSong?.thumbnailCoverURL }
         let saved = savedPlaylists.prefix(2).compactMap { $0.coverUrl.flatMap(URL.init) }
         let albums = savedAlbums.prefix(1).compactMap { $0.coverUrl.flatMap(URL.init) }
         let artists = savedArtists.prefix(2).compactMap { $0.coverUrl.flatMap(URL.init) }
@@ -478,7 +478,7 @@ private struct PlaylistsDirectoryView: View {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
                                 ForEach(account.library.playlists) { list in
                                     NavigationLink(value: LibraryView.Destination.playlist(list.id)) {
-                                        playlistCard(coverURL: list.tracks.first?.thumbnailCoverURL, title: list.name, count: list.tracks.count)
+                                        playlistCard(coverURL: list.coverSong?.thumbnailCoverURL, title: list.name, count: list.tracks.count)
                                     }
                                     .buttonStyle(EnjoyPressStyle())
                                 }
@@ -575,7 +575,7 @@ private struct UserPlaylistDetailView: View {
             }
         }
         .sheet(isPresented: $showRename) {
-            NameEditorSheet(title: "重命名歌单", value: $renameText, coverURL: playlist?.tracks.first?.thumbnailCoverURL) { name in
+            NameEditorSheet(title: "重命名歌单", value: $renameText, coverURL: playlist?.coverSong?.thumbnailCoverURL) { name in
                 try await account.renamePlaylist(id: playlistId, name: name)
             }
         }
@@ -589,7 +589,7 @@ private struct UserPlaylistDetailView: View {
         }) {
             PanelConfirmation(title: "删除歌单？",
                               message: "删除「\(playlist?.name ?? "此歌单")」后无法恢复，已收藏的歌曲会保留。",
-                              confirm: "删除歌单", coverURL: playlist?.tracks.first?.thumbnailCoverURL) {
+                              confirm: "删除歌单", coverURL: playlist?.coverSong?.thumbnailCoverURL) {
                 deleteAfterDismiss = true
             }
         }

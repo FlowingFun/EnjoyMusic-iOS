@@ -42,7 +42,7 @@ struct CollectionDetailView: View {
         guard let playlist = owned?.playlist else { return remotePage }
         return CatalogPage(
             source: route.source, id: playlist.id, name: playlist.name,
-            coverUrl: playlist.tracks.first?.resolvedCoverURL?.absoluteString, bannerUrl: nil,
+            coverUrl: playlist.coverSong?.resolvedCoverURL?.absoluteString, bannerUrl: nil,
             releaseDate: nil, description: nil, artists: nil, tracks: playlist.tracks,
             hotTrackIds: nil, albums: nil, albumsFailed: nil, trackCount: playlist.tracks.count,
             coverStyle: nil, portraitReviewed: nil
@@ -54,6 +54,7 @@ struct CollectionDetailView: View {
     @State private var errorMessage: String?
     @State private var showDescription = false
     @State private var showManagement = false
+    @State private var chooseArtwork = false
     @State private var pendingManagement: (() -> Void)?
     @State private var showsNavigationTitle = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -204,6 +205,12 @@ struct CollectionDetailView: View {
         }) {
             if let owned {
                 FrostedPanel(title: "管理歌单", cover: decodedHeroImage, coverURL: heroImageURL) {
+                    if owned.playlist.coverSong != nil {
+                        PanelChoice(title: "选择封面", icon: "photo", selected: false) {
+                            pendingManagement = { chooseArtwork = true }
+                            showManagement = false
+                        }
+                    }
                     PanelChoice(title: "重命名歌单", icon: "pencil", selected: false) {
                         pendingManagement = owned.rename
                         showManagement = false
@@ -211,6 +218,16 @@ struct CollectionDetailView: View {
                     PanelChoice(title: "删除歌单", icon: "trash", selected: false) {
                         pendingManagement = owned.delete
                         showManagement = false
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $chooseArtwork) {
+            if let list = owned?.playlist {
+                FrostedPanel(title: "选择歌单封面", cover: decodedHeroImage, coverURL: heroImageURL) {
+                    PlaylistArtPicker(list: list) { id in
+                        chooseArtwork = false
+                        Task { await account.chooseCover(id, playlist: list.id) }
                     }
                 }
             }
@@ -922,5 +939,37 @@ private struct ArtistConnections: View {
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct PlaylistArtPicker: View {
+    let list: UserPlaylist
+    let select: (String?) -> Void
+
+    private var covers: [Track] {
+        var seen = Set<URL>()
+        return list.tracks.filter {
+            guard let url = $0.thumbnailCoverURL else { return false }
+            return seen.insert(url).inserted
+        }
+    }
+
+    var body: some View {
+        PanelChoice(title: "跟随首张封面", icon: "arrow.clockwise", selected: list.coverTrack == nil) {
+            select(nil)
+        }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 10)], spacing: 10) {
+            ForEach(covers) { track in
+                Button { select(track.id) } label: {
+                    CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay {
+                            if list.coverSong?.thumbnailCoverURL == track.thumbnailCoverURL {
+                                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 3)
+                            }
+                        }
+                }.accessibilityLabel(track.album + " " + track.artist)
+            }
+        }
     }
 }

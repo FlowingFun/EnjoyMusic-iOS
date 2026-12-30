@@ -1,4 +1,5 @@
 import SwiftUI
+import AppIntents
 
 @main
 struct EnjoyMusicApp: App {
@@ -14,6 +15,8 @@ struct EnjoyMusicApp: App {
                 .task {
                     playbackEngine.attach(accountStore: accountStore)
                     await accountStore.bootstrap()
+                    RecommendationIntent.account = accountStore
+                    RecommendationIntent.engine = playbackEngine
                     if accountStore.isSignedIn {
                         playbackEngine.restoreSavedQueueIfNeeded()
                     }
@@ -98,5 +101,34 @@ private struct RootContainerView: View {
                 player.resetOnLogout()
             }
         }
+    }
+}
+
+struct RecommendationIntent: AppIntent {
+    static let title: LocalizedStringResource = "播放每日推荐"
+    static let openAppWhenRun = true
+    @MainActor static weak var engine: PlaybackEngine?
+    @MainActor static weak var account: AccountStore?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        for _ in 0..<50 {
+            if Self.engine != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard let engine = Self.engine, let account = Self.account else {
+            return .result(dialog: "轻柠音乐还在准备中，请稍后再试")
+        }
+        guard account.isSignedIn else { return .result(dialog: "请先登录轻柠音乐") }
+        engine.startMix("daily")
+        return .result(dialog: "正在获取每日推荐")
+    }
+}
+
+struct MusicShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: RecommendationIntent(),
+                    phrases: ["用\(.applicationName)播放每日推荐", "播放\(.applicationName)的每日推荐"],
+                    shortTitle: "播放每日推荐", systemImageName: "play.circle")
     }
 }

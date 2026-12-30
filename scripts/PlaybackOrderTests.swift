@@ -9,6 +9,13 @@ enum PlaybackOrderTests {
     }
 
     static func main() throws {
+        let oldJSON = Data(#"{"id":"1","name":"sample","tracks":[]}"#.utf8)
+        let legacy = try JSONDecoder().decode(UserPlaylist.self, from: oldJSON)
+        precondition(legacy.coverSong == nil && legacy.coverTrack == nil)
+        let sample = Track(source: "local", trackId: "id", title: "Demo (2019 Live)",
+                           artist: "", artists: nil, album: "", albumId: nil,
+                           coverUrl: nil, coverUrlLarge: nil, durationMs: 1, rank: nil, catalog: nil)
+        precondition(sample.versionTitle == "demo")
         let pool = [track(1), track(2), track(1), track(3)]
         let rule = ListeningRule(artists: "artist", favoritesOnly: true, excludeRecent: true)
         precondition(rule.results(favorites: pool, recent: [track(2)], library: [], offline: []).map(\.trackId) == ["1","3"])

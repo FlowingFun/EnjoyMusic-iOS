@@ -707,6 +707,7 @@ struct PlayerView: View {
             transportKey("backward.end.fill", diameter: 52, size: 22, label: "上一首") {
                 player.step(-1)
             }
+            .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(!player.canGoBack)
             .opacity(player.canGoBack ? 1 : 0.4)
             Spacer(minLength: 0)
@@ -714,10 +715,12 @@ struct PlayerView: View {
                          label: player.showsPauseControl ? "暂停" : "播放", primary: true) {
                 player.togglePlayPause()
             }
+            .keyboardShortcut(.space, modifiers: [])
             Spacer(minLength: 0)
             transportKey("forward.end.fill", diameter: 52, size: 22, label: "下一首") {
                 player.step(1)
             }
+            .keyboardShortcut(.rightArrow, modifiers: .command)
             .disabled(!player.canGoForward)
             .opacity(player.canGoForward ? 1 : 0.4)
             Spacer(minLength: 0)

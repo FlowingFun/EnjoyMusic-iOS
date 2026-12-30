@@ -218,6 +218,7 @@ final class PlaybackEngine {
             access = policy
             UserDefaults.standard.set(policy.limit > 0 ? Date().timeIntervalSince1970 : 0, forKey: accessKey)
             if policy.limit == 0 { cancelDownload(); discardPreparation() }
+            if !policy.original && preparation?.original == true { discardPreparation() }
         } catch let e as APIError where e.status == 401 {
             if token == api.token { UserDefaults.standard.removeObject(forKey: accessKey) }
         } catch { /* Offline use is bounded by the previous successful check. */ }
@@ -588,6 +589,10 @@ final class PlaybackEngine {
 
     func switchQuality(to target: AudioQuality) {
         guard target != quality, let track = currentTrack else { return }
+        if target == .original && access?.original == false {
+            accountStore?.showToast("当前账号未开启无损权限")
+            return
+        }
         if target == .original && !originalAvailable {
             accountStore?.showToast("当前歌曲暂无无损音质")
             return
@@ -795,7 +800,7 @@ final class PlaybackEngine {
             let cached = original ? nil : await AudioCacheManager.shared.cachedFileURL(userId: user, trackKey: track.id, streamId: result.streamId)
             guard !Task.isCancelled, let url = cached ?? (try? api.audioURL(track: track, streamId: result.streamId,
                 ticket: result.audioTicket, originalQuality: original)) else { return }
-            await self?.stage(url, offset: result.lyricOffsetMs ?? 0, original: result.originalAvailable ?? false, analysis: result.analysis)
+            await self?.stage(url, offset: result.lyricOffsetMs ?? 0, original: result.originalAvailable ?? false, analysis: original ? nil : result.analysis)
         }
     }
 
@@ -851,7 +856,7 @@ final class PlaybackEngine {
             if let ms = response.durationMs, ms > 0 {
                 duration = Double(ms) / 1000.0
             }
-            profile = response.analysis
+            profile = wantOriginal ? nil : response.analysis
             sourceOffsetMs = response.lyricOffsetMs ?? 0
             updateActiveLyric()
             originalAvailable = response.originalAvailable ?? wantOriginal

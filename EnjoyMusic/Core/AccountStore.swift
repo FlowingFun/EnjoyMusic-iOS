@@ -420,6 +420,18 @@ final class AccountStore {
         showToast("已创建歌单「\(trimmed)」")
     }
 
+    func chooseCover(_ track: String?, playlist id: String) async {
+        do {
+            try await commitSection(key: "library", buildNext: { [self] in
+                var next = library
+                if let index = next.playlists.firstIndex(where: { $0.id == id }) {
+                    next.playlists[index].coverTrack = track
+                }
+                return next
+            }, applyLocal: { [self] next in library = next })
+        } catch { showToast(error.localizedDescription) }
+    }
+
     func renamePlaylist(id: String, name: String) async throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 40 else {
@@ -480,6 +492,7 @@ final class AccountStore {
                 var next = library
                 if let idx = next.playlists.firstIndex(where: { $0.id == playlistId }) {
                     next.playlists[idx].tracks.removeAll { $0.id == track.id }
+                    if next.playlists[idx].coverTrack == track.id { next.playlists[idx].coverTrack = nil }
                 }
                 return next
             }, applyLocal: { [self] next in

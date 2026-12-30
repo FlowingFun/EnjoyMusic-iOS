@@ -416,6 +416,13 @@ struct SavedCollection: Codable, Identifiable, Equatable, Hashable, Sendable {
 }
 
 struct UserPlaylist: Codable, Identifiable, Equatable, Hashable, Sendable {
+    var coverTrack: String? = nil
+    var coverSong: Track? {
+        if let coverTrack, let choice = tracks.first(where: { $0.id == coverTrack }), choice.resolvedCoverURL != nil {
+            return choice
+        }
+        return tracks.first { $0.resolvedCoverURL != nil }
+    }
     let id: String
     var name: String
     var tracks: [Track]
