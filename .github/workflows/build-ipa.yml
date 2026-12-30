@@ -7,6 +7,10 @@ on:
         description: "App marketing version (e.g. 1.0.0)"
         required: true
         default: "1.1.69"
+      mac_only:
+        description: "Publish a standalone Mac release and leave the iOS release unchanged"
+        type: boolean
+        default: false
       build_number:
         description: "Build number (leave empty to auto-generate)"
         required: false
@@ -16,11 +20,12 @@ on:
       - main
 
 concurrency:
-  group: build-ipa-${{ github.event.inputs.version || '1.1.69' }}
+  group: build-${{ inputs.mac_only && 'mac' || 'ipa' }}-${{ github.event.inputs.version || '1.1.69' }}
   cancel-in-progress: true
 
 jobs:
   build-ipa:
+    if: ${{ !inputs.mac_only }}
     runs-on: macos-26-intel
     permissions:
       contents: write
@@ -116,7 +121,17 @@ jobs:
           path: build/EnjoyMusic-Mac.dmg
           retention-days: 14
           if-no-files-found: error
+      - name: Publish standalone Mac release
+        if: inputs.mac_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "mac-v$VERSION" build/EnjoyMusic-Mac.dmg \
+            --target "$GITHUB_SHA" --latest=false --title "轻柠音乐 Mac $VERSION" \
+            --notes "Mac Catalyst 通用安装包，支持 Apple 芯片和 Intel。包含悬浮玻璃侧栏、方形专辑封面和桌面播放条。沿用本机的服务器设置，首次使用请在登录页配置服务器。采用临时签名，未经 Apple 公证。"
       - name: Add DMG to the same release as the IPA
+        if: ${{ !inputs.mac_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.event.inputs.version || '1.1.69' }}

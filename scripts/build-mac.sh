@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${1:?marketing version required}"
 number="${2:?build number required}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$number" =~ ^[0-9]+$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$number" =~ ^[0-9]+$ ]] || exit 2
 out="$PWD/build"
 mkdir -p "$out"
 work=$(mktemp -d "$out/mac.XXXXXXXX")
@@ -18,6 +18,8 @@ lipo "$bin" -verify_arch arm64 x86_64
 lipo -archs "$bin"
 plist="$app/Contents/Info.plist"
 test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
+test "$(plutil -extract CFBundleVersion raw "$plist")" = "$number"
+test -z "$(plutil -extract EnjoyMusicAPIBaseURL raw "$plist")"
 plutil -extract LSMinimumSystemVersion raw "$plist" || xcrun vtool -show-build "$bin"
 # Ad-hoc distribution for local testing. No private server URL or signing credentials.
 codesign --force --sign - --timestamp=none "$app"
