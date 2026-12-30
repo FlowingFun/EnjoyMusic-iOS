@@ -20,10 +20,47 @@ struct PlayerBackdrop: View {
     let lyrics: Bool
 
     var body: some View {
-        // Use the same sleeve as the foreground. Avoid another network request
-        // while the playback engine is already fetching this cover.
-        PosterBackground(cover: player.stageArtwork,
-                         placement: lyrics ? .lyrics : (immersive ? .immersive : .classic))
+        if immersive {
+            SleeveGradient(cover: player.stageArtwork, lyrics: lyrics)
+        } else {
+            PosterBackground(cover: player.stageArtwork, placement: lyrics ? .lyrics : .classic)
+        }
+    }
+}
+
+private struct SleeveGradient: View {
+    let cover: UIImage?
+    let lyrics: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var colors = ArtworkStore.SleeveColors.fallback
+
+    var body: some View {
+        let shade = Color(.sRGB, red: 7.0/255, green: 12.0/255, blue: 24.0/255)
+        let strong = contrast == .increased
+        let full = lyrics || strong
+        LinearGradient(stops: [
+            .init(color: colors.edge, location: 0.32),
+            .init(color: colors.body, location: 0.80)
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        .animation(reduced ? nil : .easeInOut(duration: 1.1), value: colors)
+        .overlay {
+            LinearGradient(stops: [
+                .init(color: shade.opacity(full ? 0.62 : 0), location: 0.32),
+                .init(color: shade.opacity(full ? 0.66 : 0.46), location: 0.55),
+                .init(color: shade.opacity(0.75), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .overlay(opaque ? shade : Color.clear)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: cover) {
+            guard let cover else { colors = .fallback; return }
+            let next = await ArtworkStore.shared.sleeveColors(cover)
+            guard !Task.isCancelled else { return }
+            colors = next
+        }
     }
 }
 

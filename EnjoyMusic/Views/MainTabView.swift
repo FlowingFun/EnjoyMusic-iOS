@@ -81,6 +81,7 @@ struct MainTabView: View {
                 )
                 .environment(account)
                 .environment(player)
+                .environment(\.colorScheme, account.playerAppearance == .immersive ? .dark : colorScheme)
                 .transition(.asymmetric(
                     insertion: reduceMotion ? .opacity : .move(edge: .bottom),
                     removal: .identity

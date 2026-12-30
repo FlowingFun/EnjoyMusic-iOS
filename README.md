@@ -74,4 +74,4 @@ open build/platforms/Listening.xcodeproj
 
 ### Mac Catalyst
 
-推送 main 时，发布工作流会将通用版 `EnjoyMusic-Mac.dmg` 与 iOS 安装包放到同一 Release。支持 Apple 芯片和 Intel。将应用拖入「应用程序」，在登录页的服务器设置中填写自己的服务地址。当前使用临时签名，未通过 Apple 公证，适合自行测试。在本机可用 `bash scripts/build-mac.sh 1.1.67 1` 构建。
+推送 main 时，发布工作流会将通用版 `EnjoyMusic-Mac.dmg` 与 iOS 安装包放到同一 Release。支持 Apple 芯片和 Intel。将应用拖入「应用程序」，在登录页的服务器设置中填写自己的服务地址。当前使用临时签名，未通过 Apple 公证，适合自行测试。在本机可用 `bash scripts/build-mac.sh 1.1.68 1` 构建。

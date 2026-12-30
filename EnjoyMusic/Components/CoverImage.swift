@@ -45,23 +45,50 @@ actor ArtworkStore {
     private lazy var blurContext = CIContext(options: [.cacheIntermediates: false])
     private weak var posterSource: UIImage?
     private var lastPoster: UIImage?
-    private var lastPlayerPoster: UIImage?
+
+    struct SleeveColors: Sendable, Equatable {
+        let edge: Color
+        let body: Color
+        static let fallback = SleeveColors(edge: Color(red: 0.30, green: 0.34, blue: 0.40),
+                                           body: Color(red: 0.13, green: 0.16, blue: 0.21))
+    }
+
+    // One 8 × 8 sample of the already decoded sleeve, off the main actor.
+    func sleeveColors(_ image: UIImage) -> SleeveColors {
+        guard let bitmap = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8,
+                                      bytesPerRow: 32, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                          CGBitmapInfo.byteOrder32Big.rawValue),
+              let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return .fallback }
+        context.interpolationQuality = .high
+        context.draw(bitmap, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        func sample(_ rows: Range<Int>) -> Color {
+            var sum = [Double](repeating: 0, count: 3)
+            var alpha = 0.0
+            for i in (rows.lowerBound * 8)..<(rows.upperBound * 8) {
+                for c in 0..<3 { sum[c] += Double(bytes[i * 4 + c]) }
+                alpha += Double(bytes[i * 4 + 3])
+            }
+            guard alpha > 0 else { return SleeveColors.fallback.body }
+            let mid = sum.reduce(0, +) / (3 * alpha)
+            let rgb = sum.map { min(1, max(0, mid + 1.75 * ($0 / alpha - mid))) }
+            return Color(.sRGB, red: rgb[0], green: rgb[1], blue: rgb[2])
+        }
+        return SleeveColors(edge: sample(6..<8), body: sample(1..<5))
+    }
 
     // Blur once on the artwork actor. Keep a tiny output and share it across panels.
-    func blurredPoster(_ cover: UIImage, immersive: Bool = false) -> UIImage? {
-        if posterSource !== cover {
-            posterSource = cover
-            lastPoster = nil
-            lastPlayerPoster = nil
-        }
-        if let cached = immersive ? lastPlayerPoster : lastPoster { return cached }
+    func blurredPoster(_ cover: UIImage) -> UIImage? {
+        if posterSource === cover { return lastPoster }
         guard let bitmap = cover.cgImage else { return nil }
         let scale = 144 / CGFloat(max(bitmap.width, bitmap.height))
         let input = CIImage(cgImage: bitmap).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let output = input.clampedToExtent().applyingGaussianBlur(sigma: immersive ? 4.2 : 6.5).cropped(to: input.extent)
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: 6.5).cropped(to: input.extent)
         guard let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
         let image = UIImage(cgImage: result)
-        if immersive { lastPlayerPoster = image } else { lastPoster = image }
+        posterSource = cover
+        lastPoster = image
         return image
     }
 
@@ -294,7 +321,7 @@ struct PosterBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @State private var poster: UIImage?
 
-    enum Placement { case panel, immersive, classic, lyrics }
+    enum Placement { case panel, classic, lyrics }
 
     var cover: UIImage? = nil
     var url: URL? = nil
@@ -304,12 +331,10 @@ struct PosterBackground: View {
         let cover: UIImage?
         let url: URL?
         let opaque: Bool
-        let immersive: Bool
     }
 
     var body: some View {
-        let immersive = placement == .immersive
-        let source = Source(cover: cover, url: url, opaque: opaque, immersive: immersive)
+        let source = Source(cover: cover, url: url, opaque: opaque)
         let paper = EnjoyTheme.pageBase(for: scheme)
         let darkness = scheme == .dark
         let stronger = contrast == .increased
@@ -319,38 +344,11 @@ struct PosterBackground: View {
         ZStack {
             EnjoyTheme.cardSurface(for: scheme)
             if !opaque && (placement != .panel || poster != nil) {
-                GeometryReader { proxy in
-                    let size = proxy.size
-                    // On the full-bleed player show the *whole* blurred sleeve
-                    // behind the controls, including its midtones and highlights.
-                    let lower = placement == .immersive && size.height > size.width
-                    let height = lower ? max(size.width, size.height * 0.64) : size.height
-                    ArtworkDissolve(image: poster, duration: placement == .panel ? 0.36 : 1.1) {
-                        EnjoyTheme.cardSurface(for: scheme)
-                    }
-                        .frame(width: size.width, height: height)
-                        .clipped()
-                        .saturation(placement == .panel ? 1.24 : 1.40)
-                        .mask {
-                            // The same blurred image expands behind the lyrics.
-                            // Keep its mask in place so the upper edge fades smoothly.
-                            LinearGradient(stops: [
-                                .init(color: .black.opacity(lower ? 0 : 1), location: 0),
-                                .init(color: .black, location: 0.13)
-                            ], startPoint: .top, endPoint: .bottom)
-                        }
-                        .frame(width: size.width, height: size.height, alignment: .bottom)
+                ArtworkDissolve(image: poster, duration: placement == .panel ? 0.36 : 1.1) {
+                    EnjoyTheme.cardSurface(for: scheme)
                 }
-                if immersive {
-                    // Keep contrast under the title and let more of the sleeve through at the controls.
-                    let tint = (darkness ? 0.45 : 0.53) + extra
-                    LinearGradient(stops: [
-                        .init(color: paper.opacity(tint - 0.09), location: 0),
-                        .init(color: paper.opacity(tint), location: 0.55),
-                        .init(color: paper.opacity(tint + 0.02), location: 0.69),
-                        .init(color: paper.opacity(tint - 0.09), location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                } else if placement == .panel {
+                .saturation(placement == .panel ? 1.24 : 1.40)
+                if placement == .panel {
                     LinearGradient(colors: [
                         paper.opacity((darkness ? 0.54 : 0.58) + extra),
                         paper.opacity((darkness ? 0.68 : 0.74) + extra)
@@ -374,7 +372,7 @@ struct PosterBackground: View {
             guard !Task.isCancelled else { return }
             let next: UIImage?
             if let image {
-                next = await ArtworkStore.shared.blurredPoster(image, immersive: source.immersive)
+                next = await ArtworkStore.shared.blurredPoster(image)
             } else {
                 next = nil
             }
