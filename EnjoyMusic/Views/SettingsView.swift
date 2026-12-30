@@ -43,46 +43,9 @@ struct SettingsView: View {
             GeometryReader { bounds in
                 let compact = bounds.size.width < 365 || typeSize > .xLarge
                 ScrollView(showsIndicators: false) {
-                    #if targetEnvironment(macCatalyst)
-                    VStack(alignment: .leading, spacing: 24) {
-                        heading
-                        if bounds.size.width >= 910 && typeSize <= .xLarge {
-                            HStack(alignment: .top, spacing: 0) {
-                                VStack(spacing: 24) {
-                                    accountSection(showRecord: false)
-                                    appearanceSection(stacked: false)
-                                    cacheSection
-                                }
-                                VStack(spacing: 24) {
-                                    playbackSection
-                                    updatesSection
-                                    logoutSection
-                                }
-                            }
-                        } else {
-                            accountSection(showRecord: false)
-                            appearanceSection(stacked: compact)
-                            playbackSection
-                            cacheSection
-                            updatesSection
-                            logoutSection
-                        }
-                    }
-                    .frame(maxWidth: bounds.size.width >= 910 && typeSize <= .xLarge ? 1200 : 750)
-                    #else
-                    VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-                        heading
-                        accountSection(showRecord: !compact)
-                        appearanceSection(stacked: compact)
-                        playbackSection
-                        cacheSection
-                        updatesSection
-                        logoutSection
-                    }
-                    .frame(maxWidth: 620)
-                    #endif
-                    .frame(maxWidth: .infinity)
-                    .playerClearance()
+                    settingsBody(width: bounds.size.width, compact: compact)
+                        .frame(maxWidth: .infinity)
+                        .playerClearance()
                 }
             }
         }
@@ -98,6 +61,49 @@ struct SettingsView: View {
         .sheet(item: $panel) { selection in
             settingsPanel(selection)
         }
+    }
+
+    @ViewBuilder
+    private func settingsBody(width: CGFloat, compact: Bool) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let wide = width >= 910 && typeSize <= .xLarge
+        VStack(alignment: .leading, spacing: 24) {
+            heading
+            if wide {
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(spacing: 24) {
+                        accountSection(showRecord: false)
+                        appearanceSection(stacked: false)
+                        cacheSection
+                    }
+                    VStack(spacing: 24) {
+                        playbackSection
+                        updatesSection
+                        logoutSection
+                    }
+                }
+            } else {
+                accountSection(showRecord: false)
+                appearanceSection(stacked: compact)
+                playbackSection
+                cacheSection
+                updatesSection
+                logoutSection
+            }
+        }
+        .frame(maxWidth: wide ? 1200 : 750)
+        #else
+        VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+            heading
+            accountSection(showRecord: !compact)
+            appearanceSection(stacked: compact)
+            playbackSection
+            cacheSection
+            updatesSection
+            logoutSection
+        }
+        .frame(maxWidth: 620)
+        #endif
     }
 
     @ViewBuilder

@@ -241,7 +241,11 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14, side: side,
                                            requestPixels: ArtworkSizing.recentPixels).padding(.bottom, 4)
+                                #if targetEnvironment(macCatalyst)
+                                Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                                #else
                                 Text(track.title).font(EnjoyType.caption).lineLimit(1)
+                                #endif
                                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(width: side, alignment: .leading)
@@ -249,8 +253,13 @@ struct HomeView: View {
                         .buttonStyle(EnjoyPressStyle())
                     }
                 }
+                #if !targetEnvironment(macCatalyst)
                 .padding(.horizontal, EnjoyLayout.margin)
+                #endif
             }
+            #if targetEnvironment(macCatalyst)
+            .padding(.horizontal, EnjoyLayout.margin)
+            #endif
         }
     }
 
@@ -590,7 +599,7 @@ private extension HomeView {
     func desktopTile(_ width: CGFloat) -> CGFloat {
         let usable = max(1, width - 2 * EnjoyLayout.margin)
         let count = max(2, floor((usable + 12) / 158))
-        return floor((usable + 12) / count) - 12
+        return (usable + 12) / count - 12
     }
 
     @ViewBuilder func desktopSpotlight(_ albums: [FeaturedAlbum], height: CGFloat) -> some View {
@@ -600,30 +609,20 @@ private extension HomeView {
             let url = URL(string: album.coverUrl)
             ZStack(alignment: .leading) {
                 Button { open(album) } label: {
-                    HStack(spacing: 0) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("精选专辑").font(.system(size: 14, weight: .medium)).tracking(2).opacity(0.85)
+                    GeometryReader { geometry in
+                        DesktopBackdrop(url: url, size: geometry.size).id(url)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("精选专辑").font(.system(size: 14, weight: .medium)).tracking(2).opacity(0.86)
                             Spacer(minLength: 0)
-                            Text(album.name).font(.system(size: height > 245 ? 38 : 27, weight: .bold))
-                                .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
-                            Text(album.artist).font(.system(size: 18)).lineLimit(1).opacity(0.85)
-                            Spacer(minLength: 36)
+                            Text(album.name).font(.system(size: height > 245 ? 36 : 27, weight: .semibold))
+                                .lineLimit(2).minimumScaleFactor(0.72).multilineTextAlignment(.leading)
+                            Text(album.artist).font(.system(size: 18)).lineLimit(1).opacity(0.9)
+                            Spacer(minLength: 38)
                         }
-                        .padding(.horizontal, 34).padding(.vertical, 30)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        CoverImage(url: url, cornerRadius: 0, side: height, requestPixels: 500)
-                            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.34)],
-                                                 startPoint: .leading, endPoint: .trailing))
+                        .padding(.leading, 34).padding(.vertical, 27)
+                        .frame(width: geometry.size.width * 0.54, height: height, alignment: .leading)
                     }
                     .frame(height: height)
-                    .background {
-                        GeometryReader { proxy in
-                            CoverImage(url: url, cornerRadius: 0, side: proxy.size.width, requestPixels: 500)
-                                .frame(height: height).blur(radius: 36)
-                                .overlay(LinearGradient(colors: [.black.opacity(0.58), .black.opacity(0.06)],
-                                                        startPoint: .leading, endPoint: .trailing))
-                        }
-                    }
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .contentShape(Rectangle())
                 }.buttonStyle(HeroPress(radius: 20)).help("查看专辑 · \(album.name)")
@@ -644,6 +643,50 @@ private extension HomeView {
             }
             .frame(height: height).foregroundStyle(.white)
             .padding(.horizontal, EnjoyLayout.margin).padding(.top, 28)
+        }
+    }
+}
+
+// The sleeve itself is the only image layer. Sample the same decoded bitmap
+// for the title area and fade its inner edge without enlarging a second copy.
+private struct DesktopBackdrop: View {
+    let url: URL?
+    let size: CGSize
+    @State private var sleeve: UIImage?
+    @State private var colors = ArtworkStore.SleeveColors.fallback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            LinearGradient(colors: [colors.edge, colors.body], startPoint: .topLeading, endPoint: .bottomTrailing)
+            if let sleeve {
+                Image(uiImage: sleeve).resizable().scaledToFill()
+                    .frame(width: size.width * 0.66, height: size.height)
+                    .clipped()
+                    .mask(LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.45)
+                    ], startPoint: .leading, endPoint: .trailing))
+            }
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.58), location: 0),
+                .init(color: .black.opacity(0.55), location: 0.42),
+                .init(color: .clear, location: 0.73)
+            ], startPoint: .leading, endPoint: .trailing)
+        }
+        .frame(width: size.width, height: size.height)
+        .accessibilityHidden(true)
+        .task(id: url) {
+            guard let url, let image = await ArtworkStore.shared.image(url) else {
+                if !Task.isCancelled { sleeve = nil; colors = .fallback }
+                return
+            }
+            let palette = await ArtworkStore.shared.sleeveColors(image)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                sleeve = image
+                colors = palette
+            }
         }
     }
 }
