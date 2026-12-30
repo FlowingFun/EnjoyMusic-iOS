@@ -51,14 +51,19 @@ struct LoginView: View {
             #if targetEnvironment(macCatalyst)
             HStack(spacing: 0) {
                 LoginArtwork(artwork: $loginCover, statusHeight: 0, formDepth: 0, initialAlbum: initialAlbum)
-                    .frame(width: max(1, geo.size.width * 0.51), height: geo.size.height)
-                    .clipped()
+                    .frame(width: max(1, geo.size.width * 0.5), height: max(1, geo.size.height - 32))
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .padding(.leading, 16)
                     .onTapGesture { focus = nil }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 38) {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("轻柠音乐").font(.system(size: 34, weight: .semibold))
-                            Text("听见自己").font(.title3).foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
+                                    .frame(width: 35, height: 35).foregroundStyle(accent)
+                                Text("轻柠音乐").font(.system(size: 28, weight: .semibold))
+                            }
+                            Text("听见自己").font(.system(size: 16)).tracking(3).foregroundStyle(.secondary).padding(.leading, 47)
                         }
                         loginForm
                     }

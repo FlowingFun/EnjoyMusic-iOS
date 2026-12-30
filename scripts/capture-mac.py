@@ -15,6 +15,7 @@ if sys.argv[1]=='prepare':
                     scene.sizeRestrictions?.minimumSize = size
                     scene.sizeRestrictions?.maximumSize = size
                     try? await Task.sleep(for: .milliseconds(screen == "login-server" ? 3000 : 2100))
+                    print("Reduce transparency", UIAccessibility.isReduceTransparencyEnabled)
                     let fmt = UIGraphicsImageRendererFormat()
                     fmt.scale = 1
                     let image = UIGraphicsImageRenderer(bounds: win.bounds, format: fmt).image { canvas in
@@ -55,13 +56,18 @@ if sys.argv[1]=='prepare':
     s=s.replace('let size = CGSize(width: width,', 'let size = screen.hasSuffix("-panel") ? CGSize(width: 590, height: 700) : CGSize(width: width,')
     app.write_text(s)
     main=Path('EnjoyMusic/Views/MainTabView.swift')
-    main.write_text(main.read_text().replace('#if DEBUG && targetEnvironment(simulator)', '#if DEBUG'))
+    main.write_text(main.read_text().replace("@State private var queueOpen = false", '@State private var queueOpen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "home-inspector"').replace('#if DEBUG && targetEnvironment(simulator)', '#if DEBUG'))
     player=Path('EnjoyMusic/Views/PlayerView.swift')
     player.write_text(player.read_text().replace('if scene == "queue" { panel = .queue }','if scene == "queue" { panel = .queue }\n            if scene == "devices" { panel = .devices }'))
+    settings=Path("EnjoyMusic/Views/SettingsView.swift")
+    settings.write_text(settings.read_text()
+        .replace('managingAccount = screen == "settings-account"', 'managingAccount = true')
+        .replace('.defaultScrollAnchor(ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.hasPrefix("settings-bottom") == true ? .bottom : .top)', '.defaultScrollAnchor(.top)')
+        .replace("@State private var section = 0", '@State private var section = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "settings-bottom" ? 2 : 0'))
     sys.exit()
 exe=Path('DerivedData/Build/Products/Debug-maccatalyst/EnjoyMusic.app/Contents/MacOS/EnjoyMusic').resolve()
 screen_dir=Path('screens').resolve()
-for case in 'home explore library-light settings immersive lyrics login artist album playlist classic settings-bottom search-dark report home-dark home-small queue-panel devices-panel more-panel server-panel quality-panel'.split():
+for case in 'home home-inspector home-long explore library-light settings immersive instrumental lyrics login artist album playlist classic settings-bottom search-dark report home-dark home-small queue-panel devices-panel more-panel server-panel quality-panel'.split():
     out=screen_dir/(case+'.jpg')
     env=dict(os.environ,GALLERY_SCREEN=case,CAPTURE_OUT=str(out))
     with open('gallery-output','w') as log:

@@ -104,6 +104,13 @@ struct ListeningReportView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 36)
                     } else {
+                        #if targetEnvironment(macCatalyst)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 344), spacing: 34)], spacing: 10) {
+                            ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
+                                desktopRank(item, rank: idx + 1, peak: peak)
+                            }
+                        }.padding(.horizontal, EnjoyLayout.margin)
+                        #else
                         LazyVStack(spacing: 0) {
                             ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
                                 HStack(spacing: 12) {
@@ -141,6 +148,7 @@ struct ListeningReportView: View {
                             }
                         }
                         .padding(.horizontal, EnjoyLayout.margin)
+                        #endif
                     }
 
                     // Controls
@@ -181,6 +189,27 @@ struct ListeningReportView: View {
             .foregroundStyle(rank <= 3 ? account.accentPreset.color(for: scheme) : EnjoyTheme.secondaryInk(scheme))
             .frame(minWidth: 30)
     }
+
+    #if targetEnvironment(macCatalyst)
+    private func desktopRank(_ item: ListeningRank, rank: Int, peak: Int64) -> some View {
+        HStack(spacing: 14) {
+            rankNumber(rank)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.name).font(EnjoyType.title).lineLimit(1)
+                    if !item.artist.isEmpty {
+                        Text(item.artist).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Text("\(item.plays) 次").font(.caption).foregroundStyle(.secondary).fixedSize()
+                    Text(Self.duration(item.ms)).font(EnjoyType.counter).fixedSize()
+                }
+                ProgressView(value: Double(max(0, item.ms)), total: Double(peak))
+                    .tint(account.accentPreset.swatchColor).accessibilityHidden(true)
+            }
+        }.padding(.vertical, 8).accessibilityElement(children: .combine)
+    }
+    #endif
 
     private func reportCard(_ r: ListeningReportResponse) -> some View {
         VStack(alignment: .leading, spacing: 18) {

@@ -82,7 +82,22 @@ final class PlaybackEngine {
             if outgoing == nil { player?.volume = outputGain }
         }
     }
-    private var outputGain: Float { normalize ? (profile?.gain ?? 1) : 1 }
+    #if targetEnvironment(macCatalyst)
+    var macVolume: Float = min(1, max(0, UserDefaults.standard.object(forKey: "macVolume") as? Float ?? 1)) {
+        didSet {
+            UserDefaults.standard.set(macVolume, forKey: "macVolume")
+            if outgoing == nil { player?.volume = outputGain }
+        }
+    }
+    #endif
+    private var outputGain: Float {
+        let gain: Float = normalize ? (profile?.gain ?? 1) : 1
+        #if targetEnvironment(macCatalyst)
+        return gain * macVolume
+        #else
+        return gain
+        #endif
+    }
     var networkLabel: String { offline ? "离线" : constrained ? "低数据模式" : expensive ? "蜂窝或热点" : "常规网络" }
     private func wantsOriginal(_ track: Track) -> Bool {
         !offline && !constrained && access?.original != false && (expensive ? cellularLossless : wifiLossless)
@@ -779,8 +794,12 @@ final class PlaybackEngine {
     }
 
     private func beginBlend(_ from: AVPlayer, into to: AVPlayer, seconds: Double) {
+        #if targetEnvironment(macCatalyst)
+        let originalGain = macVolume > 0 ? from.volume / macVolume : 1
+        #else
         let originalGain = from.volume
         let incomingGain = outputGain
+        #endif
         outgoing = from
         to.volume = 0
         fadeTask = Task { [weak self] in
@@ -794,8 +813,13 @@ final class PlaybackEngine {
                     continue
                 }
                 let (old, new) = MixTiming.levels(progress / seconds)
+                #if targetEnvironment(macCatalyst)
+                from.volume = old * originalGain * (self?.macVolume ?? 0)
+                to.volume = new * (self?.outputGain ?? 0)
+                #else
                 from.volume = old * originalGain
                 to.volume = new * incomingGain
+                #endif
                 try? await Task.sleep(for: .milliseconds(32))
             }
             if !Task.isCancelled { self?.endBlend() }

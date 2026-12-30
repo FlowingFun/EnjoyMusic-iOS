@@ -20,14 +20,60 @@ struct PlayerBackdrop: View {
     let lyrics: Bool
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        DesktopPosterStage(immersive: immersive, cover: player.stageArtwork).id(immersive)
+        #else
         if immersive {
             SleeveGradient(cover: player.stageArtwork, lyrics: lyrics)
         } else {
             PosterBackground(cover: player.stageArtwork, placement: lyrics ? .lyrics : .classic)
         }
+        #endif
     }
 }
 
+#if targetEnvironment(macCatalyst)
+private struct DesktopPosterStage: View {
+    let immersive: Bool
+    let cover: UIImage?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var poster: UIImage?
+
+    var body: some View {
+        let dark = scheme == .dark
+        let shade = dark ? Color(red: 0.025, green: 0.04, blue: 0.065) : Color.white
+        let strong = contrast == .increased
+        ZStack {
+            // The surface is fully opaque, even with Reduce Transparency.
+            EnjoyTheme.cardSurface(for: scheme)
+            ArtworkDissolve(image: poster, duration: 0.55) {
+                EnjoyTheme.cardSurface(for: scheme)
+            }
+            .saturation(1.18)
+            LinearGradient(stops: [
+                .init(color: shade.opacity(dark ? 0.18 : 0.32), location: 0),
+                .init(color: shade.opacity(dark ? 0.30 : 0.44), location: 0.38),
+                .init(color: shade.opacity(dark ? 0.55 : 0.66), location: 0.66),
+                .init(color: shade.opacity(dark ? 0.44 : 0.60), location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [.clear, shade.opacity(dark ? 0.48 : 0.58)],
+                           startPoint: UnitPoint(x: 0.5, y: 0.42), endPoint: .bottom)
+            if strong { shade.opacity(0.25) }
+        }
+        .task(id: cover) {
+            guard let cover else { poster = nil; return }
+            let image: UIImage?
+            if immersive { image = await ArtworkStore.shared.desktopBackdrop(cover) }
+            else { image = await ArtworkStore.shared.blurredPoster(cover) }
+            guard !Task.isCancelled else { return }
+            poster = image
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+#else
 private struct SleeveGradient: View {
     let cover: UIImage?
     let lyrics: Bool
@@ -63,6 +109,8 @@ private struct SleeveGradient: View {
         }
     }
 }
+
+#endif
 
 // MARK: - 440ms Crossfading Cover Artwork (1:1 with frontend/artwork-motion.js)
 
@@ -235,7 +283,7 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             #if targetEnvironment(macCatalyst)
-            Color.clear.frame(height: 14)
+            Color.clear.frame(height: 20)
             #else
             Capsule()
                 .fill(.primary.opacity(0.26))
@@ -255,7 +303,11 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
                 cover: cover ?? (coverURL == nil ? player?.currentCoverImage : nil),
                 url: coverURL ?? (cover == nil ? player?.currentTrack?.thumbnailCoverURL : nil)
             )
+            #if targetEnvironment(macCatalyst)
+            .opacity(0.45)
+            #else
             .opacity(0.91)
+            #endif
         }
         .presentationDetents([.custom(PanelHeight.self), .large])
         .presentationContentInteraction(.scrolls)
@@ -446,123 +498,153 @@ struct PanelConfirmation: View {
 // MARK: - In-Player Frosted Glass Sheets (Queue, Quality, More Menu)
 
 struct PlayerQueueSheet: View {
+    let onClose: () -> Void
+
+    var body: some View {
+        PlayerFrostedSheetContainer(onClose: onClose) {
+            PlaybackQueueContent(onClose: onClose)
+        }
+    }
+}
+
+// The inspector and full-screen sheet share the live playback order, including
+// shuffle, row removal, drag reordering and the current track indicator.
+struct PlaybackQueueContent: View {
     @State private var dragKey = UUID().uuidString
     @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 60
     @Environment(PlaybackEngine.self) private var player
     let onClose: () -> Void
 
     var body: some View {
-        PlayerFrostedSheetContainer(onClose: onClose) {
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Text("播放队列")
-                        .font(EnjoyType.section)
-                        .foregroundStyle(.primary)
-                    Text("\(player.queue.count)")
-                        .font(EnjoyType.counter)
-                        .foregroundStyle(.primary.opacity(0.74))
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text("播放队列")
+                    .font(EnjoyType.section).lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(.primary)
+                Text("\(player.queue.count)")
+                    .font(EnjoyType.counter)
+                    .foregroundStyle(.primary.opacity(0.74))
 
-                    Button {
-                        player.cycleMode()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: player.playMode.symbolName)
-                                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                            Text(player.playMode.label)
-                                .font(EnjoyType.caption)
-                        }
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.primary.opacity(0.07), in: Capsule())
-                        .frame(minHeight: EnjoyLayout.buttonSide)
-                        .contentShape(Rectangle())
+                Button {
+                    player.cycleMode()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: player.playMode.symbolName)
+                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        #if !targetEnvironment(macCatalyst)
+                        Text(player.playMode.label)
+                            .font(EnjoyType.caption)
+                        #endif
                     }
-                    .buttonStyle(EnjoyPressStyle())
-
-                    Spacer()
-
-                    GlassDismissButton(action: onClose)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+                    .frame(minHeight: EnjoyLayout.buttonSide)
+                    .contentShape(Rectangle())
                 }
-                .padding(.leading, EnjoyLayout.margin)
-                .padding(.trailing, 8)
-                .padding(.bottom, 6)
+                .buttonStyle(EnjoyPressStyle())
+                .accessibilityLabel(player.playMode.label)
+                .help(player.playMode.label)
 
-                if player.queue.isEmpty {
-                    Text("队列里还没有歌曲")
-                        .font(.subheadline)
-                        .foregroundStyle(.primary.opacity(0.74))
-                        .padding(.vertical, 48)
-                } else {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(spacing: 2) {
-                                ForEach(player.queueIndices, id: \.self) { idx in
-                                    let item = player.queue[idx]
-                                    let isCurrent = idx == player.currentIndex
-                                    HStack(spacing: EnjoyLayout.rowGap) {
-                                        Button {
-                                            player.playFromQueue(index: idx)
-                                        } label: {
-                                            HStack(spacing: EnjoyLayout.rowGap) {
-                                                CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10, side: EnjoyLayout.buttonSide)
-                                                VStack(alignment: .leading, spacing: 3) {
-                                                    Text(item.title)
-                                                        .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))
-                                                        .foregroundStyle(.primary)
-                                                        .lineLimit(1)
-                                                    Text(item.artist)
-                                                        .font(EnjoyType.metadata)
-                                                        .foregroundStyle(.primary.opacity(0.74))
-                                                        .lineLimit(1)
-                                                }
+                Spacer()
+
+                GlassDismissButton(action: onClose)
+            }
+            .padding(.leading, EnjoyLayout.margin)
+            .padding(.trailing, 8)
+            .padding(.bottom, 6)
+
+            if player.queue.isEmpty {
+                Text("队列里还没有歌曲")
+                    .font(.subheadline)
+                    .foregroundStyle(.primary.opacity(0.74))
+                    .padding(.vertical, 48)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(player.queueIndices, id: \.self) { idx in
+                                let item = player.queue[idx]
+                                let isCurrent = idx == player.currentIndex
+                                HStack(spacing: EnjoyLayout.rowGap) {
+                                    Button {
+                                        player.playFromQueue(index: idx)
+                                    } label: {
+                                        HStack(spacing: EnjoyLayout.rowGap) {
+                                            CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10, side: EnjoyLayout.buttonSide)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(item.title)
+                                                    .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                                Text(item.artist)
+                                                    .font(EnjoyType.metadata)
+                                                    .foregroundStyle(.primary.opacity(0.74))
+                                                    .lineLimit(1)
                                             }
-                                            .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
-                                            .contentShape(Rectangle())
                                         }
-                                        .buttonStyle(EnjoyPressStyle())
-                                        .accessibilityAddTraits(isCurrent ? .isSelected : [])
-                                        if isCurrent && (player.isPlaying || player.isLoading) {
+                                        .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(EnjoyPressStyle())
+                                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                                    #if targetEnvironment(macCatalyst)
+                                    Text(item.formattedDuration).font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary).fixedSize()
+                                    #endif
+                                    if isCurrent {
+                                        if player.isPlaying || player.isLoading {
                                             AudioWaveView(color: .primary, height: 14)
                                                 .frame(width: EnjoyLayout.buttonSide)
-                                        } else if !isCurrent {
-                                            Button {
-                                                player.removeFromQueue(at: idx)
-                                            } label: {
-                                                Image(systemName: "minus.circle")
-                                                    .enjoyIcon(.action)
-                                                    .foregroundStyle(.primary.opacity(0.74))
-                                                    .enjoyButtonTarget()
-                                                    .accessibilityLabel("从队列移除")
-                                            }
-                                            .buttonStyle(EnjoyPressStyle(compact: true))
                                         }
+                                        #if targetEnvironment(macCatalyst)
+                                        if !player.isPlaying && !player.isLoading {
+                                            Image(systemName: "pause.fill").font(.caption)
+                                                .frame(width: EnjoyLayout.buttonSide)
+                                                .foregroundStyle(.secondary).accessibilityHidden(true)
+                                        }
+                                        #endif
+                                    } else {
+                                        Button {
+                                            player.removeFromQueue(at: idx)
+                                        } label: {
+                                            Image(systemName: "minus.circle")
+                                                .enjoyIcon(.action)
+                                                .foregroundStyle(.primary.opacity(0.74))
+                                                .enjoyButtonTarget()
+                                                .accessibilityLabel("从队列移除")
+                                        }
+                                        .buttonStyle(EnjoyPressStyle(compact: true))
                                     }
-                                    .padding(.leading, 10)
-                                    .padding(.trailing, 4)
-                                    .frame(minHeight: rowHeight)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                            .fill(isCurrent ? Color.primary.opacity(0.09) : .clear)
-                                    )
-                                    .draggable(dragKey + ":" + String(idx))
-                                    .dropDestination(for: String.self) { items, _ in
-                                        guard let token = items.first, token.hasPrefix(dragKey + ":"),
-                                              let source = Int(token.dropFirst(dragKey.count + 1)) else { return false }
-                                        player.moveQueue(source, to: idx)
-                                        return true
-                                    }
-                                    .id(idx)
                                 }
+                                .padding(.leading, 10)
+                                .padding(.trailing, 4)
+                                .frame(minHeight: rowHeight)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                        .fill(isCurrent ? Color.primary.opacity(0.09) : .clear)
+                                )
+                                .draggable(dragKey + ":" + String(idx))
+                                .dropDestination(for: String.self) { items, _ in
+                                    guard let token = items.first, token.hasPrefix(dragKey + ":"),
+                                          let source = Int(token.dropFirst(dragKey.count + 1)) else { return false }
+                                    player.moveQueue(source, to: idx)
+                                    return true
+                                }
+                                .id(idx)
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 14)
                         }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .onChange(of: player.queueIndices, initial: true) {
-                            if player.queue.indices.contains(player.currentIndex) {
-                                proxy.scrollTo(player.currentIndex, anchor: .center)
-                            }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 14)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    #if targetEnvironment(macCatalyst)
+                    .onChange(of: player.currentIndex) { proxy.scrollTo(player.currentIndex, anchor: .center) }
+                    #endif
+                    .onChange(of: player.queueIndices, initial: true) {
+                        if player.queue.indices.contains(player.currentIndex) {
+                            proxy.scrollTo(player.currentIndex, anchor: .center)
                         }
                     }
                 }

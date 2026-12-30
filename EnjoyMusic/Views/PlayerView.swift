@@ -200,12 +200,12 @@ struct PlayerView: View {
     #if targetEnvironment(macCatalyst)
     private func desktopStage(_ track: Track, size: CGSize) -> some View {
         let split = !player.lyrics.isEmpty || player.isLoadingLyrics
-        let margin = max(24, min(96, size.width * 0.065))
-        let column = min(520, size.width * (split ? 0.38 : 0.58))
-        let artwork = max(96, min(column, size.height - 344))
+        let margin = max(26, min(116, size.width * 0.082))
+        let column = min(504, max(300, size.width * (split ? 0.355 : 0.54)))
+        let artwork = max(96, min(column, size.height - 330))
         return HStack(spacing: margin) {
-            VStack(spacing: 16) {
-                CrossfadeCoverArtwork(image: player.stageArtwork, cornerRadius: 16)
+            VStack(spacing: size.height < 700 ? 8 : 14) {
+                CrossfadeCoverArtwork(image: player.stageArtwork, cornerRadius: 18)
                     .frame(width: artwork, height: artwork)
                     .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
                     .padding(.bottom, 8)
@@ -220,8 +220,8 @@ struct PlayerView: View {
             .frame(width: column)
             if split {
                 fullLyricsView(inset: 6)
-                    .frame(maxWidth: 700)
-                    .padding(.vertical, 64)
+                    .frame(maxWidth: 620)
+                    .padding(.vertical, max(56, size.height * 0.1))
             }
         }
         .padding(.horizontal, margin)
@@ -641,7 +641,7 @@ struct PlayerView: View {
                 } else {
                     LazyVStack(alignment: .leading, spacing: 25) {
                         #if targetEnvironment(macCatalyst)
-                        Color.clear.containerRelativeFrame(.vertical) { height, _ in max(0, height * 0.32 - 54) }
+                        Color.clear.containerRelativeFrame(.vertical) { height, _ in max(0, height * lyricAnchor - 54) }
                         #else
                         Color.clear.frame(height: 18)
                         #endif
@@ -672,7 +672,7 @@ struct PlayerView: View {
                                     }
                                 }
                                     #if targetEnvironment(macCatalyst)
-                                    .font(.system(size: lyricSize * textScale * 1.28, weight: isCurrent ? .bold : .medium))
+                                    .font(.system(size: lyricSize * textScale * 1.32, weight: .semibold))
                                     #else
                                     .font(.system(size: lyricSize * textScale, weight: isCurrent ? .bold : .regular))
                                     #endif
@@ -695,7 +695,7 @@ struct PlayerView: View {
                             }
                             .id(idx)
                         }
-                        Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.68 }
+                        Color.clear.containerRelativeFrame(.vertical) { height, _ in height * (1 - lyricAnchor) }
                     }
                     .padding(.horizontal, inset)
                 }
@@ -740,17 +740,25 @@ struct PlayerView: View {
                     var initial = Transaction(animation: nil)
                     initial.disablesAnimations = true
                     withTransaction(initial) {
-                        proxy.scrollTo(player.activeLyricIndex, anchor: UnitPoint(x: 0.5, y: 0.32))
+                        proxy.scrollTo(player.activeLyricIndex, anchor: UnitPoint(x: 0.5, y: lyricAnchor))
                     }
                 }
             }
         }
     }
 
+    private var lyricAnchor: CGFloat {
+        #if targetEnvironment(macCatalyst)
+        return 0.46
+        #else
+        return 0.32
+        #endif
+    }
+
     private func centerLyric(_ index: Int, in proxy: ScrollViewProxy) {
         guard player.lyrics.indices.contains(index) else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
-            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.32))
+            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: lyricAnchor))
         }
     }
 
