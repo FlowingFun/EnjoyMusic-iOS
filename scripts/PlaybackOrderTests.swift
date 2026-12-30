@@ -8,7 +8,26 @@ enum PlaybackOrderTests {
               durationMs: 180000, rank: nil, catalog: nil)
     }
 
-    static func main() throws {
+    static func main() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let local = LocalQueue(folder: folder)
+        let revision = UUID()
+        let all = (0..<1500).map(track)
+        let q = QueueSectionData(tracks: all, index: 7, positionMs: 7000, mode: "shuffle", order: Array(all.indices.reversed()))
+        local.save(q, owner: "one", revision: revision, listChanged: true)
+        local.checkpoint(12100, revision: revision, index: 7)
+        let loaded = await local.restore(owner: "one")
+        precondition(loaded?.0.positionMs == 12100 && loaded?.0.order == q.order && loaded?.0.tracks == all)
+        let other = await local.restore(owner: "two")
+        precondition(other == nil)
+        local.checkpoint(99000, revision: UUID(), index: 7)
+        let stale = await local.restore(owner: "one")
+        precondition(stale?.0.positionMs == 7000)
+        let payload = try JSONEncoder().encode(QueueOffer(q))
+        precondition(!String(decoding: payload, as: UTF8.self).contains("title"))
+        let bytes = try Data(contentsOf: folder.appendingPathComponent("progress")).count
+        print("1500 items, transfer bytes", payload.count, "checkpoint bytes", bytes)
         let oldJSON = Data(#"{"id":"1","name":"sample","tracks":[]}"#.utf8)
         let legacy = try JSONDecoder().decode(UserPlaylist.self, from: oldJSON)
         precondition(legacy.coverSong == nil && legacy.coverTrack == nil)

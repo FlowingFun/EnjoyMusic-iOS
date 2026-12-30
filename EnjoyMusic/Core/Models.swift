@@ -690,7 +690,6 @@ struct AccountSectionsResponse: Codable, Sendable {
     let favorites: SectionEnvelope<[Track]>?
     let recent: SectionEnvelope<[Track]>?
     let library: SectionEnvelope<LibrarySectionData>?
-    let queue: SectionEnvelope<QueueSectionData>?
     let settings: SectionEnvelope<SettingsSectionData>?
 }
 
@@ -866,13 +865,15 @@ struct ListeningDevice: Codable, Identifiable, Sendable {
     let playing: Bool
     let current: Bool
     let online: Bool
+    let trackKey: String?
+    let positionMs: Int64
     var label: String { (kind.isEmpty ? "登录会话" : kind) + " · " + String(id.suffix(4)) }
 }
 
 struct DevicePulse: Encodable {
     let wait = true
     let trackKey: String
-    let takeover: Bool
+    let positionMs: Int64
     let kind: String
     let title: String
     let playing: Bool
@@ -977,5 +978,128 @@ struct ToneSettings: Codable, Sendable, Equatable {
               valid.gains.count == labels.count,
               valid.gains.allSatisfy({ $0.isFinite && abs($0) <= 9 }) else { return Self() }
         return valid
+    }
+}
+
+// Only public library IDs cross the device boundary. Metadata is resolved
+// by the receiving account's catalog, never by following a sender URL.
+struct QueueOffer: Encodable, Sendable {
+    let ids: [String]
+    let mode: String
+    let index: Int
+    let order: [Int]?
+    let positionMs: Int64
+
+    init?(_ q: QueueSectionData) {
+        guard q.tracks.count <= 1500, q.tracks.indices.contains(q.index),
+              q.tracks.allSatisfy({ $0.source == "local" && !$0.trackId.isEmpty && $0.trackId.utf8.count <= 128 })
+        else { return nil }
+        ids = q.tracks.map(\.trackId)
+        let playback = q.playbackOrder
+        mode = playback.mode.rawValue
+        index = q.index
+        order = playback.savedOrder
+        positionMs = max(0, q.positionMs)
+    }
+}
+
+struct TransferRequest: Encodable {
+    let action: String
+    var id: String?
+    var device: String?
+    var key: String?
+    var queue: QueueOffer?
+    var positionMs: Int64?
+}
+
+struct TransferResponse: Decodable {
+    let id: String?
+    let queue: QueueSectionData?
+    let positionMs: Int64?
+}
+
+// A single local library snapshot, a small cursor and a separate checkpoint.
+// Binary plists deduplicate recurring strings. No audio data or playback tickets.
+final class LocalQueue: Sendable {
+    private let io = DispatchQueue(label: "music.queue", qos: .utility)
+    private let folder: URL
+
+    init(folder: URL) { self.folder = folder }
+
+    private struct List: Codable {
+        let owner: String
+        let revision: UUID
+        let tracks: [Track]
+    }
+    private struct Cursor: Codable {
+        let revision: UUID
+        let index: Int
+        let order: [Int]?
+        let mode: String?
+        let positionMs: Int64
+    }
+    private struct Checkpoint: Codable {
+        let revision: UUID
+        let index: Int
+        let positionMs: Int64
+    }
+
+    private func read<T: Decodable>(_ name: String, maxBytes: Int) -> T? {
+        let url = folder.appendingPathComponent(name)
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size <= maxBytes, let data = try? Data(contentsOf: url) else { return nil }
+        return try? PropertyListDecoder().decode(T.self, from: data)
+    }
+    private func write(_ value: some Encodable, name: String, maxBytes: Int) throws {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let data = try encoder.encode(value)
+        guard data.count <= maxBytes else { throw CocoaError(.fileWriteOutOfSpace) }
+        try data.write(to: folder.appendingPathComponent(name), options: .atomic)
+    }
+
+    func save(_ q: QueueSectionData, owner: String, revision: UUID, listChanged: Bool) {
+        guard q.tracks.indices.contains(q.index), q.tracks.count <= 1500 else { return }
+        io.async { [self] in
+            do {
+                if listChanged {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    var path = folder
+                    var flags = URLResourceValues()
+                    flags.isExcludedFromBackup = true
+                    try? path.setResourceValues(flags)
+                    try write(List(owner: owner, revision: revision, tracks: q.tracks), name: "tracks", maxBytes: 1024*1024)
+                }
+                try write(Cursor(revision: revision, index: q.index, order: q.order, mode: q.mode,
+                                 positionMs: q.positionMs), name: "cursor", maxBytes: 32768)
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent("progress"))
+            } catch {
+                // A failed save must not resurrect an unrelated queue.
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent("cursor"))
+            }
+        }
+    }
+
+    func checkpoint(_ ms: Int64, revision: UUID, index: Int) {
+        io.async { [self] in
+            try? write(Checkpoint(revision: revision, index: index, positionMs: ms), name: "progress", maxBytes: 512)
+        }
+    }
+
+    func restore(owner: String) async -> (QueueSectionData, UUID)? {
+        await withCheckedContinuation { continuation in
+            io.async { [self] in
+                guard let list: List = read("tracks", maxBytes: 1024*1024), owner == list.owner,
+                      let cursor: Cursor = read("cursor", maxBytes: 32768), list.revision == cursor.revision,
+                      list.tracks.count <= 1500, list.tracks.indices.contains(cursor.index)
+                else { continuation.resume(returning: nil); return }
+                var ms = cursor.positionMs
+                if let last: Checkpoint = read("progress", maxBytes: 512),
+                   last.revision == list.revision, last.index == cursor.index { ms = last.positionMs }
+                let q = QueueSectionData(tracks: list.tracks, index: cursor.index, positionMs: max(0, ms),
+                                         mode: cursor.mode, order: cursor.order)
+                continuation.resume(returning: (q, list.revision))
+            }
+        }
     }
 }

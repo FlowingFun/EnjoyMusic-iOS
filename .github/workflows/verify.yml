@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         target: [iOS, Catalyst, Extensions]
-    runs-on: macos-26-intel
+    runs-on: ${{ matrix.target == 'Extensions' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 23
     steps:
       - uses: actions/checkout@v5

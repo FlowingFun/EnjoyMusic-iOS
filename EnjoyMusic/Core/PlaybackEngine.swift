@@ -88,7 +88,13 @@ final class PlaybackEngine {
         !offline && !constrained && access?.original != false && (expensive ? cellularLossless : wifiLossless)
             && !downloads.contains { $0.track.id == track.id }
     }
-    private var takeoverDeadline: Date?
+    private let diskQueue = LocalQueue(folder: URL.applicationSupportDirectory.appendingPathComponent("LocalPlayback"))
+    private var listRevision = UUID()
+    private var listChanged = true
+    private var editGeneration = 0
+    private var restoringQueue = false
+    private(set) var previousQueue: QueueSectionData?
+    private(set) var transferring = false
     private var mixRequest: Task<Void, Never>?
     private(set) var radio = false
     private var sleepTask: Task<Void, Never>?
@@ -118,7 +124,7 @@ final class PlaybackEngine {
     }
 
     // Queue & Current Track
-    private(set) var queue: [Track] = []
+    private(set) var queue: [Track] = [] { didSet { listChanged = true } }
     var currentIndex: Int = 0
     var currentTrack: Track? {
         didSet {
@@ -341,22 +347,24 @@ final class PlaybackEngine {
         observeSystemNotifications()
     }
 
-    func resumeRemoteQueue(_ saved: QueueSectionData) {
-        guard saved == accountStore?.savedQueue, saved.tracks.indices.contains(saved.index) else { return }
-        let track = saved.tracks[saved.index]
-        let position = track.durationMs > 0 && saved.positionMs >= track.durationMs ? 0 : max(0, saved.positionMs)
-        flushListeningSample(completed: false, skipped: false)
-        discardPreparation()
-        replaceQueue(saved.tracks, startIndex: saved.index, restored: saved.playbackOrder)
-        accountStore?.acceptQueue()
-        startTrack(track, seekSeconds: Double(position) / 1000, autoPlay: true)
-        takeoverDeadline = Date().addingTimeInterval(30)
-        syncRemoteNavigation()
+    func restoreSavedQueueIfNeeded() {
+        guard currentTrack == nil, !restoringQueue, let owner = offlineOwner else { return }
+        restoringQueue = true
+        Task {
+            defer { restoringQueue = false }
+            let restored = await diskQueue.restore(owner: owner)
+            guard currentTrack == nil, offlineOwner == owner else { return }
+            if let (saved, revision) = restored {
+                restorePaused(saved)
+                listRevision = revision
+                listChanged = false
+            } else if let track = accountStore?.recent.first {
+                restorePaused(QueueSectionData(tracks: [track], index: 0, positionMs: 0, mode: nil, order: nil))
+            }
+        }
     }
 
-    func restoreSavedQueueIfNeeded() {
-        guard currentTrack == nil, let saved = accountStore?.savedQueue, !saved.tracks.isEmpty else { return }
-        accountStore?.acceptQueue()
+    private func restorePaused(_ saved: QueueSectionData) {
         replaceQueue(saved.tracks, startIndex: saved.index, restored: saved.playbackOrder)
         let track = queue[currentIndex]
         currentTrack = track
@@ -392,6 +400,7 @@ final class PlaybackEngine {
         flushListeningSample(completed: false, skipped: false)
         stopPlayer()
         queue = []
+        previousQueue = nil
         currentIndex = 0
         order = PlaybackOrder()
         consecutiveFailures = 0
@@ -434,7 +443,7 @@ final class PlaybackEngine {
         }
         let track = queue[currentIndex]
         startTrack(track, seekSeconds: 0, autoPlay: true)
-        syncQueueToAccount(positionMs: 0)
+        saveLocalQueue(positionMs: 0)
     }
 
     func playFromQueue(index: Int) {
@@ -443,7 +452,7 @@ final class PlaybackEngine {
         currentIndex = index
         let track = queue[index]
         startTrack(track, seekSeconds: 0, autoPlay: true)
-        syncQueueToAccount(positionMs: 0)
+        saveLocalQueue(positionMs: 0)
     }
 
     func enqueue(_ tracks: [Track], silent: Bool = false) {
@@ -456,7 +465,7 @@ final class PlaybackEngine {
         let indices = order.indices + Array(queue.count..<(queue.count + fresh.count))
         queue += fresh
         order = PlaybackOrder(mode: playMode, count: queue.count, current: currentIndex, saved: indices)
-        syncQueueToAccount(positionMs: Int64(currentTime * 1000))
+        saveLocalQueue(positionMs: Int64(currentTime * 1000))
         if !silent { accountStore?.showToast("已添加到队尾") }
     }
 
@@ -472,7 +481,7 @@ final class PlaybackEngine {
             queue = rows.map { queue[$0] }
         }
         order = PlaybackOrder(mode: playMode, count: queue.count, current: currentIndex, saved: rows)
-        syncQueueToAccount(positionMs: Int64(currentTime * 1000))
+        saveLocalQueue(positionMs: Int64(currentTime * 1000))
     }
 
     func addNext(_ track: Track) {
@@ -496,7 +505,7 @@ final class PlaybackEngine {
         queue.insert(track, at: currentIndex + 1)
         order.insertAfter(currentIndex)
         consecutiveFailures = 0
-        syncQueueToAccount(positionMs: Int64(currentTime * 1000))
+        saveLocalQueue(positionMs: Int64(currentTime * 1000))
         accountStore?.showToast("已设为下一首播放")
     }
 
@@ -507,7 +516,7 @@ final class PlaybackEngine {
         if index < currentIndex { currentIndex -= 1 }
         order.remove(at: index)
         consecutiveFailures = 0
-        syncQueueToAccount(positionMs: Int64(currentTime * 1000))
+        saveLocalQueue(positionMs: Int64(currentTime * 1000))
     }
 
     func togglePlayPause() {
@@ -521,7 +530,7 @@ final class PlaybackEngine {
         intent = play ? .play : .paused
         guard play else {
             pauseOutput()
-            accountStore?.saveQueueProgress(positionMs: Int64(currentTime * 1000))
+            checkpoint(currentTime)
             return
         }
         if isLoading { beginHandoffIfNeeded() }
@@ -567,7 +576,7 @@ final class PlaybackEngine {
         }
         startTrack(queue[next], seekSeconds: 0, autoPlay: resume, ready: ready)
         extendRadio()
-        syncQueueToAccount(positionMs: 0)
+        saveLocalQueue(positionMs: 0)
     }
 
     private func handleUnavailable(autoPlay: Bool) {
@@ -576,7 +585,7 @@ final class PlaybackEngine {
            let next = order.step(1, from: currentIndex, tracks: queue, failures: failures) {
             currentIndex = next
             startTrack(queue[next], seekSeconds: 0, autoPlay: true, failures: failures)
-            syncQueueToAccount(positionMs: 0)
+            saveLocalQueue(positionMs: 0)
             return
         }
         isLoading = false
@@ -596,7 +605,7 @@ final class PlaybackEngine {
         currentTime = clamped
         updateActiveLyric()
         updateNowPlayingInfo()
-        accountStore?.saveQueueProgress(positionMs: Int64(clamped * 1000))
+        checkpoint(clamped)
         applyPendingSeek()
     }
 
@@ -624,7 +633,7 @@ final class PlaybackEngine {
         discardPreparation()
         order = PlaybackOrder(mode: playMode.next(), count: queue.count, current: currentIndex)
         consecutiveFailures = 0
-        syncQueueToAccount(positionMs: Int64(currentTime * 1000))
+        saveLocalQueue(positionMs: Int64(currentTime * 1000))
     }
 
     func switchQuality(to target: AudioQuality) {
@@ -678,7 +687,6 @@ final class PlaybackEngine {
         failures: Int = 0,
         ready: ReadyTrack? = nil
     ) {
-        takeoverDeadline = nil
         started = .now
         intent = autoPlay ? .play : .paused
         pendingSeek = PlaybackSeek()
@@ -1139,7 +1147,7 @@ final class PlaybackEngine {
                     self.accumulateListeningTime()
                     if Date().timeIntervalSince(self.lastProgressSyncAt) >= 12 {
                         self.lastProgressSyncAt = Date()
-                        self.accountStore?.saveQueueProgress(positionMs: Int64(sec * 1000))
+                        self.checkpoint(sec)
                     }
                 }
             }
@@ -1454,17 +1462,23 @@ final class PlaybackEngine {
         center.nextTrackCommand.isEnabled = canGoForward
     }
 
-    private func syncQueueToAccount(positionMs: Int64) {
+    private func checkpoint(_ seconds: Double) {
+        guard !listChanged, queue.indices.contains(currentIndex), seconds.isFinite else { return }
+        diskQueue.checkpoint(Int64(max(0, seconds) * 1000), revision: listRevision, index: currentIndex)
+    }
+
+    private func snapshot(_ ms: Int64) -> QueueSectionData {
+        QueueSectionData(tracks: queue, index: currentIndex, positionMs: max(0, ms),
+                         mode: playMode.rawValue, order: order.savedOrder)
+    }
+
+    private func saveLocalQueue(positionMs: Int64) {
         syncRemoteNavigation()
-        guard !queue.isEmpty else { return }
-        let snapshot = QueueSectionData(
-            tracks: queue,
-            index: currentIndex,
-            positionMs: max(0, positionMs),
-            mode: playMode.rawValue,
-            order: order.savedOrder
-        )
-        accountStore?.saveQueue(snapshot)
+        editGeneration += 1
+        guard !queue.isEmpty, let owner = offlineOwner else { return }
+        if listChanged { listRevision = UUID() }
+        diskQueue.save(snapshot(positionMs), owner: owner, revision: listRevision, listChanged: listChanged)
+        listChanged = false
     }
 
     // MARK: - Listening Telemetry
@@ -1693,15 +1707,16 @@ extension PlaybackEngine {
                 guard !Task.isCancelled && token == api.token else { return }
             }
             let generation = playGeneration
-            let deadline = takeoverDeadline
-            let pulse = DevicePulse(trackKey: currentTrack?.id ?? "",
-                                    takeover: isPlaying && (deadline ?? .distantPast) > Date(),
+            let pulse = DevicePulse(trackKey: currentTrack?.id ?? "", positionMs: Int64(currentTime * 1000),
                                     kind: kind, title: String((currentTrack?.title ?? "").prefix(100)), playing: isPlaying)
             do {
                 let result: DeviceResponse = try await api.send(path: "/api/account/devices", method: "POST", body: pulse)
                 guard !Task.isCancelled, token == api.token else { return }
-                if pulse.takeover && takeoverDeadline == deadline { takeoverDeadline = nil }
                 guard generation == playGeneration else { continue }
+                if result.command.hasPrefix("offer:") {
+                    await offerQueue(String(result.command.dropFirst(6)), generation: generation)
+                    continue
+                }
                 switch result.command {
                 case "play": setPlaying(true)
                 case "pause": setPlaying(false)
@@ -1740,7 +1755,7 @@ extension PlaybackEngine {
                 if mode == "radio" {
                     order = PlaybackOrder(mode: .order, count: result.count)
                     radio = true
-                    syncQueueToAccount(positionMs: 0)
+                    saveLocalQueue(positionMs: 0)
                 }
             } catch { if !Task.isCancelled { accountStore?.showToast("暂时无法获取推荐") } }
         }
@@ -1772,6 +1787,107 @@ extension PlaybackEngine {
                 let new = result.filter { !known.contains($0.id) }
                 if !new.isEmpty { enqueue(new, silent: true) }
             } catch { if !Task.isCancelled { note("漫游续播请求失败") } }
+        }
+    }
+}
+
+extension PlaybackEngine {
+    private func transfer(_ request: TransferRequest) async throws -> TransferResponse {
+        try await api.send(path: "/api/account/devices/transfer", method: "POST", body: request)
+    }
+
+    private func offerQueue(_ id: String, generation: Int) async {
+        guard let token = api.token, isPlaying, !transferring,
+              let offer = QueueOffer(snapshot(Int64(currentTime * 1000))) else {
+            _ = try? await transfer(TransferRequest(action: "abort", id: id))
+            return
+        }
+        let edit = editGeneration
+        var paused = false
+        do {
+            _ = try await transfer(TransferRequest(action: "offer", id: id, queue: offer))
+            guard generation == playGeneration, edit == editGeneration, api.token == token,
+                  !Task.isCancelled, isPlaying else { throw CancellationError() }
+            setPlaying(false)
+            paused = true
+            _ = try await transfer(TransferRequest(action: "paused", id: id, positionMs: Int64(currentTime * 1000)))
+        } catch {
+            guard api.token == token else { return }
+            if paused, generation == playGeneration, !shouldResume, !Task.isCancelled { setPlaying(true) }
+            _ = try? await transfer(TransferRequest(action: "abort", id: id))
+        }
+    }
+
+    private func useQueue(_ q: QueueSectionData, ms: Int64, ready: ReadyTrack? = nil, play: Bool = true) {
+        flushListeningSample(completed: false, skipped: false)
+        discardPreparation()
+        if ready != nil { player?.pause() }
+        replaceQueue(q.tracks, startIndex: q.index, restored: q.playbackOrder)
+        startTrack(queue[currentIndex], seekSeconds: Double(ms) / 1000, autoPlay: play, ready: ready)
+        saveLocalQueue(positionMs: ms)
+    }
+
+    func undoTransfer() {
+        guard let q = previousQueue, !transferring else { return }
+        previousQueue = nil
+        useQueue(q, ms: q.positionMs, play: false)
+    }
+
+    func receiveQueue(from device: ListeningDevice) async throws {
+        guard !transferring, let key = device.trackKey, let token = api.token else { throw CancellationError() }
+        transferring = true
+        defer { transferring = false }
+        let generation = playGeneration
+        let edit = editGeneration
+        let response = try await transfer(TransferRequest(action: "begin", device: device.id, key: key))
+        guard let id = response.id else { throw CancellationError() }
+        var rollback: QueueSectionData?
+        var started: Int?
+        let wasPlaying = showsPauseControl
+        do {
+            guard let q = response.queue, q.tracks.count <= 1500, q.tracks.indices.contains(q.index),
+                  q.tracks[q.index].id == key, token == api.token else { throw CancellationError() }
+            let track = q.tracks[q.index]
+            let original = wantsOriginal(track)
+            let manifest = try await api.fetchPlayback(source: track.source, trackId: track.trackId, originalQuality: original)
+            guard manifest.status == "full", let ticket = manifest.audioTicket, !ticket.isEmpty else {
+                throw APIError.http(status: 409, message: "本机暂时无法播放该曲目", code: nil)
+            }
+            let url = try api.audioURL(track: track, streamId: manifest.streamId, ticket: ticket, originalQuality: original)
+            let item = AudioVault.item(url)
+            item.preferredForwardBufferDuration = 5
+            let target = AVQueuePlayer(items: [item])
+            let deadline = ContinuousClock.now.advanced(by: .seconds(7))
+            while item.status == .unknown && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            guard item.status == .readyToPlay, generation == playGeneration, edit == editGeneration,
+                  token == api.token, !Task.isCancelled else { throw CancellationError() }
+            let ready = ReadyTrack(player: target, item: item, url: url, offset: manifest.lyricOffsetMs ?? 0,
+                                   originalAvailable: manifest.originalAvailable ?? original, lossless: original,
+                                   profile: original ? nil : manifest.analysis, overlap: 0)
+            let result = try await transfer(TransferRequest(action: "ready", id: id))
+            guard let ms = result.positionMs, generation == playGeneration, edit == editGeneration,
+                  token == api.token, !Task.isCancelled else { throw CancellationError() }
+            if !queue.isEmpty { rollback = snapshot(Int64(currentTime * 1000)) }
+            useQueue(q, ms: ms, ready: ready)
+            started = playGeneration
+            let limit = ContinuousClock.now.advanced(by: .seconds(6))
+            while started == playGeneration && target.timeControlStatus != .playing && ContinuousClock.now < limit {
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            guard token == api.token, started == playGeneration, target.timeControlStatus == .playing else { throw CancellationError() }
+            _ = try await transfer(TransferRequest(action: "done", id: id))
+            if token == api.token { previousQueue = rollback }
+        } catch {
+            if token == api.token {
+                if started == playGeneration {
+                    if let rollback { useQueue(rollback, ms: rollback.positionMs, play: wasPlaying) }
+                    else { setPlaying(false) }
+                }
+                _ = try? await transfer(TransferRequest(action: "abort", id: id))
+            }
+            throw error
         }
     }
 }

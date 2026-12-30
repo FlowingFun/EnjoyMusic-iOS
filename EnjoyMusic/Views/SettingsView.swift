@@ -110,7 +110,7 @@ struct SettingsView: View {
             }
         case .access: AccessEditor()
         case .devices:
-            FrostedPanel(title: "登录与播放设备") { DeviceListView() }
+            FrostedPanel(title: "登录设备") { DeviceListView() }
         case .equalizer:
             FrostedPanel(title: "均衡器") { ToneEditor() }
         case .sound:
@@ -245,7 +245,7 @@ struct SettingsView: View {
                         panel = .nickname
                     }
                     settingsRow("修改密码", icon: "lock") { panel = .password }
-                    settingsRow("登录与播放设备", icon: "ipad.and.iphone") { panel = .devices }
+                    settingsRow("登录设备", icon: "ipad.and.iphone") { panel = .devices }
                     if account.user?.role == "superadmin" { settingsRow("曲库权限", icon: "lock.shield") { panel = .access } }
                     if account.avatarImage != nil {
                         settingsRow("移除头像", icon: "person.crop.circle.badge.minus", navigates: false) {
@@ -873,7 +873,6 @@ private struct PlaybackPreferences: View {
 
 private struct DeviceListView: View {
     @Environment(AccountStore.self) private var account
-    @Environment(PlaybackEngine.self) private var player
     @State private var devices: [ListeningDevice] = []
     @State private var removing: ListeningDevice?
     @State private var message = ""
@@ -886,12 +885,11 @@ private struct DeviceListView: View {
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
 
-    private func send(_ device: ListeningDevice, _ command: String) async {
+    private func revoke(_ device: ListeningDevice) async {
         do {
-            try await account.api.sendNoContent(path: path + "/" + device.id + command,
-                                               method: command.isEmpty ? "DELETE" : "POST")
-            message = command.isEmpty ? "已退出该设备" : "指令已发送"
-            if !command.isEmpty { try await Task.sleep(for: .milliseconds(800)) }
+            try await account.api.sendNoContent(path: path + "/" + device.id,
+                                               method: "DELETE")
+            message = "已退出该设备"
             await load()
         } catch { message = error.localizedDescription }
     }
@@ -899,7 +897,7 @@ private struct DeviceListView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("遥控其他设备时，声音仍从那台设备播放。要在这里听，请到音乐库接续播放。")
+                Text("退出其他设备的登录后，该设备需要重新登录。")
                     .font(.footnote).foregroundStyle(.secondary)
                 if !message.isEmpty { Text(message).font(.subheadline) }
                 ForEach(devices) { device in
@@ -912,14 +910,6 @@ private struct DeviceListView: View {
                         }
                         Text(device.online ? (device.title.isEmpty ? "在线" : device.title) : "离线或未报告状态")
                             .lineLimit(1).foregroundStyle(.secondary)
-                        if device.online && !device.current && !device.title.isEmpty {
-                            HStack(spacing: 18) {
-                                control("backward.end.fill", "上一首", device, "/previous")
-                                control(device.playing ? "pause.fill" : "play.fill", device.playing ? "暂停" : "播放",
-                                        device, device.playing ? "/pause" : "/play")
-                                control("forward.end.fill", "下一首", device, "/next")
-                            }
-                        }
                     }.padding(14).enjoyGlass(cornerRadius: 18)
                 }
             }.padding()
@@ -932,15 +922,10 @@ private struct DeviceListView: View {
         }
         .confirmationDialog("退出这台设备？", isPresented: Binding(get: { removing != nil },
             set: { if !$0 { removing = nil } }), presenting: removing) { device in
-            Button("退出 " + device.label, role: .destructive) { Task { await send(device, "") } }
+            Button("退出 " + device.label, role: .destructive) { Task { await revoke(device) } }
         }
     }
 
-    private func control(_ icon: String, _ label: String, _ device: ListeningDevice, _ command: String) -> some View {
-        Button { Task { await send(device, command) } } label: {
-            Image(systemName: icon).enjoyButtonTarget()
-        }.accessibilityLabel(label).buttonStyle(EnjoyPressStyle())
-    }
 }
 
 private struct AccessEditor: View {

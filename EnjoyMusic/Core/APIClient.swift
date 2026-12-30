@@ -220,16 +220,11 @@ final class APIClient: @unchecked Sendable {
             guard let revision = known[key], revision > 0 else { return nil }
             return URLQueryItem(name: key, value: String(revision))
         }
-        return try await send(path: "/api/account/state", query: query)
+        return try await send(path: "/api/account/state", query: query + [URLQueryItem(name: "localQueue", value: "1")])
     }
 
     func putSection<T: Encodable>(key: String, revision: Int64, data: T) async throws -> RevisionResponse {
         return try await send(path: "/api/account/state/\(key)", method: "PUT", body: SectionPayload(revision: revision, data: data))
-    }
-
-    func putQueueProgress(revision: Int64, positionMs: Int64) async throws -> RevisionResponse {
-        struct Payload: Encodable { let revision: Int64; let positionMs: Int64 }
-        return try await send(path: "/api/account/state/queue/progress", method: "PUT", body: Payload(revision: revision, positionMs: positionMs))
     }
 
     func updateNickname(_ nickname: String) async throws -> NicknameResponse {

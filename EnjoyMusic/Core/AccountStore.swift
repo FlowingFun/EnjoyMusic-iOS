@@ -43,10 +43,6 @@ final class AccountStore {
     var library = LibrarySectionData() {
         didSet { collectionIndex = CollectionIndex(library.collections) }
     }
-    var savedQueue: QueueSectionData?
-    private(set) var remoteQueueChanged = false
-
-    func acceptQueue() { remoteQueueChanged = false }
     var settings = SettingsSectionData()
 
     // Section revisions for optimistic concurrency (409 conflict retry)
@@ -212,10 +208,6 @@ final class AccountStore {
     }
 
     private func clearSessionTasks() {
-        queueWriter?.cancel()
-        queueWriter = nil
-        pendingQueue = nil
-        pendingPosition = nil
         profileTask?.cancel()
         profileTask = nil
         if let token = api.token {
@@ -237,8 +229,6 @@ final class AccountStore {
         favorites = []
         recent = []
         library = LibrarySectionData()
-        savedQueue = nil
-        remoteQueueChanged = false
         settings = SettingsSectionData()
         revisions = [:]
         listeningConfig = nil
@@ -297,14 +287,6 @@ final class AccountStore {
             revisions["library"] = env.revision
             library = env.data ?? LibrarySectionData()
         }
-        if let env = sections.queue, shouldApply("queue", env.revision) {
-            revisions["queue"] = env.revision
-            if savedQueue != nil && savedQueue != env.data {
-                remoteQueueChanged = true
-                pendingPosition = nil
-            }
-            savedQueue = env.data
-        }
         if let env = sections.settings, shouldApply("settings", env.revision) {
             revisions["settings"] = env.revision
             settings = env.data ?? SettingsSectionData()
@@ -321,6 +303,7 @@ final class AccountStore {
             do {
                 let res = try await api.putSection(key: key, revision: rev, data: next)
                 guard session == api.token, isSignedIn else { throw CancellationError() }
+                guard (revisions[key] ?? 0) <= res.revision else { return }
                 revisions[key] = res.revision
                 applyLocal(next)
                 return
@@ -506,76 +489,6 @@ final class AccountStore {
             showToast("已移出歌单")
         } catch {
             showToast(error.localizedDescription)
-        }
-    }
-
-    // MARK: - Queue & Progress Sync
-
-    // Queue and progress share one server revision. Only the latest pending selection
-    // should follow an in-flight save, even if the user cycles modes very quickly.
-    @ObservationIgnored private var queueWriter: Task<Void, Never>?
-    @ObservationIgnored private var pendingQueue: QueueSectionData?
-    @ObservationIgnored private var pendingPosition: Int64?
-
-    func saveQueue(_ queue: QueueSectionData) {
-        guard isSignedIn, !queue.tracks.isEmpty else { return }
-        remoteQueueChanged = false
-        pendingQueue = queue
-        pendingPosition = nil
-        drainQueueWrites()
-    }
-
-    func saveQueueProgress(positionMs: Int64) {
-        guard isSignedIn, !remoteQueueChanged else { return }
-        if pendingQueue != nil {
-            pendingQueue?.positionMs = max(0, positionMs)
-        } else {
-            pendingPosition = positionMs
-        }
-        drainQueueWrites()
-    }
-
-    private func drainQueueWrites() {
-        guard queueWriter == nil else { return }
-        queueWriter = Task { [weak self] in
-            guard let self else { return }
-            while !Task.isCancelled {
-                if let queue = pendingQueue {
-                    pendingQueue = nil
-                    await writeQueue(queue)
-                } else if let position = pendingPosition {
-                    pendingPosition = nil
-                    await writeQueueProgress(positionMs: position)
-                } else {
-                    queueWriter = nil
-                    return
-                }
-            }
-        }
-    }
-
-    private func writeQueue(_ queue: QueueSectionData) async {
-        do {
-            try await commitSection(key: "queue", buildNext: { queue }, applyLocal: { [self] saved in
-                savedQueue = saved
-                remoteQueueChanged = false
-            })
-        } catch {
-            // Queue sync is best-effort.
-        }
-    }
-
-    private func writeQueueProgress(positionMs: Int64) async {
-        guard isSignedIn, let rev = revisions["queue"], rev > 0 else { return }
-        do {
-            let res = try await api.putQueueProgress(revision: rev, positionMs: max(0, positionMs))
-            guard !Task.isCancelled, revisions["queue"] == rev else { return }
-            revisions["queue"] = res.revision
-            savedQueue?.positionMs = max(0, positionMs)
-        } catch let err as APIError where err.status == 409 {
-            try? await refreshState(force: true)
-        } catch {
-            // Ignore transient progress errors.
         }
     }
 

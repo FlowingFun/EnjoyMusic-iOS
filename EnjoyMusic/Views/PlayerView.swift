@@ -20,7 +20,7 @@ struct PlayerView: View {
     @AppStorage(PlayerPreview.key) private var previewLines = PlayerPreview.defaultCount
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Panel: String, Identifiable {
-        case queue, quality, more
+        case queue, quality, more, devices
         var id: String { rawValue }
     }
     @State private var panel: Panel?
@@ -163,6 +163,8 @@ struct PlayerView: View {
             switch selection {
             case .queue:
                 PlayerQueueSheet { panel = nil }
+            case .devices:
+                PlayerDevicesSheet()
             case .quality:
                 PlayerQualitySheet { panel = nil }
             case .more:
@@ -283,6 +285,16 @@ struct PlayerView: View {
             .padding(.horizontal, landscape ? 12 : inset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if !showFullLyrics {
+                GlassDismissButton(symbol: "airplayaudio", label: "播放设备", overArtwork: true) {
+                    if canTap { panel = .devices }
+                }
+                .padding(.trailing, 16)
+                .padding(.top, 4)
+                .transition(sharedPoster ? reveal(after: 0.16) : .opacity)
+            }
+        }
         .overlay(alignment: .topLeading) {
             if !showFullLyrics {
                 GlassDismissButton(symbol: "chevron.down", label: "收起播放页", overArtwork: true) {

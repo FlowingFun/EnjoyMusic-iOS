@@ -708,11 +708,6 @@ struct PlayerMoreSheet: View {
             menuRow(title: "其他版本", systemImage: "square.stack.3d.up", chevron: true) {
                 subPage = .versions
             }
-            HStack {
-                Text("音频输出")
-                Spacer()
-                AudioRouteButton().frame(width: 45, height: 45)
-            }.padding(.horizontal, 14)
             menuRow(title: "定时停止", detail: player.sleepLabel, systemImage: "moon", chevron: true) {
                 subPage = .sleep
             }
@@ -868,6 +863,117 @@ struct PlayerMoreSheet: View {
                 .font(EnjoyType.row)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct PlayerDevicesSheet: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    @State private var devices: [ListeningDevice] = []
+    @State private var loaded = false
+    @State private var message = ""
+    @State private var confirming: ListeningDevice?
+    @State private var busy = false
+    private let path = "/api/account/devices"
+
+    private func refresh() async {
+        do {
+            let list: [ListeningDevice] = try await account.api.send(path: path)
+            guard !Task.isCancelled else { return }
+            devices = list.filter { !$0.current && $0.online && !$0.title.isEmpty }
+            loaded = true
+        } catch {
+            if !Task.isCancelled { devices = []; message = "无法连接其他设备" }
+        }
+    }
+
+    private func perform(_ device: ListeningDevice, _ action: String) {
+        guard !busy else { return }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                if action == "begin" {
+                    message = "正在本机准备播放…"
+                    try await player.receiveQueue(from: device)
+                    message = "已在本机继续播放"
+                } else {
+                    try await account.api.sendNoContent(path: path + "/" + device.id + "/" + action, method: "POST")
+                    message = "已发送到 " + device.label
+                }
+                try await Task.sleep(for: .milliseconds(700))
+                await refresh()
+            } catch {
+                message = action == "begin" ? "接续未完成，请检查两台设备的播放状态" : "操作失败，请稍后重试"
+            }
+        }
+    }
+
+    private func key(_ d: ListeningDevice, _ symbol: String, _ label: String, _ action: String) -> some View {
+        Button { perform(d, action) } label: {
+            Image(systemName: symbol).enjoyButtonTarget()
+        }.accessibilityLabel(label).buttonStyle(EnjoyPressStyle())
+    }
+
+    private func deviceRow(_ d: ListeningDevice) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(d.label, systemImage: d.kind == "Web" || d.kind == "Mac" ? "desktopcomputer" : "iphone")
+                .font(.headline)
+            HStack {
+                Text(d.title).lineLimit(1)
+                Spacer()
+                Text(Track.formatTime(d.positionMs)).monospacedDigit()
+            }.font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 22) {
+                key(d, "backward.end.fill", "上一首", "previous")
+                key(d, d.playing ? "pause.fill" : "play.fill", d.playing ? "暂停" : "播放", d.playing ? "pause" : "play")
+                key(d, "forward.end.fill", "下一首", "next")
+            }.frame(maxWidth: .infinity)
+            if d.playing, d.trackKey != nil {
+                Button {
+                    if player.showsPauseControl { confirming = d } else { perform(d, "begin") }
+                } label: {
+                    Label("在本机继续播放", systemImage: "arrow.down.to.line")
+                        .frame(maxWidth: .infinity, minHeight: 45).enjoyGlass(cornerRadius: 23)
+                }.buttonStyle(EnjoyPressStyle(hasGlass: true))
+            }
+        }.padding(16).enjoyGlass(cornerRadius: 22).disabled(busy || player.transferring)
+    }
+
+    var body: some View {
+        FrostedPanel(title: "播放设备") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Label("本机音频输出", systemImage: "speaker.wave.2")
+                        Spacer()
+                        AudioRouteButton().frame(width: 45, height: 45)
+                    }
+                    if player.previousQueue != nil {
+                        Button("恢复接续前的队列（暂停）") { player.undoTransfer(); message = "已恢复原队列" }
+                            .frame(minHeight: 45).disabled(busy)
+                    }
+                    if !message.isEmpty { Text(message).font(.footnote) }
+                    if devices.isEmpty {
+                        Text(loaded ? "没有其他播放设备" : "正在查找设备…").font(.subheadline)
+                    } else {
+                        Text("遥控时声音留在原设备，接续后改由本机播放。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(devices) { deviceRow($0) }
+                    }
+                }.padding(.horizontal, 18).padding(.bottom, 20)
+            }
+            .task {
+                while !Task.isCancelled {
+                    if !busy { await refresh() }
+                    try? await Task.sleep(for: .seconds(4))
+                }
+            }
+            .confirmationDialog("暂停本机播放并接续？", isPresented: Binding(get: { confirming != nil },
+                set: { if !$0 { confirming = nil } }), presenting: confirming) { d in
+                Button("接续播放") { perform(d, "begin") }
+            }
         }
     }
 }

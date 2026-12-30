@@ -107,20 +107,6 @@ struct LibraryView: View {
                     .enjoyGlassGroup()
                     .padding(.horizontal, EnjoyLayout.margin)
 
-                    if account.remoteQueueChanged, let saved = account.savedQueue, saved.tracks.indices.contains(saved.index) {
-                        Button { player.resumeRemoteQueue(saved) } label: {
-                            HStack {
-                                Image(systemName: "play.circle.fill").font(.title)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text("接续其他设备的播放").font(.headline)
-                                    Text(saved.tracks[saved.index].title + " · " + ListeningReportView.duration(saved.positionMs))
-                                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                Text("\(saved.tracks.count) 首").font(.caption)
-                            }.padding().enjoyGlass(cornerRadius: 20)
-                        }.buttonStyle(EnjoyPressStyle(hasGlass: true)).padding(.horizontal, EnjoyLayout.margin)
-                    }
                     NavigationLink(value: Destination.smart) {
                         HStack {
                             Label("智能歌单", systemImage: "wand.and.stars").font(.headline)
