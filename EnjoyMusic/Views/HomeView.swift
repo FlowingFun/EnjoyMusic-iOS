@@ -44,26 +44,26 @@ struct HomeView: View {
                         #if targetEnvironment(macCatalyst)
                         PageHeading(tab: .home)
                             .overlay(alignment: .trailing) {
-                                Button(action: search) {
-                                    HStack(spacing: 9) {
-                                        Image(systemName: "magnifyingglass")
-                                        Text("搜索歌曲、歌手或专辑")
-                                        Spacer()
-                                        Text("⌘ F")
-                                    }.font(.system(size: 13)).foregroundStyle(.secondary)
-                                        .padding(.horizontal, 14).frame(width: 234, height: 34)
-                                        .background(.primary.opacity(0.045), in: Capsule())
-                                }
-                                .buttonStyle(DesktopPress(radius: 17))
-                                .padding(.trailing, EnjoyLayout.margin).padding(.top, 8)
+                                HStack(spacing: 12) {
+                                    if let albums = page?.featuredAlbums, albums.count >= desktopColumns(width: width, height: height) {
+                                        desktopPaging(albums)
+                                    }
+                                    desktopSearchButton
+                                }.padding(.trailing, EnjoyLayout.margin).padding(.top, 8)
                             }
                         #else
                         if !hasHero { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
                         #endif
                         if page == nil && errorMessage == nil {
                             #if targetEnvironment(macCatalyst)
-                            CoverPlaceholder().frame(height: height).clipShape(RoundedRectangle(cornerRadius: 20))
-                                .padding(.horizontal, EnjoyLayout.margin).padding(.top, 28)
+                            let count = desktopColumns(width: width, height: height)
+                            HStack(spacing: 20) {
+                                ForEach(0..<count, id: \.self) { _ in
+                                    Color.clear.aspectRatio(1, contentMode: .fit)
+                                        .overlay { CoverPlaceholder() }
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                }
+                            }.padding(.horizontal, EnjoyLayout.margin).padding(.bottom, 54)
                             #else
                             if wide {
                                 let side = LandscapeAlbumCard.width(in: width, height: height)
@@ -151,7 +151,7 @@ struct HomeView: View {
 
     private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
         #if targetEnvironment(macCatalyst)
-        return desktopSpotlight(albums, height: min(height, max(200, width * 0.25)))
+        return desktopSpotlight(albums, width: width, height: height)
         #else
         let gap: CGFloat = wide ? 10 : 0
         let cardWidth = wide ? LandscapeAlbumCard.width(in: width, height: height) : width
@@ -623,101 +623,98 @@ private extension HomeView {
         return (usable + 12) / count - 12
     }
 
-    @ViewBuilder func desktopSpotlight(_ albums: [FeaturedAlbum], height: CGFloat) -> some View {
+    var desktopSearchButton: some View {
+        Button(action: search) {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass")
+                Text("搜索歌曲、歌手或专辑")
+                Spacer()
+                Text("⌘ F")
+            }.font(.system(size: 13)).foregroundStyle(.secondary)
+                .padding(.horizontal, 14).frame(width: 234, height: 34)
+                .background(.primary.opacity(0.045), in: Capsule())
+        }
+        .buttonStyle(DesktopPress(radius: 17))
+    }
+
+    func desktopPaging(_ albums: [FeaturedAlbum]) -> some View {
         let index = albums.firstIndex(where: { $0.id == featuredID }) ?? 0
-        if albums.indices.contains(index) {
-            let album = albums[index]
-            let mixCover = page?.tracks.first(where: { $0.resolvedCoverURL?.absoluteString != album.coverUrl })?.resolvedCoverURL
-            GeometryReader { bounds in
-                HStack(spacing: 18) {
-                    ZStack(alignment: .topTrailing) {
-                        Button { open(album) } label: {
-                            DesktopFeature(url: URL(string: album.coverUrl), category: "精选专辑", icon: "opticaldisc",
-                                           title: album.name, subtitle: album.artist, action: "arrow.up.right")
-                        }
-                        .buttonStyle(HeroPress(radius: 18)).help("查看专辑 · \(album.name)")
-                        if albums.count > 1 {
-                            HStack(spacing: 6) {
-                                ForEach([-1, 1], id: \.self) { offset in
-                                    Button { focus(albums[(index + offset + albums.count) % albums.count]) } label: {
-                                        Image(systemName: offset < 0 ? "chevron.left" : "chevron.right")
-                                            .font(.system(size: 12, weight: .semibold)).frame(width: 30, height: 30)
-                                            .enjoyGlassCircle()
-                                    }.buttonStyle(DesktopPress(radius: 15)).accessibilityLabel(offset < 0 ? "上一张" : "下一张")
-                                }
-                            }.padding(14)
-                        }
-                    }
-                    Button { player.startMix("radio") } label: {
-                        DesktopFeature(url: mixCover, category: "为你生成", icon: "antenna.radiowaves.left.and.right",
-                                       title: "私人漫游", subtitle: "从喜欢的歌出发", action: "play.fill")
-                    }
-                    .buttonStyle(HeroPress(radius: 18))
-                    .frame(width: max(182, (bounds.size.width - 18) * 0.36))
+        return HStack(spacing: 6) {
+            ForEach([-1, 1], id: \.self) { step in
+                Button { focus(albums[(index + step + albums.count) % albums.count]) } label: {
+                    Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
+                        .font(.system(size: 12, weight: .semibold)).mediaDisc(30)
                 }
+                .buttonStyle(DesktopPress(radius: 15))
+                .help(step < 0 ? "上一张专辑" : "下一张专辑")
+                .accessibilityLabel(step < 0 ? "上一张专辑" : "下一张专辑")
             }
-            .frame(height: height).padding(.horizontal, EnjoyLayout.margin)
         }
     }
-}
 
-private struct DesktopFeature: View {
-    @Environment(\.colorScheme) private var scheme
-    let url: URL?
-    let category: String
-    let icon: String
-    let title: String
-    let subtitle: String
-    let action: String
-    @State private var artwork: UIImage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // Keep a square sleeve, including the artist's original cover typography.
+    // Short windows fit another column instead of cropping off the top and bottom.
+    func desktopColumns(width: CGFloat, height: CGFloat) -> Int {
+        let usable = max(0, width - 2 * EnjoyLayout.margin)
+        let target: CGFloat = height < 270 ? 225 : 310
+        return max(2, Int(((usable + 20) / (target + 20)).rounded()))
+    }
 
-    var body: some View {
-        GeometryReader { bounds in
-            let small = bounds.size.width < 310
-            VStack(alignment: .leading, spacing: 6) {
-                Label(category, systemImage: icon).font(.system(size: 14, weight: .medium))
-                Spacer(minLength: 4)
-                HStack(alignment: .bottom, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(title).font(.system(size: small ? 23 : action == "play.fill" ? 28 : 34, weight: .semibold))
-                            .lineLimit(2).minimumScaleFactor(0.73).multilineTextAlignment(.leading)
-                        Text(subtitle).font(.system(size: small ? 13 : 16)).lineLimit(1).opacity(0.9)
+    @ViewBuilder func desktopSpotlight(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat) -> some View {
+        let columns = desktopColumns(width: width, height: height)
+        let visible = min(columns - 1, albums.count)
+        let index = albums.firstIndex(where: { $0.id == featuredID }) ?? 0
+        let mix = Array((page?.tracks ?? []).prefix(12).compactMap(\.thumbnailCoverURL).prefix(4))
+        if visible > 0 {
+            HStack(alignment: .top, spacing: 20) {
+                ForEach(0..<visible, id: \.self) { offset in
+                    let album = albums[(index + offset) % albums.count]
+                    Button { open(album) } label: {
+                        VStack(alignment: .leading, spacing: 11) {
+                            CoverImage(url: URL(string: album.coverUrl), cornerRadius: 16,
+                                       requestPixels: ArtworkSizing.posterPixels)
+                            desktopCaption(album.name, detail: album.artist)
+                        }.contentShape(Rectangle())
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: action).font(.system(size: 15, weight: .medium))
-                        .frame(width: small ? 34 : 42, height: small ? 34 : 42)
-                        .foregroundStyle(EnjoyTheme.ink(scheme))
-                        .enjoyGlassCircle(interactive: false)
+                    .buttonStyle(DesktopPress(radius: 16))
+                    .help(album.name + " · " + album.artist)
+                    .accessibilityHint("打开专辑")
                 }
-            }
-            .foregroundStyle(.white).padding(small ? 16 : 26)
-            .frame(width: bounds.size.width, height: bounds.size.height)
-            .background {
-                ZStack {
-                    Color(red: 0.17, green: 0.28, blue: 0.29)
-                    if let artwork {
-                        Image(uiImage: artwork).resizable().scaledToFill()
-                            .frame(width: bounds.size.width, height: bounds.size.height)
-                            .clipped()
-                    }
-                    LinearGradient(stops: [
-                        .init(color: .black.opacity(0.46), location: 0),
-                        .init(color: .clear, location: 0.34),
-                        .init(color: .black.opacity(0.14), location: 0.5),
-                        .init(color: .black.opacity(0.72), location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
+                Button { player.startMix("radio") } label: {
+                    VStack(alignment: .leading, spacing: 11) {
+                        Color.clear.aspectRatio(1, contentMode: .fit)
+                            .overlay {
+                                if mix.count == 4 {
+                                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible())], spacing: 0) {
+                                        ForEach(mix.indices, id: \.self) { i in
+                                            CoverImage(url: mix[i], cornerRadius: 0)
+                                        }
+                                    }
+                                } else {
+                                    CoverImage(url: mix.first ?? URL(string: albums[index].coverUrl), cornerRadius: 0)
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay {
+                                Image(systemName: "play.fill").font(.system(size: 22))
+                                    .foregroundStyle(EnjoyTheme.ink(colorScheme)).mediaDisc(54)
+                            }
+                        desktopCaption("私人漫游", detail: "从喜欢的歌出发")
+                    }.contentShape(Rectangle())
                 }
+                .buttonStyle(DesktopPress(radius: 16))
+                .accessibilityLabel("播放私人漫游")
             }
+            .padding(.horizontal, EnjoyLayout.margin)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(Rectangle())
-        .task(id: url) {
-            var next: UIImage?
-            if let url { next = await ArtworkStore.shared.image(url) }
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { artwork = next }
+    }
+
+    private func desktopCaption(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 18, weight: .semibold)).lineLimit(1)
+            Text(detail).font(.system(size: 14)).foregroundStyle(.secondary).lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 #endif

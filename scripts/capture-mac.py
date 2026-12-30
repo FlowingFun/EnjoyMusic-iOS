@@ -39,6 +39,8 @@ if sys.argv[1]=='prepare':
             UserPlaylist(id: "night", name: "夜晚的公路", tracks: Array(GalleryProtocol.tracks.dropFirst()))
         ]
         account.settings.playerAppearance = screen''')
+    s=s.replace('if screen.hasPrefix("home") && screen.hasSuffix("-wide") {', 'if ["home", "home-small", "home-inspector"].contains(screen) {')
+    s=s.replace('let first = screen == "home-wide" ?', 'let first = !screen.contains("long") ?')
     login=Path("EnjoyMusic/Views/LoginView.swift")
     login.write_text(login.read_text().replace("private struct ServerSettingsView","struct ServerSettingsView"))
     s=s.replace('if screen.hasPrefix("launch") {', """if screen == "queue-panel" {
@@ -67,7 +69,7 @@ if sys.argv[1]=='prepare':
     sys.exit()
 exe=Path('DerivedData/Build/Products/Debug-maccatalyst/EnjoyMusic.app/Contents/MacOS/EnjoyMusic').resolve()
 screen_dir=Path('screens').resolve()
-for case in 'home home-inspector home-long explore library-light settings immersive instrumental lyrics login artist album playlist classic settings-bottom search-dark report home-dark home-small queue-panel devices-panel more-panel server-panel quality-panel'.split():
+for case in 'home home-inspector home-long explore library-light settings immersive instrumental lyrics login artist album playlist classic settings-bottom search-dark search-many search-partial report home-dark home-small queue-panel devices-panel more-panel server-panel quality-panel'.split():
     out=screen_dir/(case+'.jpg')
     env=dict(os.environ,GALLERY_SCREEN=case,CAPTURE_OUT=str(out))
     with open('gallery-output','w') as log:
