@@ -145,11 +145,7 @@ struct MainTabView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: collapsed)
             .disabled(player.isPlayerPresented)
         }
-        .background {
-            EnjoyTheme.pageBase(for: colorScheme)
-            RadialGradient(colors: [account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.16 : 0.10), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 360)
-        }
+        .background(EnjoyTheme.pageBase(for: colorScheme))
         .background(MacWindowSetup())
         .tint(account.accentPreset.color(for: colorScheme))
         .onAppear { visited.insert(selectedTab) }
@@ -371,7 +367,12 @@ struct DesktopPress: ButtonStyle {
         var body: some View {
             label.contentShape(Rectangle())
                 .background {
-                    if selected || pressed {
+                    // Selected destinations already sit on the sidebar's glass.
+                    if selected {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(.primary.opacity(0.045))
+                    }
+                    if pressed {
                         Color.clear.enjoyGlass(cornerRadius: radius, interactive: true)
                             .allowsHitTesting(false)
                     }
@@ -381,6 +382,31 @@ struct DesktopPress: ButtonStyle {
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .onHover { hovering = $0 }
         }
+    }
+}
+
+/// Keep one stationary pane behind the scrolling shelves and pinned controls.
+/// Drawing the edge separately keeps it visible even on a plain white page.
+private struct MacSidebarSurface: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    let compact: Bool
+
+    var body: some View {
+        let radius: CGFloat = compact ? 21 : 24
+        let pane = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let dark = scheme == .dark
+        let edge = contrast == .increased ? 0.42 : (dark ? 0.19 : 0.13)
+        ZStack {
+            if opaque {
+                pane.fill(EnjoyTheme.pageBase(for: scheme))
+            } else {
+                Color.clear.enjoyGlass(cornerRadius: radius)
+            }
+        }
+        .overlay { pane.strokeBorder(Color.primary.opacity(edge), lineWidth: 1) }
+        .shadow(color: .black.opacity(dark ? 0.22 : 0.075), radius: 12, y: 3)
     }
 }
 
@@ -424,6 +450,11 @@ private struct MacSidebar: View {
         }
         .padding(.horizontal, compact ? 12 : 18)
         .frame(width: compact ? 72 : 234)
+        .background {
+            MacSidebarSurface(compact: compact)
+                .padding(compact ? 6 : 8)
+                .allowsHitTesting(false)
+        }
     }
 
     private var header: some View {

@@ -124,14 +124,11 @@ struct EnjoyPageBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let accent = account.accentPreset
-        let dark = scheme == .dark
         ZStack {
             EnjoyTheme.pageBase(for: scheme)
-            #if targetEnvironment(macCatalyst)
-            RadialGradient(colors: [accent.swatchColor.opacity(dark ? 0.07 : 0.035), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 440)
-            #else
+            #if !targetEnvironment(macCatalyst)
+            let accent = account.accentPreset
+            let dark = scheme == .dark
             RadialGradient(colors: [accent.swatchColor.opacity(dark ? 0.16 : 0.105), .clear],
                            center: UnitPoint(x: 0.16, y: 0),
                            startRadius: 0, endRadius: 460)
