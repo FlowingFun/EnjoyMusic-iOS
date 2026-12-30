@@ -66,7 +66,7 @@ struct SimulatorGallery: App {
                                 coverUrl: GalleryProtocol.tracks[i].coverUrl, artist: nil)
             }
         }
-        player.isPlayerPresented = screen.hasPrefix("reopen-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more"].contains(screen)
+        player.isPlayerPresented = screen.hasPrefix("reopen-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more", "timing"].contains(screen)
     }
 
     private var previewHome: HomeResponse {

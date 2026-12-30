@@ -37,7 +37,13 @@ final class PlaybackEngine {
     // Queue & Current Track
     private(set) var queue: [Track] = []
     var currentIndex: Int = 0
-    var currentTrack: Track?
+    var currentTrack: Track? {
+        didSet {
+            guard oldValue?.id != currentTrack?.id else { return }
+            lyricAdjustment = currentTrack.map { LyricCalibration.read($0.id) } ?? 0
+            sourceOffsetMs = 0
+        }
+    }
     private var order = PlaybackOrder()
     var playMode: PlayMode { order.mode }
     var queueIndices: [Int] { order.indices }
@@ -73,7 +79,17 @@ final class PlaybackEngine {
     var currentCoverImage: UIImage?
     var currentCoverURL: URL?
     var lyrics: [LyricLine] = []
-    var lyricOffsetMs: Int64 = 0
+    private var sourceOffsetMs: Int64 = 0
+    private(set) var lyricAdjustment = 0
+    private var lyricOffsetMs: Int64 { sourceOffsetMs + Int64(lyricAdjustment) }
+
+    func adjustLyrics(_ ms: Int, for trackID: String) {
+        guard currentTrack?.id == trackID, !lyrics.isEmpty else { return }
+        lyricAdjustment = LyricCalibration.save(ms, for: trackID)
+        rebuildLyricObserver()
+        updateLyricFromClock()
+    }
+
     var isLoadingLyrics = false
     var activeLyricIndex: Int = -1
     var showsLockScreenLyrics = UserDefaults.standard.bool(forKey: "showsLockScreenLyrics") {
@@ -89,6 +105,7 @@ final class PlaybackEngine {
     // Internals
     private var player: AVPlayer?
     private var timeObserver: Any?
+    private var lyricObserver: Any?
     private var itemStatusObserver: NSKeyValueObservation?
     private var itemTimeControlObserver: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
@@ -384,7 +401,7 @@ final class PlaybackEngine {
             isLoadingLyrics = true
             lyrics = []
             activeLyricIndex = -1
-            lyricOffsetMs = 0
+            sourceOffsetMs = 0
             requestedArtworkURL = nil
             if !isPlayerPresented { stageArtwork = nil }
             currentCoverImage = nil
@@ -437,7 +454,7 @@ final class PlaybackEngine {
             if let ms = response.durationMs, ms > 0 {
                 duration = Double(ms) / 1000.0
             }
-            lyricOffsetMs = response.lyricOffsetMs ?? 0
+            sourceOffsetMs = response.lyricOffsetMs ?? 0
             updateActiveLyric()
             originalAvailable = response.originalAvailable ?? wantOriginal
             if response.status == "preview" {
@@ -496,6 +513,7 @@ final class PlaybackEngine {
         let avPlayer = AVPlayer(playerItem: item)
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         self.player = avPlayer
+        rebuildLyricObserver()
 
         itemStatusObserver = observePlayerItemStatus(item) { [weak self] status, itemSeconds, errMessage in
             Task { @MainActor [weak self] in
@@ -580,7 +598,7 @@ final class PlaybackEngine {
                 guard let self, gen == self.playGeneration else { return }
                 if sec.isFinite && sec >= 0 && self.pendingSeek.seconds == nil {
                     self.currentTime = sec
-                    self.updateActiveLyric()
+                    self.updateLyricFromClock()
                     self.accumulateListeningTime()
                     if Date().timeIntervalSince(self.lastProgressSyncAt) >= 12 {
                         self.lastProgressSyncAt = Date()
@@ -598,6 +616,8 @@ final class PlaybackEngine {
             player.removeTimeObserver(observer)
         }
         timeObserver = nil
+        if let lyricObserver { player?.removeTimeObserver(lyricObserver) }
+        lyricObserver = nil
         itemStatusObserver?.invalidate()
         itemStatusObserver = nil
         itemTimeControlObserver?.invalidate()
@@ -642,7 +662,8 @@ final class PlaybackEngine {
         coverStyle = detail?.coverStyle
         if let loadedLyrics {
             lyrics = filterDisplayLyrics(loadedLyrics, title: track.title, artist: track.artist)
-            updateActiveLyric()
+            rebuildLyricObserver()
+            updateLyricFromClock()
         }
 
         isLoadingLyrics = false
@@ -664,8 +685,35 @@ final class PlaybackEngine {
         seek(to: LyricTimeline.playbackTime(for: line, offsetMs: lyricOffsetMs))
     }
 
-    private func updateActiveLyric() {
-        let match = LyricTimeline.index(in: lyrics, at: currentTime, offsetMs: lyricOffsetMs)
+    // Use media boundaries for cues between progress ticks. The periodic
+    // observer still catches seeks and any boundary missed during buffering.
+    private func rebuildLyricObserver() {
+        guard let player else { return }
+        if let lyricObserver { player.removeTimeObserver(lyricObserver) }
+        lyricObserver = nil
+        let times = LyricTimeline.boundaries(in: lyrics, offsetMs: lyricOffsetMs)
+        guard !times.isEmpty else { return }
+        let generation = playGeneration
+        let values = times.map { NSValue(time: CMTime(value: $0, timescale: 1000)) }
+        lyricObserver = player.addBoundaryTimeObserver(forTimes: values, queue: .main) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.playGeneration == generation else { return }
+                self.updateLyricFromClock()
+            }
+        }
+    }
+
+    private func updateLyricFromClock() {
+        guard pendingSeek.seconds == nil, let seconds = player?.currentTime().seconds,
+              seconds.isFinite, seconds >= 0 else {
+            updateActiveLyric()
+            return
+        }
+        updateActiveLyric(at: seconds)
+    }
+
+    private func updateActiveLyric(at seconds: Double? = nil) {
+        let match = LyricTimeline.index(in: lyrics, at: seconds ?? currentTime, offsetMs: lyricOffsetMs)
         if activeLyricIndex != match {
             activeLyricIndex = match
             if showsLockScreenLyrics { updateNowPlayingSubtitle() }

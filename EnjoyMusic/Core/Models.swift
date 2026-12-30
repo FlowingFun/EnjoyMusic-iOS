@@ -317,7 +317,35 @@ enum PlayerPreview {
 }
 
 /// Playback highlighting, slider previews and line taps must share the same clock.
+enum LyricCalibration {
+    static let limit = 10_000
+    static let step = 100
+
+    static func read(_ id: String, defaults: UserDefaults = .standard) -> Int {
+        let ms = defaults.integer(forKey: "lyricTiming." + id)
+        return (-limit...limit).contains(ms) ? ms : 0
+    }
+
+    @discardableResult
+    static func save(_ ms: Int, for id: String, defaults: UserDefaults = .standard) -> Int {
+        let value = min(limit, max(-limit, ms))
+        let key = "lyricTiming." + id
+        if value == 0 { defaults.removeObject(forKey: key) }
+        else { defaults.set(value, forKey: key) }
+        return value
+    }
+}
+
 enum LyricTimeline {
+    static func boundaries(in lines: [LyricLine], offsetMs: Int64) -> [Int64] {
+        var result: [Int64] = []
+        for line in lines {
+            let (time, overflow) = line.timeMs.subtractingReportingOverflow(offsetMs)
+            if !overflow && time > (result.last ?? 0) { result.append(time) }
+        }
+        return result
+    }
+
     static func index(in lines: [LyricLine], at seconds: Double, offsetMs: Int64) -> Int {
         guard !lines.isEmpty, seconds.isFinite else { return -1 }
         let time = (seconds * 1000).rounded() + Double(offsetMs)

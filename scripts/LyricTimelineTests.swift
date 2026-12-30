@@ -3,7 +3,19 @@ import Foundation
 @main
 enum LyricTimelineTests {
     static func main() {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for ms in [-12000, -100, 100, 12000, 0] {
+            LyricCalibration.save(ms, for: "a/1", defaults: defaults)
+            precondition(LyricCalibration.read("a/1", defaults: defaults) == min(10000, max(-10000, ms)))
+            precondition(LyricCalibration.read("b/1", defaults: defaults) == 0)
+        }
+        precondition(defaults.object(forKey: "lyricTiming.a/1") == nil)
         let lines = [1051, 2517, 5372, 9150].map { LyricLine(timeMs: Int64($0), text: String($0)) }
+        precondition(LyricTimeline.boundaries(in: lines + [lines[3]], offsetMs: 2517) == [2855, 6633])
+        precondition(LyricTimeline.boundaries(in: lines, offsetMs: -100).first == 1151)
+        precondition(LyricTimeline.boundaries(in: lines, offsetMs: 10000).isEmpty)
         for offset: Int64 in [-1375, -100, 0, 125, 1000] {
             for (index, line) in lines.enumerated() {
                 let time = LyricTimeline.playbackTime(for: line, offsetMs: offset)

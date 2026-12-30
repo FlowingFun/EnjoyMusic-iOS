@@ -543,7 +543,7 @@ struct PlayerMoreSheet: View {
         case root
         case artists
         case info
-        case appearance
+        case appearance, timing
     }
 
     @State private var subPage: SubPage = .root
@@ -574,6 +574,7 @@ struct PlayerMoreSheet: View {
                         case .artists: artistOptions
                         case .info: infoContent
                         case .appearance: appearanceOptions
+                        case .timing: timingOptions
                         }
                     }
                     .id(subPage)
@@ -592,6 +593,7 @@ struct PlayerMoreSheet: View {
         case .artists: return "查看歌手"
         case .info: return "歌曲信息"
         case .appearance: return "封面样式"
+        case .timing: return "歌词校准"
         }
     }
 
@@ -628,6 +630,12 @@ struct PlayerMoreSheet: View {
             Divider()
                 .padding(.vertical, 4)
 
+            if !player.lyrics.isEmpty && track.id == player.currentTrack?.id {
+                menuRow(title: "歌词校准", systemImage: "waveform", chevron: true) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { subPage = .timing }
+                }
+            }
+
             menuRow(
                 title: "封面样式",
                 detail: account.playerAppearance.label,
@@ -637,6 +645,43 @@ struct PlayerMoreSheet: View {
                 withAnimation(.easeOut(duration: 0.2)) { subPage = .appearance }
             }
         }
+    }
+
+    private var timingOptions: some View {
+        let ms = player.lyricAdjustment
+        let index = player.activeLyricIndex
+        let seconds = String(format: "%.1f", Double(abs(ms)) / 1000)
+        return VStack(spacing: 16) {
+            Text(track.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            Text(player.lyrics.indices.contains(index) ? player.lyrics[index].text : "等待第一句")
+                .font(.headline).multilineTextAlignment(.center).lineLimit(3)
+                .frame(maxWidth: .infinity, minHeight: 64)
+            Text(ms == 0 ? "原始时间" : (ms > 0 ? "提前 " : "延后 ") + seconds + " 秒")
+                .font(.subheadline.monospacedDigit()).accessibilityAddTraits(.updatesFrequently)
+            HStack(spacing: 12) {
+                adjustment("提前 0.1 秒", delta: LyricCalibration.step)
+                adjustment("延后 0.1 秒", delta: -LyricCalibration.step)
+            }
+            Button("恢复原始时间") { player.adjustLyrics(0, for: track.id) }
+                .buttonStyle(EnjoyPressStyle()).disabled(ms == 0)
+                .frame(minHeight: EnjoyLayout.buttonSide)
+            Text("仅在本机对这首歌生效").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 12)
+        .onChange(of: player.currentTrack?.id) { _, _ in onClose() }
+    }
+
+    private func adjustment(_ label: String, delta: Int) -> some View {
+        let next = player.lyricAdjustment + delta
+        return Button {
+            player.adjustLyrics(next, for: track.id)
+        } label: {
+            Text(label).font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide)
+                .background(.thinMaterial, in: Capsule())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .disabled(abs(next) > LyricCalibration.limit)
     }
 
     private var artistOptions: some View {

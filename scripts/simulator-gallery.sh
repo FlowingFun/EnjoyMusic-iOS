@@ -79,6 +79,8 @@ seed("Views/MainTabView.swift", ".sheet(item: $playlistPickerTrack)", """.task {
 seed("Core/PlaybackEngine.swift", "private(set) var stageArtwork:", "var stageArtwork:")
 seed("Components/CoverImage.swift", "let config = URLSessionConfiguration.default", """let config = URLSessionConfiguration.default
         config.protocolClasses = [GalleryProtocol.self]""")
+seed("Views/PlayerBackdropAndControls.swift", "@State private var subPage: SubPage = .root",
+     '@State private var subPage: SubPage = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "timing" ? .timing : .root')
 seed("Views/PlayerView.swift", ".task(id: track?.id) {", """.task {
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
             if let scene, scene.hasPrefix("reopen-") {
@@ -122,7 +124,7 @@ seed("Views/PlayerView.swift", ".task(id: track?.id) {", """.task {
             }
             if scene == "queue" { panel = .queue }
             if scene == "quality-dark" { panel = .quality }
-            if scene == "more" { panel = .more }
+            if scene == "more" || scene == "timing" { panel = .more }
             guard scene == "motion" else { return }
             let marker = URL.documentsDirectory.appending(path: "record-motion")
             for _ in 0..<180 {
@@ -181,7 +183,7 @@ for screen in "$@"; do
         continue
     fi
     # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* || "$screen" == settings* ]]; then sleep 12; else sleep 5; fi
+    if [[ "$screen" == login* || "$screen" == *-wide || "$screen" == timing || "$screen" == settings* ]]; then sleep 12; else sleep 5; fi
     xcrun simctl io "$udid" screenshot "screens/$screen.png"
     xcrun simctl terminate "$udid" app.enjoymusic.ios
 done
