@@ -45,18 +45,23 @@ actor ArtworkStore {
     private lazy var blurContext = CIContext(options: [.cacheIntermediates: false])
     private weak var posterSource: UIImage?
     private var lastPoster: UIImage?
+    private var lastPlayerPoster: UIImage?
 
     // Blur once on the artwork actor. Keep a tiny output and share it across panels.
-    func blurredPoster(_ cover: UIImage) -> UIImage? {
-        if posterSource === cover { return lastPoster }
+    func blurredPoster(_ cover: UIImage, immersive: Bool = false) -> UIImage? {
+        if posterSource !== cover {
+            posterSource = cover
+            lastPoster = nil
+            lastPlayerPoster = nil
+        }
+        if let cached = immersive ? lastPlayerPoster : lastPoster { return cached }
         guard let bitmap = cover.cgImage else { return nil }
         let scale = 144 / CGFloat(max(bitmap.width, bitmap.height))
         let input = CIImage(cgImage: bitmap).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let output = input.clampedToExtent().applyingGaussianBlur(sigma: 6.5).cropped(to: input.extent)
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: immersive ? 4.2 : 6.5).cropped(to: input.extent)
         guard let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
         let image = UIImage(cgImage: result)
-        posterSource = cover
-        lastPoster = image
+        if immersive { lastPlayerPoster = image } else { lastPoster = image }
         return image
     }
 
@@ -299,15 +304,17 @@ struct PosterBackground: View {
         let cover: UIImage?
         let url: URL?
         let opaque: Bool
+        let immersive: Bool
     }
 
     var body: some View {
-        let source = Source(cover: cover, url: url, opaque: opaque)
+        let immersive = placement == .immersive
+        let source = Source(cover: cover, url: url, opaque: opaque, immersive: immersive)
         let paper = EnjoyTheme.pageBase(for: scheme)
         let darkness = scheme == .dark
         let stronger = contrast == .increased
         let base = darkness ? 0.49 : 0.53
-        let wash = placement == .lyrics ? 0.19 : (placement == .immersive ? 0.09 : 0)
+        let wash = placement == .lyrics ? 0.19 : 0
         let extra = (stronger ? 0.14 : 0) + wash
         ZStack {
             EnjoyTheme.cardSurface(for: scheme)
@@ -334,7 +341,16 @@ struct PosterBackground: View {
                         }
                         .frame(width: size.width, height: size.height, alignment: .bottom)
                 }
-                if placement == .panel {
+                if immersive {
+                    // Keep contrast under the title and let more of the sleeve through at the controls.
+                    let tint = (darkness ? 0.45 : 0.53) + extra
+                    LinearGradient(stops: [
+                        .init(color: paper.opacity(tint - 0.09), location: 0),
+                        .init(color: paper.opacity(tint), location: 0.55),
+                        .init(color: paper.opacity(tint + 0.02), location: 0.69),
+                        .init(color: paper.opacity(tint - 0.09), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                } else if placement == .panel {
                     LinearGradient(colors: [
                         paper.opacity((darkness ? 0.54 : 0.58) + extra),
                         paper.opacity((darkness ? 0.68 : 0.74) + extra)
@@ -358,7 +374,7 @@ struct PosterBackground: View {
             guard !Task.isCancelled else { return }
             let next: UIImage?
             if let image {
-                next = await ArtworkStore.shared.blurredPoster(image)
+                next = await ArtworkStore.shared.blurredPoster(image, immersive: source.immersive)
             } else {
                 next = nil
             }
