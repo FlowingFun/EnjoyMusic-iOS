@@ -519,7 +519,7 @@ struct TrackCollectionListView: View {
                         HStack {
                             Text("\(rows.count) 首")
                                 .font(EnjoyType.metadata.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                             Spacer()
                             Button {
                                 player.play(tracks: rows, startIndex: 0, openPlayer: true)
@@ -532,7 +532,7 @@ struct TrackCollectionListView: View {
                                     .padding(.vertical, 8)
                                     .background(accentColor.opacity(0.12), in: Capsule())
                                 #else
-                                ShelfActionLabel(title: "播放")
+                                ShelfActionLabel(title: "播放全部")
                                 #endif
                             }
                             .buttonStyle(EnjoyPressStyle(compact: true))
@@ -1001,6 +1001,7 @@ private struct OfflineMusicPage: View {
 #else
 private struct OfflineMusicPage: View {
     @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var colorScheme
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
     @State private var removing: Track?
@@ -1014,9 +1015,13 @@ private struct OfflineMusicPage: View {
                     HStack {
                         let total = downloads.reduce(Int64(0)) { $0 + $1.bytes }
                         Text("\(downloads.count) 首 · " + ByteCountFormatter.string(fromByteCount: total, countStyle: .file))
-                            .font(EnjoyType.row).foregroundStyle(.secondary)
+                            .font(EnjoyType.metadata.monospacedDigit())
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
-                        Button { play(first.track) } label: { ShelfActionLabel(title: "播放") }
+                        Button { play(first.track) } label: {
+                            ShelfActionLabel(title: downloads.count == 1 ? "播放" : "播放全部")
+                        }
                             .buttonStyle(EnjoyPressStyle(compact: true))
                             .fixedSize()
                             .accessibilityLabel("播放全部离线歌曲")
