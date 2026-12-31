@@ -416,7 +416,7 @@ struct FrostedPanel<Content: View>: View {
     }
 
     private var heading: some View {
-        Text(title).font(EnjoyType.section).lineLimit(verticalSize == .compact ? 1 : 2).accessibilityAddTraits(.isHeader)
+        Text(title).font(.headline).lineLimit(verticalSize == .compact ? 1 : 2).accessibilityAddTraits(.isHeader)
     }
 
     private func close() {
@@ -483,7 +483,10 @@ struct PanelAction: View {
     var body: some View {
         Button(role: role, action: action) {
             ZStack {
-                Text(title).font(EnjoyType.title).opacity(busy ? 0 : 1)
+                Text(title).font(EnjoyType.title)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .opacity(busy ? 0 : 1)
                 if busy { AudioWaveView() }
             }
             .frame(maxWidth: .infinity, minHeight: 48)

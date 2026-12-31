@@ -252,6 +252,7 @@ struct TrackLibraryActions: View {
 
 struct TrackActionRow: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let icon: String
     let detail: String?
@@ -269,14 +270,27 @@ struct TrackActionRow: View {
 
     var body: some View {
         Button(role: destructive ? .destructive : nil, action: action) {
-            HStack(spacing: EnjoyLayout.rowGap) {
+            HStack(spacing: 10) {
                 Image(systemName: icon).enjoyIcon(.action).frame(width: 24)
-                Text(title).font(EnjoyType.row).layoutPriority(1)
-                Spacer(minLength: 0)
-                if let detail {
-                    Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(destructive ? EnjoyTheme.destructiveInk(scheme) : EnjoyTheme.secondaryInk(scheme))
+                    .accessibilityHidden(true)
+                let labels = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                labels {
+                    Text(title).font(.callout).layoutPriority(1)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    if let detail {
+                        Text(detail).font(EnjoyType.metadata)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
             }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 5)
             .foregroundStyle(destructive ? EnjoyTheme.destructiveInk(scheme) : EnjoyTheme.ink(scheme))
             .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
