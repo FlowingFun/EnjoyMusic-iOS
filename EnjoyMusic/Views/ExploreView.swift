@@ -339,7 +339,6 @@ struct ExploreView: View {
                 .foregroundStyle(.white)
                 .padding(18).frame(maxWidth: .infinity, minHeight: 130)
                 .background { ChartBanner(url: art) }
-                .clipped()
                 .contentShape(Rectangle())
                 #endif
             }
@@ -617,7 +616,7 @@ private struct ChartTint: PreferenceKey {
 private struct ChartBanner: View {
     let url: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var artwork: (url: URL, image: UIImage, colors: ArtworkStore.SleeveColors)?
+    @State private var artwork: (url: URL, image: UIImage, soft: UIImage?, colors: ArtworkStore.SleeveColors)?
 
     private struct Request: Equatable {
         let url: URL?
@@ -628,38 +627,65 @@ private struct ChartBanner: View {
         let current = artwork?.url == url ? artwork : nil
         GeometryReader { bounds in
             let request = Request(url: url, size: bounds.size)
-            Color.clear.overlay {
-                if let image = current?.image ?? url.flatMap({ ArtworkStore.shared.cachedImage($0) }) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    CoverPlaceholder()
+            // Keep the original crop and hit target. Only the defocused image
+            // extends under the first row, inside the card's rounded clip.
+            Color.clear
+                .frame(width: bounds.size.width, height: bounds.size.height + 40)
+                .overlay {
+                    if let soft = current?.soft {
+                        Image(uiImage: soft).resizable().scaledToFill()
+                    }
                 }
-            }
-            .task(id: request) {
-                guard let url, let image = await ArtworkStore.shared.image(url) else { return }
-                let colors = await ArtworkStore.shared.sleeveColors(image, bannerSize: request.size)
-                guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
-                    artwork = (url, image, colors)
+                .overlay(alignment: .top) {
+                    Color.clear.frame(height: bounds.size.height)
+                        .overlay {
+                            if let image = current?.image ?? url.flatMap({ ArtworkStore.shared.cachedImage($0) }) {
+                                Image(uiImage: image).resizable().scaledToFill()
+                            } else {
+                                CoverPlaceholder()
+                            }
+                        }
+                        .mask { fade(height: 84) }
                 }
-            }
-        }
-        .overlay {
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.58), location: 0),
-                .init(color: .black.opacity(0.50), location: 0.34),
-                .init(color: .clear, location: 0.92)
-            ], startPoint: .leading, endPoint: .trailing)
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 40)
-            }
+                .overlay {
+                    LinearGradient(stops: [
+                        .init(color: .black.opacity(0.58), location: 0),
+                        .init(color: .black.opacity(0.50), location: 0.34),
+                        .init(color: .clear, location: 0.92)
+                    ], startPoint: .leading, endPoint: .trailing)
+                }
+                .mask { fade(height: 132) }
+                .task(id: request) {
+                    guard let url, let image = await ArtworkStore.shared.image(url), !Task.isCancelled else { return }
+                    let colors = await ArtworkStore.shared.sleeveColors(image, bannerSize: request.size)
+                    let soft = await ArtworkStore.shared.blurredPoster(image)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                        artwork = (url, image, soft, colors)
+                    }
+                }
         }
         .preference(key: ChartTint.self, value: current?.colors)
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    // Fade texture before fading colour. Anchor both ramps to the first row
+    // so a taller Dynamic Type title gets more solid artwork, not more haze.
+    private func fade(height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black.opacity(0.96), location: 0.15),
+                .init(color: .black.opacity(0.80), location: 0.31),
+                .init(color: .black.opacity(0.51), location: 0.49),
+                .init(color: .black.opacity(0.20), location: 0.68),
+                .init(color: .black.opacity(0.04), location: 0.85),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            .frame(height: height)
+        }
     }
 }
 #endif

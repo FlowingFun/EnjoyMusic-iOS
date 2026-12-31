@@ -348,7 +348,11 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
                                                                   albums: [album], failedSources: nil))
             type = "application/json"
         case "/api/charts":
-            data = try! JSONEncoder().encode(Self.charts)
+            let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+            var charts = Self.charts.charts
+            if scene.hasPrefix("explore-red") { charts.swapAt(0, 1) }
+            if scene.hasPrefix("explore-ink") { charts.swapAt(0, 2) }
+            data = try! JSONEncoder().encode(ChartsResponse(charts: charts, partial: Self.charts.partial))
             type = "application/json"
         case let path where path.hasPrefix("/api/artists/demo/") && path.hasSuffix("/profile"):
             let id = url.deletingLastPathComponent().lastPathComponent
