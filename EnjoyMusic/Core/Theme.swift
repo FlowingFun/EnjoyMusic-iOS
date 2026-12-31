@@ -604,13 +604,18 @@ extension View {
 }
 
 struct SeeAllLabel: View {
+    var body: some View { ShelfActionLabel(title: "查看全部") }
+}
+
+struct ShelfActionLabel: View {
+    let title: String
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Text("查看全部")
+        Text(title)
             .font(EnjoyType.caption)
             .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-            .frame(minHeight: EnjoyLayout.buttonSide)
+            .frame(minWidth: EnjoyLayout.buttonSide, minHeight: EnjoyLayout.buttonSide, alignment: .trailing)
             .contentShape(Rectangle())
     }
 }

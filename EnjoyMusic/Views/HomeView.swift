@@ -28,16 +28,14 @@ struct HomeView: View {
             #else
             let wide = width > geo.size.height || width >= 700
             #endif
+            let featuredWidth = wide ? width : max(1, width - 2 * EnjoyLayout.margin)
             let height = wide
                 ? min(298, max(typeSize.isAccessibilitySize ? 218 : 156, geo.size.height * 0.48))
-                : min(width, max(246, geo.size.height * 0.69), 560)
-            let top = geo.safeAreaInsets.top
-            let hasHero = !(page?.featuredAlbums.isEmpty ?? (errorMessage != nil))
-            let fullBleed = hasHero && !wide
+                : min(featuredWidth, max(246, geo.size.height * 0.69), 560)
             ZStack {
                 EnjoyTabBackground()
 
-                WaveRefreshScrollView(refreshInset: fullBleed ? top : 0, onRefresh: { await load() }) {
+                WaveRefreshScrollView(onRefresh: { await load() }) {
                     // Keep the four shelves and their horizontal positions mounted.
                     // Each shelf still creates only the cards near its viewport.
                     VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
@@ -52,7 +50,7 @@ struct HomeView: View {
                                 }.padding(.trailing, EnjoyLayout.margin).padding(.top, 8)
                             }
                         #else
-                        if !hasHero { PageHeading(tab: .home, onOpenProfile: onOpenProfile) }
+                        PageHeading(tab: .home, onOpenProfile: onOpenProfile)
                         #endif
                         if page == nil && errorMessage == nil {
                             #if targetEnvironment(macCatalyst)
@@ -77,13 +75,11 @@ struct HomeView: View {
                                 }
                                 .frame(width: width, height: height)
                                 .clipped()
-                                .overlay(alignment: .top) { heroHeader(0) }
-                                .padding(.top, 12)
                             } else {
                                 CoverPlaceholder()
-                                    .frame(width: width, height: height)
-                                    .clipShape(EnjoyLayout.posterShape)
-                                    .overlay(alignment: .top) { heroHeader(top) }
+                                    .frame(width: featuredWidth, height: height)
+                                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                    .frame(maxWidth: .infinity)
                             }
                             #endif
                             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
@@ -99,7 +95,7 @@ struct HomeView: View {
                             .padding(.top, 80)
                         } else if let home = page {
                             if !home.featuredAlbums.isEmpty {
-                                featuredSection(home.featuredAlbums, width: width, height: height, top: top, wide: wide)
+                                featuredSection(home.featuredAlbums, width: featuredWidth, height: height, wide: wide)
                             }
                             let filters = account.discovery
                             let picks = home.tracks.filter { filters.allows($0) }
@@ -118,9 +114,7 @@ struct HomeView: View {
                     }
                     .playerClearance()
                 }
-                .clearPosterEdge(fullBleed)
                 .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                .ignoresSafeArea(.container, edges: fullBleed ? .top : [])
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -131,29 +125,11 @@ struct HomeView: View {
         }
     }
 
-    private func heroHeader(_ top: CGFloat) -> some View {
-        Button(action: onOpenProfile) {
-            AccountAvatar(side: EnjoyLayout.avatarSide)
-                .background(.thinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.62), lineWidth: 1))
-                .enjoyButtonTarget()
-        }
-        .buttonStyle(EnjoyPressStyle(compact: true))
-        .accessibilityLabel("个人设置")
-        .padding(.trailing, EnjoyLayout.margin - (EnjoyLayout.buttonSide - EnjoyLayout.avatarSide) / 2)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.top, top + 8)
-        .shadow(color: .black.opacity(0.28), radius: 5)
-        .background(alignment: .top) {
-            if top > 0 { PosterStatusContrast().frame(height: top + 16) }
-        }
-    }
-
-    private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, top: CGFloat, wide: Bool) -> some View {
+    private func featuredSection(_ albums: [FeaturedAlbum], width: CGFloat, height: CGFloat, wide: Bool) -> some View {
         #if targetEnvironment(macCatalyst)
         return desktopSpotlight(albums, width: width, height: height)
         #else
-        let gap: CGFloat = wide ? 10 : 0
+        let gap: CGFloat = wide ? 10 : 12
         let cardWidth = wide ? LandscapeAlbumCard.width(in: width, height: height) : width
         let inset = (width - cardWidth) / 2
         let size = CGSize(width: cardWidth, height: height)
@@ -175,9 +151,10 @@ struct HomeView: View {
                         } else {
                             FeaturedSleeve(album: album, size: size,
                                            index: albums.firstIndex(where: { $0.id == album.id }) ?? 0, count: albums.count)
+                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         }
                     }
-                    .buttonStyle(HeroPress(radius: wide ? 20 : 0))
+                    .buttonStyle(HeroPress(radius: wide ? 20 : 22))
                     .accessibilityLabel([album.name, album.artist].filter { !$0.isEmpty }.joined(separator: "，"))
                     .accessibilityHint(focused ? "打开专辑" : "移到中间")
                     .task(id: album.coverUrl) {
@@ -209,9 +186,7 @@ struct HomeView: View {
         .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
         .scrollPosition(id: $featuredID, anchor: .center)
         .coordinateSpace(name: "home-sleeves")
-        .clipShape(EnjoyLayout.posterShape)
-        .overlay(alignment: .top) { heroHeader(wide ? 0 : top) }
-        .padding(.top, wide ? 12 : 0)
+        .frame(maxWidth: .infinity)
         #endif
     }
 
@@ -286,49 +261,65 @@ struct HomeView: View {
         }
     }
 
+    @ViewBuilder private var recommendationActions: some View {
+        @Bindable var store = account
+        Button("今日私人精选") { player.startMix("daily") }
+        Button("私人漫游") { player.startMix("radio") }
+        Button("熟悉歌手的非热门作品") { player.startMix("hidden") }
+        Divider()
+        Toggle("隐藏现场版", isOn: $store.discovery.excludeLive)
+        Toggle("隐藏最近播放", isOn: $store.discovery.hideRecent)
+        Toggle("隐藏推荐歌单", isOn: $store.discovery.hideLists)
+        Button("恢复所有推荐") { account.discovery = DiscoveryFilters() }
+    }
+
     private func recommendedTracksSection(_ tracks: [Track], width: CGFloat) -> some View {
-        return VStack(spacing: 4) {
+        VStack(spacing: 4) {
             HStack {
+                #if targetEnvironment(macCatalyst)
                 ShelfHeading(title: "为你推荐")
-                Menu {
-                    @Bindable var store = account
-                    Button("今日私人精选") { player.startMix("daily") }
-                    Button("私人漫游") { player.startMix("radio") }
-                    Button("熟悉歌手的非热门作品") { player.startMix("hidden") }
-                    Divider()
-                    Toggle("隐藏现场版", isOn: $store.discovery.excludeLive)
-                    Toggle("隐藏最近播放", isOn: $store.discovery.hideRecent)
-                    Toggle("隐藏推荐歌单", isOn: $store.discovery.hideLists)
-                    Button("恢复所有推荐") { account.discovery = DiscoveryFilters() }
-                } label: {
+                Menu { recommendationActions } label: {
                     Image(systemName: "slider.horizontal.3").enjoyButtonTarget()
                 }.accessibilityLabel("推荐偏好")
+                #else
+                ShelfHeading(title: "为你推荐")
+                    .contextMenu { recommendationActions }
+                    .accessibilityHint("长按调整推荐偏好")
+                #endif
                 Spacer()
-                Button {
-                    player.play(tracks: tracks, startIndex: 0, openPlayer: true)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "play.fill").enjoyIcon(.small)
-                        Text("播放").font(EnjoyType.caption)
+                if !tracks.isEmpty {
+                    Button {
+                        player.play(tracks: tracks, startIndex: 0, openPlayer: true)
+                    } label: {
+                        #if targetEnvironment(macCatalyst)
+                        HStack(spacing: 5) {
+                            Image(systemName: "play.fill").enjoyIcon(.small)
+                            Text("播放").font(EnjoyType.caption)
+                        }
+                        .foregroundStyle(account.accentPreset.color(for: colorScheme))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(account.accentPreset.swatchColor.opacity(0.12), in: Capsule())
+                        .enjoyGlass(cornerRadius: 16, interactive: true)
+                        .frame(minHeight: EnjoyLayout.buttonSide)
+                        .contentShape(Rectangle())
+                        #else
+                        ShelfActionLabel(title: "播放")
+                        #endif
                     }
-                    .foregroundStyle(account.accentPreset.color(for: colorScheme))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 32)
                     #if targetEnvironment(macCatalyst)
-                    .background(account.accentPreset.swatchColor.opacity(0.12), in: Capsule())
-                    .enjoyGlass(cornerRadius: 16, interactive: true)
+                    .buttonStyle(EnjoyPressStyle(hasGlass: true))
                     #else
-                    .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
+                    .buttonStyle(EnjoyPressStyle(compact: true))
+                    .accessibilityLabel("播放为你推荐的歌曲")
                     #endif
-                    .frame(minHeight: EnjoyLayout.buttonSide)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(EnjoyPressStyle(hasGlass: true))
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
             if tracks.isEmpty {
-                Text("本组歌曲已隐藏，可调整推荐偏好或下拉刷新").font(.subheadline).foregroundStyle(.secondary)
+                Button("恢复所有推荐") { account.discovery = DiscoveryFilters() }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
             } else {
                 TrackPages(tracks: tracks, width: width, recommendation: true,
                            onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
