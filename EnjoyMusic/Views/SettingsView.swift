@@ -356,6 +356,7 @@ struct SettingsView: View {
 
     // MARK: - Preferences
 
+    @ScaledMetric(relativeTo: .footnote) private var valueSize: CGFloat = 14
     private var secondaryInk: Color { EnjoyTheme.secondaryInk(colorScheme) }
 
     private func appearanceSection(stacked: Bool) -> some View {
@@ -439,7 +440,7 @@ struct SettingsView: View {
             let used = ByteCountFormatter.string(fromByteCount: cacheUsedBytes, countStyle: .binary)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
-                Text("已使用 \(used)").font(EnjoyType.metadata).foregroundStyle(secondaryInk)
+                Text("已使用 \(used)").font(.system(size: valueSize)).foregroundStyle(secondaryInk)
                     .padding(.leading, typeSize.isAccessibilitySize ? 0 : 34)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("清除缓存") {
@@ -528,7 +529,9 @@ struct SettingsView: View {
                 .foregroundStyle(secondaryInk)
                 #endif
                 .frame(width: 24).accessibilityHidden(true)
-            Text(title).font(EnjoyType.row)
+            Text(title).font(.callout)
+                .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -553,10 +556,12 @@ struct SettingsView: View {
                     HStack(spacing: 7) {
                         if let swatch {
                             Circle().fill(swatch).frame(width: 14, height: 14)
+                                .overlay(Circle().strokeBorder(.primary.opacity(0.09), lineWidth: 0.5))
                         }
                         if let value {
-                            Text(value).font(EnjoyType.metadata)
+                            Text(value).font(.system(size: valueSize))
                                 .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
                         }
                         if navigates { Image(systemName: "chevron.right").enjoyIcon(.small) }
                     }
