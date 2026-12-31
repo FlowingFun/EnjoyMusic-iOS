@@ -296,6 +296,8 @@ struct HomeView: View {
                 }.accessibilityLabel("推荐偏好")
                 #else
                 ShelfHeading(title: "为你推荐")
+                    .frame(minHeight: EnjoyLayout.buttonSide)
+                    .contentShape(Rectangle())
                     .contextMenu { recommendationActions }
                     .accessibilityHint("长按调整推荐偏好")
                 #endif

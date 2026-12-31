@@ -117,6 +117,7 @@ struct TrackRowView: View {
             }
             .buttonStyle(EnjoyPressStyle(compact: true))
             .accessibilityLabel("更多操作")
+            .accessibilityValue(track.title + "，" + track.artist)
             .sheet(isPresented: $showingOptions, onDismiss: {
                 // Let the first sheet finish closing before opening a second one or navigating.
                 let action = pendingAction
@@ -145,7 +146,6 @@ struct TrackRowView: View {
     private var optionsSheet: some View {
         FrostedPanel(title: track.title, subtitle: track.artist, thumbnailURL: track.thumbnailCoverURL) {
             VStack(spacing: 0) {
-                Divider()
                 if !isCurrent {
                     TrackActionRow("下一首播放", icon: "text.insert") { dismissThen { player.addNext(track) } }
                     TrackActionRow("添加到队尾", icon: "text.append") { dismissThen { player.enqueue([track]) } }
@@ -296,7 +296,6 @@ struct TrackPages: View {
         #else
         let rows = 4
         let pages = (tracks.count + rows - 1) / rows
-        let coverSide = recommendation ? TrackRowView.recommendationSide : EnjoyLayout.coverSide
         let gap = EnjoyLayout.margin
         let columns = max(1, min(pages, Int(width / (typeSize.isAccessibilitySize ? 480 : 360))))
         // Only the next sleeve peeks in. Keep its title off screen and the
@@ -310,9 +309,6 @@ struct TrackPages: View {
                     let end = min(start + rows, tracks.count)
                     VStack(spacing: 0) {
                         ForEach(start..<end, id: \.self) { index in
-                            if index != start {
-                                Divider().opacity(0.5).padding(.leading, coverSide + EnjoyLayout.rowGap)
-                            }
                             TrackRowView(track: tracks[index], showDuration: false,
                                          onDarkSurface: onDarkSurface, recommendation: recommendation, onTap: {
                                 player.play(tracks: tracks, startIndex: index, openPlayer: true)
@@ -320,6 +316,8 @@ struct TrackPages: View {
                         }
                     }
                     .frame(width: groupWidth)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("第 \(group + 1) 组，共 \(pages) 组")
                     .id(group)
                 }
             }
