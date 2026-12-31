@@ -88,7 +88,9 @@ struct ExploreView: View {
         .onChange(of: player.isPlayerPresented) { _, visible in
             if visible { searchFocused = false }
         }
-        .onChange(of: query) { _, newValue in
+        .onChange(of: query) { oldValue, newValue in
+            guard oldValue.trimmingCharacters(in: .whitespacesAndNewlines) != trimmedQuery else { return }
+            isEditingHistory = false
             filter = 0
             let q = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if q.isEmpty {
@@ -97,6 +99,8 @@ struct ExploreView: View {
                 searchError = nil
                 isSearching = false
             } else {
+                // Never leave a previous query's rows tappable during debounce.
+                searchResult = nil
                 runSearch(q, immediate: false)
             }
         }
@@ -114,14 +118,16 @@ struct ExploreView: View {
             Image(systemName: "magnifyingglass")
                 .enjoyIcon(.action)
                 .foregroundStyle(accentColor)
-                .padding(.leading, 14)
+                .accessibilityHidden(true)
 
-            TextField("搜索歌曲、歌手或专辑", text: $query)
+            TextField("搜索歌曲、歌手或专辑", text: $query,
+                      prompt: Text("搜索歌曲、歌手或专辑").foregroundColor(EnjoyTheme.secondaryInk(colorScheme)))
                 .font(.callout)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($searchFocused)
+                .padding(.trailing, query.isEmpty ? 16 : 0)
                 .onSubmit {
                     searchFocused = false
                     if !trimmedQuery.isEmpty {
@@ -133,9 +139,9 @@ struct ExploreView: View {
             if !query.isEmpty {
                 Button {
                     query = ""
-                    searchFocused = false
+                    searchFocused = true
                 } label: {
-                    Image(systemName: "xmark.circle")
+                    Image(systemName: "xmark.circle.fill")
                         .enjoyIcon(.action)
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                         .enjoyButtonTarget()
@@ -144,12 +150,18 @@ struct ExploreView: View {
                 .accessibilityLabel("清空搜索")
             }
         }
+        .padding(.leading, 16)
+        .background {
+            Color.clear.contentShape(Capsule())
+                .onTapGesture { searchFocused = true }
+                .accessibilityHidden(true)
+        }
         #if targetEnvironment(macCatalyst)
         .frame(minHeight: 40)
         .enjoyGlass(cornerRadius: 22)
         #else
-        .frame(minHeight: 52)
-        .enjoyGlass(cornerRadius: 26)
+        .frame(minHeight: 48)
+        .enjoyGlass(cornerRadius: 24)
         #endif
         .overlay(Capsule().strokeBorder(accentColor.opacity(searchFocused ? 0.45 : 0), lineWidth: 1.5).allowsHitTesting(false))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: searchFocused)
@@ -158,20 +170,21 @@ struct ExploreView: View {
     // MARK: - Search History Chips (`.discover-history`)
 
     private var historySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 ShelfHeading(title: "搜索历史")
                 Spacer()
                 if isEditingHistory {
-                    Button("全部删除") {
+                    Button(role: .destructive) {
                         searchFocused = false
                         account.clearSearchHistory()
                         isEditingHistory = false
+                    } label: {
+                        Text("全部删除").font(EnjoyType.caption)
+                            .foregroundStyle(Color.red)
+                            .frame(minHeight: EnjoyLayout.buttonSide)
                     }
                     .buttonStyle(EnjoyPressStyle(compact: true))
-                    .font(EnjoyType.caption)
-                    .foregroundStyle(accentColor)
-                    .padding(.trailing, 8)
                 }
                 Button {
                     searchFocused = false
@@ -180,6 +193,7 @@ struct ExploreView: View {
                     if isEditingHistory {
                         Text("完成")
                             .font(EnjoyType.caption)
+                            .enjoyButtonTarget()
                             .foregroundStyle(accentColor)
                     } else {
                         Image(systemName: "trash")
@@ -189,6 +203,7 @@ struct ExploreView: View {
                     }
                 }
                 .buttonStyle(EnjoyPressStyle(compact: true))
+                .accessibilityLabel(isEditingHistory ? "完成" : "管理搜索历史")
             }
             .frame(minHeight: EnjoyLayout.buttonSide)
             .padding(.leading, EnjoyLayout.margin)
@@ -210,9 +225,10 @@ struct ExploreView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Text(term)
-                                    .font(EnjoyType.metadata)
+                                    .font(EnjoyType.row)
                                     .foregroundStyle(EnjoyTheme.ink(colorScheme))
                                     .lineLimit(1)
+                                    .frame(maxWidth: 230)
                                 if isEditingHistory {
                                     Image(systemName: "xmark.circle")
                                         .enjoyIcon(.small)
@@ -220,7 +236,8 @@ struct ExploreView: View {
                                 }
                             }
                             .padding(.horizontal, 13)
-                            .frame(minHeight: 40)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 34)
                             #if targetEnvironment(macCatalyst)
                             .background(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
                             .enjoyGlass(cornerRadius: 24, interactive: true)
@@ -234,8 +251,10 @@ struct ExploreView: View {
                         .accessibilityLabel(isEditingHistory ? "移除搜索记录，\(term)" : "搜索，\(term)")
                     }
                 }
-                .padding(.horizontal, EnjoyLayout.margin)
+                .scrollTargetLayout()
             }
+            .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
         }
     }
 
@@ -383,7 +402,14 @@ struct ExploreView: View {
         if isSearching && searchResult == nil {
             LoadingRows().padding(.horizontal, EnjoyLayout.margin)
         } else if let searchError {
-            ContentUnavailableView("搜索失败", systemImage: "exclamationmark.triangle", description: Text(searchError))
+            ContentUnavailableView {
+                Label("搜索失败", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(searchError)
+            } actions: {
+                Button("重试") { runSearch(trimmedQuery, immediate: true) }
+                    .buttonStyle(EnjoyPressStyle(pill: true))
+            }
         } else if let result = searchResult {
             let artists = result.artists ?? []
             let albums = result.albums ?? []
@@ -495,13 +521,13 @@ struct ExploreView: View {
 
     private func runSearch(_ text: String, immediate: Bool) {
         searchTask?.cancel()
+        searchError = nil
+        isSearching = true
         searchTask = Task {
             if !immediate {
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
             }
-            isSearching = true
-            searchError = nil
             do {
                 let res = try await APIClient.shared.search(query: text)
                 guard !Task.isCancelled else { return }
