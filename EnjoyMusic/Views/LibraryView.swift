@@ -518,7 +518,7 @@ struct TrackCollectionListView: View {
                     if rows.count > 1 && !selecting {
                         HStack {
                             Text("\(rows.count) 首")
-                                .font(EnjoyType.metadata)
+                                .font(EnjoyType.metadata.monospacedDigit())
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button {
@@ -965,7 +965,8 @@ private struct OfflineMusicPage: View {
                     Spacer()
                     if let policy = player.access {
                         Label("今日已下载 \(policy.used) / \(policy.limit) 首", systemImage: "arrow.down.circle")
-                            .font(EnjoyType.row).foregroundStyle(.secondary)
+                            .font(EnjoyType.metadata.monospacedDigit()).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Text("北京时间零点重置，当日重试不重复计数。每 7 天至少联网验证一次。")
@@ -1032,16 +1033,20 @@ private struct OfflineMusicPage: View {
                         Spacer()
                         Button { play(first.track) } label: { ShelfActionLabel(title: "播放") }
                             .buttonStyle(EnjoyPressStyle(compact: true))
-                            .accessibilityLabel("播放全部离线音乐")
+                            .fixedSize()
+                            .accessibilityLabel("播放全部离线歌曲")
                     }
                     .padding(.bottom, 4)
                 }
                 if player.savingID != nil {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text("正在下载").font(EnjoyType.row)
+                        let title = player.currentTrack.flatMap { $0.id == player.savingID ? $0.title : nil }
+                        Text(title.map { "正在下载《" + $0 + "》" } ?? "正在下载")
+                            .font(EnjoyType.row).lineLimit(2)
                         Spacer()
-                        Button("取消") { player.cancelDownload() }
+                        Button { player.cancelDownload() } label: { ShelfActionLabel(title: "取消") }
+                            .fixedSize()
                             .buttonStyle(EnjoyPressStyle(compact: true))
                             .accessibilityLabel("取消当前下载")
                     }.frame(minHeight: 48)

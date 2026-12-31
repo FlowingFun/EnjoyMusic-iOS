@@ -12,6 +12,7 @@ struct TrackRowView: View {
     #endif
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
 
@@ -92,14 +93,25 @@ struct TrackRowView: View {
                         Text(subtitle)
                             .font(EnjoyType.metadata)
                             .foregroundStyle(secondaryColor)
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize && download != nil ? 2 : 1)
+                        if typeSize.isAccessibilitySize, let download {
+                            Text(downloadDetail(download))
+                                .font(EnjoyType.counter)
+                                .foregroundStyle(secondaryColor)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    if showDuration {
-                        Text(track.formattedDuration)
-                            .font(EnjoyType.counter)
-                            .foregroundStyle(secondaryColor)
+                    if showDuration && !(typeSize.isAccessibilitySize && download != nil) {
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(track.formattedDuration)
+                            if let download {
+                                Text(fileSize(download))
+                            }
+                        }
+                        .font(EnjoyType.counter)
+                        .foregroundStyle(secondaryColor)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                 }
                 .contentShape(Rectangle())
@@ -180,11 +192,16 @@ struct TrackRowView: View {
         showingOptions = false
     }
 
+    private func fileSize(_ entry: OfflineLibrary.Entry) -> String {
+        ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file)
+    }
+
+    private func downloadDetail(_ entry: OfflineLibrary.Entry) -> String {
+        track.formattedDuration + " · " + fileSize(entry)
+    }
+
     private var subtitle: String {
-        if let download {
-            let size = ByteCountFormatter.string(fromByteCount: download.bytes, countStyle: .file)
-            return [track.artist, size].filter { !$0.isEmpty }.joined(separator: " · ")
-        }
+        if download != nil { return track.artist.isEmpty ? "未知歌手" : track.artist }
         if !recommendation && !track.album.isEmpty && showCover {
             return "\(track.artist) · \(track.album)"
         }
