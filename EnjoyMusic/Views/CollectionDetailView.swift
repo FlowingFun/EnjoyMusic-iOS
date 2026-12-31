@@ -1005,18 +1005,7 @@ struct CollectionDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 18)
                     .aspectRatio(1, contentMode: .fit)
-                Text(album.name)
-                    .font(EnjoyType.caption)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 2)
-                if let date = album.releaseDate, !date.isEmpty {
-                    Text(String(date.prefix(4)))
-                        .font(EnjoyType.metadata)
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 2)
-                }
+                CoverCaption(title: album.name, credit: album.releaseDate.map { String($0.prefix(4)) })
             }
             .frame(width: cardWidth, alignment: .leading)
         }
@@ -1144,7 +1133,6 @@ private struct ArtistListeningSummary: View {
 }
 
 private struct ArtistConnections: View {
-    @Environment(\.colorScheme) private var scheme
     @State private var expanded = false
     @State private var columns = 3
     let page: CatalogPage

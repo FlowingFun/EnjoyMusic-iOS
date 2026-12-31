@@ -503,10 +503,9 @@ struct ExploreView: View {
                         selectResult()
                         onOpenCollection(.album(source: album.source, id: album.id, title: album.name, cover: album.coverUrl))
                     } label: {
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 6) {
                             CoverImage(url: album.coverUrl.flatMap(URL.init), cornerRadius: 16)
-                            Text(album.name).font(EnjoyType.title).lineLimit(1)
-                            Text(album.artist ?? "").font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                            CoverCaption(title: album.name, credit: album.artist)
                         }
                     }.buttonStyle(EnjoyPressStyle())
                 }
@@ -610,7 +609,7 @@ private struct ArtistPortraitButton: View {
                     }
                 }
                 .frame(maxWidth: 146)
-                Text(artist.name).font(EnjoyType.title)
+                Text(artist.name).font(EnjoyType.row.weight(.medium))
                     .foregroundStyle(EnjoyTheme.ink(scheme))
                     .multilineTextAlignment(.center).lineLimit(2)
             }

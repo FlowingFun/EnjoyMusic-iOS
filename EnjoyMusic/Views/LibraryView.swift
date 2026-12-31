@@ -917,17 +917,8 @@ private struct SavedCollectionsListView: View {
                                 onOpenCollection(.album(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                             } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 13)
-                                    Text(item.name)
-                                        .font(EnjoyType.title)
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    if let artist = item.artist, !artist.isEmpty {
-                                        Text(artist)
-                                            .font(EnjoyType.metadata)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
+                                    CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 16)
+                                    CoverCaption(title: item.name, credit: item.artist)
                                 }
                             }
                             .buttonStyle(EnjoyPressStyle())
