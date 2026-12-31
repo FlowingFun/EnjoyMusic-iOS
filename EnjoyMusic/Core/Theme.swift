@@ -170,12 +170,17 @@ struct EnjoyPageBackground: View {
 
 struct ShelfHeading: View {
     let title: String
+    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 19
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         #if targetEnvironment(macCatalyst)
         Text(title).font(.system(size: 21, weight: .semibold)).accessibilityAddTraits(.isHeader)
         #else
-        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+        Text(title)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(EnjoyTheme.ink(scheme))
+            .accessibilityAddTraits(.isHeader)
         #endif
     }
 }
