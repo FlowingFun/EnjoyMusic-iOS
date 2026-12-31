@@ -89,20 +89,21 @@ struct TrackRowView: View {
                         Text(track.title)
                             .font(EnjoyType.title)
                             .foregroundStyle(primaryColor)
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         Text(subtitle)
                             .font(EnjoyType.metadata)
                             .foregroundStyle(secondaryColor)
-                            .lineLimit(typeSize.isAccessibilitySize && download != nil ? 2 : 1)
-                        if typeSize.isAccessibilitySize, let download {
-                            Text(downloadDetail(download))
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        if typeSize.isAccessibilitySize && (showDuration || download != nil) {
+                            Text(download.map { downloadDetail($0) } ?? track.formattedDuration)
                                 .font(EnjoyType.counter)
                                 .foregroundStyle(secondaryColor)
                         }
                     }
+                    .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    if showDuration && !(typeSize.isAccessibilitySize && download != nil) {
+                    if showDuration && !typeSize.isAccessibilitySize {
                         VStack(alignment: .trailing, spacing: 3) {
                             Text(track.formattedDuration)
                             if let download {
