@@ -246,8 +246,10 @@ struct SettingsView: View {
                 avatar
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.user?.displayName ?? "未登录")
-                        .font(EnjoyType.detail)
-                        .lineLimit(1)
+                        .font(EnjoyType.detail.weight(.semibold))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
                     Button {
                         withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { managingAccount.toggle() }
                     } label: {
@@ -256,17 +258,18 @@ struct SettingsView: View {
                             Image(systemName: "chevron.down").enjoyIcon(.small)
                                 .rotationEffect(.degrees(managingAccount ? 180 : 0))
                         }
-                        .padding(.horizontal, 13).padding(.vertical, 7)
-                        .enjoyGlass(cornerRadius: 20, interactive: true)
+                        .foregroundStyle(managingAccount ? accentColor : secondaryInk)
                         .frame(minHeight: EnjoyLayout.buttonSide)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(EnjoyPressStyle(hasGlass: true))
+                    .buttonStyle(EnjoyPressStyle())
+                    .accessibilityLabel(managingAccount ? "收起账号管理" : "展开账号管理")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, 18)
-            .padding(.trailing, showRecord ? 125 : 18)
-            .padding(.top, 21).padding(.bottom, 15)
+            .padding(.trailing, showRecord ? 120 : 18)
+            .padding(.vertical, 16)
             .background(alignment: .trailing) {
                 if showRecord {
                     profileRecord.offset(x: 40, y: 9)
@@ -313,16 +316,18 @@ struct SettingsView: View {
         let uploading = isUploadingAvatar
         let uploadColor = accentColor
         let avatarBase = EnjoyTheme.pageBase(for: colorScheme)
+        let side: CGFloat = typeSize.isAccessibilitySize ? 56 : 66
         return PhotosPicker(selection: $selectedPhoto, matching: .images) {
-            AccountAvatar(side: 62)
+            AccountAvatar(side: side)
                 .background(avatarBase, in: Circle())
                 .overlay {
                     if uploading {
                         AudioWaveView(color: uploadColor, height: 16)
-                            .frame(width: 62, height: 62)
+                            .frame(width: side, height: side)
                             .background(.ultraThinMaterial, in: Circle())
                     }
                 }
+                .overlay(Circle().strokeBorder(.primary.opacity(0.07), lineWidth: 0.5))
         }
         .buttonStyle(EnjoyPressStyle(compact: true))
         .accessibilityLabel("更换头像")
@@ -548,7 +553,10 @@ struct SettingsView: View {
                         if let swatch {
                             Circle().fill(swatch).frame(width: 14, height: 14)
                         }
-                        if let value { Text(value).font(EnjoyType.metadata).lineLimit(1) }
+                        if let value {
+                            Text(value).font(EnjoyType.metadata)
+                                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        }
                         if navigates { Image(systemName: "chevron.right").enjoyIcon(.small) }
                     }
                     .foregroundStyle(secondaryInk)
