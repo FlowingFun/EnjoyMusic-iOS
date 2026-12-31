@@ -417,14 +417,23 @@ struct SettingsView: View {
             guard !selected else { return }
             Task { await account.updateTheme(pref) }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).enjoyIcon(.compact)
-                Text(pref.label).font(EnjoyType.caption.weight(selected ? .semibold : .regular))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Image(systemName: symbol).enjoyIcon(.compact).accessibilityHidden(true)
+                    Text(pref.label)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                Text(pref.label)
             }
+            .font(.system(size: valueSize, weight: selected ? .semibold : .medium))
+            .multilineTextAlignment(.center)
             .foregroundStyle(selected ? accentColor : secondaryInk)
             .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide)
             .background {
-                if selected { Color.clear.enjoyGlass(cornerRadius: 23, interactive: true) }
+                if selected {
+                    Color.clear.enjoyGlass(cornerRadius: 23, interactive: true)
+                        .overlay(Capsule().strokeBorder(accentColor.opacity(0.16), lineWidth: 0.75))
+                }
             }
             .contentShape(Rectangle())
         }
