@@ -223,7 +223,7 @@ struct CollectionDetailView: View {
                         pendingManagement = owned.rename
                         showManagement = false
                     }
-                    PanelChoice(title: "删除歌单", icon: "trash", selected: false) {
+                    PanelChoice(title: "删除歌单", icon: "trash", selected: false, destructive: true) {
                         pendingManagement = owned.delete
                         showManagement = false
                     }

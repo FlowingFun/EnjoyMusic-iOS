@@ -427,35 +427,45 @@ struct FrostedPanel<Content: View>: View {
 }
 
 struct PanelChoice: View {
+    @Environment(\.colorScheme) private var scheme
     let title: String
     var detail: String? = nil
     var icon: String? = nil
     var swatch: Color? = nil
     let selected: Bool
+    var destructive = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let ink = destructive ? EnjoyTheme.destructiveInk(scheme) : EnjoyTheme.ink(scheme)
+        Button(role: destructive ? .destructive : nil, action: action) {
             HStack(spacing: 10) {
                 if let swatch {
                     Circle().fill(swatch).frame(width: 22, height: 22)
                         .overlay(Circle().strokeBorder(.primary.opacity(0.09), lineWidth: 0.5))
                 } else if let icon {
                     Image(systemName: icon).enjoyIcon(.action).frame(width: 24)
+                        .foregroundStyle(destructive ? ink : EnjoyTheme.secondaryInk(scheme))
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(EnjoyType.row.weight(.medium))
+                    Text(title).font(.callout.weight(selected ? .medium : .regular))
+                        .foregroundStyle(ink)
                     if let detail {
-                        Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary)
+                        Text(detail).font(EnjoyType.metadata).foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                     }
                 }
+                .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if selected { Image(systemName: "checkmark").enjoyIcon(.compact) }
+                if selected {
+                    Image(systemName: "checkmark").enjoyIcon(.compact)
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .frame(minHeight: detail == nil ? 50 : 60)
-            .background(Color.primary.opacity(selected ? 0.10 : 0.035), in: RoundedRectangle(cornerRadius: 17))
+            .background(Color.primary.opacity(selected ? 0.085 : 0.035), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(EnjoyPressStyle())
