@@ -670,11 +670,13 @@ struct SeeAllLabel: View {
 
 struct ShelfActionLabel: View {
     let title: String
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 14
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Text(title)
-            .font(EnjoyType.caption)
+            .font(.system(size: size, weight: .medium))
+            .multilineTextAlignment(.trailing)
             .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
             .frame(minWidth: EnjoyLayout.buttonSide, minHeight: EnjoyLayout.buttonSide, alignment: .trailing)
             .contentShape(Rectangle())

@@ -1182,11 +1182,10 @@ private struct ArtistConnections: View {
                     ShelfHeading(title: "合作歌手")
                     Spacer()
                     if people.count > columns {
-                        Button(expanded ? "收起" : "查看更多") { expanded.toggle() }
-                            .font(EnjoyType.caption)
-                            .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-                            .frame(minHeight: EnjoyLayout.buttonSide)
-                            .buttonStyle(EnjoyPressStyle(compact: true))
+                        Button { expanded.toggle() } label: {
+                            ShelfActionLabel(title: expanded ? "收起" : "查看更多")
+                        }
+                        .buttonStyle(EnjoyPressStyle(compact: true))
                     }
                 }
                 ArtistPortraitGrid(artists: people, all: expanded, fetchProfiles: true,
