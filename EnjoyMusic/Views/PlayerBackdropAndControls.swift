@@ -512,7 +512,7 @@ struct PanelConfirmation: View {
                     dismiss()
                     action()
                 }
-                .foregroundStyle(Color.red)
+                .foregroundStyle(EnjoyTheme.destructiveInk(scheme))
             }
         }
     }

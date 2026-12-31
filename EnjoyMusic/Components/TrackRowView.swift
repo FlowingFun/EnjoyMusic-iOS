@@ -279,7 +279,7 @@ struct TrackActionRow: View {
                     Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .foregroundStyle(destructive ? Color.red : EnjoyTheme.ink(scheme))
+            .foregroundStyle(destructive ? EnjoyTheme.destructiveInk(scheme) : EnjoyTheme.ink(scheme))
             .frame(minHeight: EnjoyLayout.actionHeight)
             .contentShape(Rectangle())
         }

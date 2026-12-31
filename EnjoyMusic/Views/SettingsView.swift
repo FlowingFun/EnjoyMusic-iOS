@@ -486,9 +486,10 @@ struct SettingsView: View {
     }
 
     private var logoutSection: some View {
-        Button { panel = .logout } label: {
+        Button(role: .destructive) { panel = .logout } label: {
             Text("退出登录")
-                .font(EnjoyType.row)
+                .font(EnjoyType.title)
+                .foregroundStyle(EnjoyTheme.destructiveInk(colorScheme))
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: EnjoyLayout.actionHeight)
                 .enjoyGlass(cornerRadius: 26, interactive: true)

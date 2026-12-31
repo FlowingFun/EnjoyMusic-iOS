@@ -181,7 +181,7 @@ struct ExploreView: View {
                         isEditingHistory = false
                     } label: {
                         Text("全部删除").font(EnjoyType.caption)
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(EnjoyTheme.destructiveInk(colorScheme))
                             .frame(minHeight: EnjoyLayout.buttonSide)
                     }
                     .buttonStyle(EnjoyPressStyle(compact: true))
