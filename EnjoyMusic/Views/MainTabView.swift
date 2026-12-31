@@ -215,6 +215,27 @@ struct MainTabView: View {
         }
     }
 
+    // Fade scrolling text beneath the gap between the two glass controls.
+    // Drawing outside the inset keeps the reserved space and hit targets intact.
+    private var playerEdge: some View {
+        Rectangle()
+            .fill(.regularMaterial)
+            .overlay(EnjoyTheme.pageBase(for: colorScheme).opacity(0.32))
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.14), location: 0.12),
+                    .init(color: .black.opacity(0.78), location: 0.36),
+                    .init(color: .black, location: 0.46),
+                    .init(color: .black.opacity(0.80), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .padding(.top, -18)
+            .padding(.bottom, -96)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private var tabContent: some View {
         TabView(selection: $selectedTab) {
             ForEach(MainTab.allCases, id: \.self) { tab in
@@ -227,6 +248,8 @@ struct MainTabView: View {
                                 .frame(maxWidth: 500)
                                 .padding(.horizontal, 18)
                                 .padding(.bottom, 6)
+                                .frame(maxWidth: .infinity)
+                                .background { playerEdge }
                         }
                     }
                     .tabItem { tab.tabLabel }
