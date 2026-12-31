@@ -89,7 +89,13 @@ enum EnjoyTheme {
     }
 
     static func secondaryInk(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#BCBDC6") : Color(hex: "#64656E")
+        scheme == .dark ? Color(hex: "#C1C2CB") : Color(hex: "#5B5D67")
+    }
+
+    // The filled heart is a large symbol. Small destructive labels need
+    // a deeper red on pale glass and a lighter red on dark surfaces.
+    static func destructiveInk(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: "#FF8790") : Color(hex: "#B32638")
     }
 
     static let favoriteRed = Color(hex: "#e34056")
