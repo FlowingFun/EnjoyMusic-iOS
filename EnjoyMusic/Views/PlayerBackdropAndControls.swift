@@ -271,6 +271,15 @@ private struct PanelHeight: CustomPresentationDetent {
     }
 }
 
+// Short prompts need room for the header, two or three lines and one row
+// of actions. Keep the full detent for long titles, landscape and accessibility text sizes.
+private struct ConfirmationHeight: CustomPresentationDetent {
+    static func height(in context: Context) -> CGFloat? {
+        guard context.maxDetentValue >= 420, !context.dynamicTypeSize.isAccessibilitySize else { return nil }
+        return context.dynamicTypeSize > .large ? 254 : 214
+    }
+}
+
 // A sheet can display artwork only when its presenter supplies it.
 struct FrostedSheetContainer<Content: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -278,6 +287,7 @@ struct FrostedSheetContainer<Content: View>: View {
     @Environment(\.verticalSizeClass) private var verticalSize
     var cover: UIImage? = nil
     var coverURL: URL? = nil
+    var initialDetent: PresentationDetent = .custom(PanelHeight.self)
     let onClose: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -314,7 +324,7 @@ struct FrostedSheetContainer<Content: View>: View {
                     .overlay(EnjoyTheme.pageBase(for: scheme).opacity(scheme == .dark ? 0.30 : 0.48))
             }
         }
-        .presentationDetents([.custom(PanelHeight.self), .large])
+        .presentationDetents([initialDetent, .large])
         .presentationContentInteraction(.scrolls)
         .presentationCompactAdaptation(.sheet)
         .presentationDragIndicator(.hidden)
@@ -364,12 +374,13 @@ struct FrostedPanel<Content: View>: View {
     var thumbnailURL: URL? = nil
     var cover: UIImage? = nil
     var coverURL: URL? = nil
+    var initialDetent: PresentationDetent = .custom(PanelHeight.self)
     var busy = false
     var endEditing: (() -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        FrostedSheetContainer(cover: cover, coverURL: coverURL, onClose: close) {
+        FrostedSheetContainer(cover: cover, coverURL: coverURL, initialDetent: initialDetent, onClose: close) {
             HStack(spacing: 12) {
                 if let subtitle {
                     CoverImage(url: thumbnailURL, cornerRadius: 10, side: 45)
@@ -456,10 +467,11 @@ struct PanelAction: View {
     let title: String
     var busy = false
     var enabled = true
+    var role: ButtonRole? = nil
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button(role: role, action: action) {
             ZStack {
                 Text(title).font(EnjoyType.title).opacity(busy ? 0 : 1)
                 if busy { AudioWaveView() }
@@ -476,25 +488,31 @@ struct PanelAction: View {
 
 struct PanelConfirmation: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
     let title: String
     let message: String
     let confirm: String
     let action: () -> Void
 
     var body: some View {
-        FrostedPanel(title: title) {
+        let buttons = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+        FrostedPanel(title: title, initialDetent: .custom(ConfirmationHeight.self)) {
             Text(message)
-                .font(EnjoyType.row)
-                .foregroundStyle(.secondary)
+                .font(.callout)
+                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
                 .padding(.bottom, 12)
-            HStack(spacing: 12) {
-                PanelAction(title: "取消") { dismiss() }
-                PanelAction(title: confirm) {
+            buttons {
+                PanelAction(title: "取消", role: .cancel) { dismiss() }
+                PanelAction(title: confirm, role: .destructive) {
                     dismiss()
                     action()
                 }
+                .foregroundStyle(Color.red)
             }
         }
     }
