@@ -643,7 +643,63 @@ private struct CollectionSearch: ViewModifier {
 }
 #endif
 
+private enum PlaylistGrid {
+    static func columns(_ size: DynamicTypeSize) -> [GridItem] {
+        size.isAccessibilitySize ? [GridItem(.flexible())] :
+            [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16, alignment: .top)]
+    }
+}
+
+private struct PlaylistCoverStyle: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
+        content
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.6) }
+            .background(alignment: .top) {
+                ForEach(1...2, id: \.self) { depth in
+                    shape.fill(EnjoyTheme.ink(scheme).opacity(depth == 1 ? 0.14 : 0.075))
+                        .padding(.horizontal, CGFloat(depth) * 9)
+                        .offset(y: CGFloat(depth) * -5)
+                }
+            }
+            .shadow(color: .black.opacity(scheme == .dark ? 0.20 : 0.09), radius: 5, y: 3)
+            .padding(.top, 10)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct PlaylistTile<Artwork: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let title: String
+    let detail: String?
+    var hasMenu = false
+    @ViewBuilder let artwork: () -> Artwork
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        layout {
+            artwork().frame(width: large ? 68 : nil)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(EnjoyType.title).lineLimit(large ? 3 : 2)
+                if let detail {
+                    Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.trailing, hasMenu ? EnjoyLayout.buttonSide : 0)
+            .frame(maxWidth: .infinity, minHeight: detail == nil ? nil : EnjoyLayout.buttonSide, alignment: .leading)
+        }
+        .foregroundStyle(.primary)
+        .contentShape(Rectangle())
+    }
+}
+
 private struct PlaylistsDirectoryView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.colorScheme) private var colorScheme
@@ -717,7 +773,7 @@ private struct PlaylistsDirectoryView: View {
                         ContentUnavailableView("还没有自建歌单", systemImage: "music.note.list", description: Text("点右上角 + 创建你的第一个歌单"))
                             .padding(.top, 60)
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
+                        LazyVGrid(columns: PlaylistGrid.columns(typeSize), alignment: .leading, spacing: 18) {
                             ForEach(account.library.playlists) { list in
                                 NavigationLink(value: LibraryView.Destination.playlist(list.id)) {
                                     playlistCard(coverURL: list.coverSong?.thumbnailCoverURL, title: list.name, count: list.tracks.count)
@@ -732,7 +788,7 @@ private struct PlaylistsDirectoryView: View {
                         ContentUnavailableView("暂无收藏歌单", systemImage: "heart")
                             .padding(.top, 60)
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
+                        LazyVGrid(columns: PlaylistGrid.columns(typeSize), alignment: .leading, spacing: 18) {
                             ForEach(savedPlaylists) { item in
                                 Button {
                                     onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
@@ -746,37 +802,15 @@ private struct PlaylistsDirectoryView: View {
                     }
                 }
             }
-            .padding(.top, 12)
+            .padding(.top, 16)
             .playerClearance()
         }
     }
 
     private func playlistCard(coverURL: URL?, title: String, count: Int? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            CoverImage(url: coverURL, cornerRadius: 17)
-                .background(alignment: .top) {
-                    ForEach(1...2, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 17)
-                            #if targetEnvironment(macCatalyst)
-                            .fill(accentColor.opacity(i == 1 ? 0.20 : 0.11))
-                            #else
-                            .fill(EnjoyTheme.ink(colorScheme).opacity(i == 1 ? 0.12 : 0.06))
-                            #endif
-                            .padding(.horizontal, CGFloat(i) * 9).offset(y: CGFloat(i) * -5)
-                    }
-                }
-                .padding(.top, 10)
-            Text(title)
-                .font(EnjoyType.section)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 3)
-            if let count {
-                Text("\(count) 首").font(.caption).foregroundStyle(.secondary)
-                    .padding(.horizontal, 3)
-            }
+        PlaylistTile(title: title, detail: count.map { "\($0) 首" }) {
+            CoverImage(url: coverURL, cornerRadius: 0)
+                .modifier(PlaylistCoverStyle())
         }
     }
 }
@@ -1236,9 +1270,7 @@ private struct SmartPlaylistGrid: View {
                     .padding(.horizontal, EnjoyLayout.margin)
                     .playerClearance()
             } else {
-                let columns = typeSize.isAccessibilitySize ? [GridItem(.flexible())] :
-                    [GridItem(.adaptive(minimum: 132, maximum: 220), spacing: 16)]
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                LazyVGrid(columns: PlaylistGrid.columns(typeSize), alignment: .leading, spacing: 18) {
                     ForEach(rules) { rule in
                         let tracks = rule.results(favorites: account.favorites, recent: account.recent,
                                                   library: library, offline: offline)
@@ -1264,20 +1296,10 @@ private struct SmartPlaylistGrid: View {
 
     private func tile(_ rule: ListeningRule, tracks: [Track]) -> some View {
         let large = typeSize.isAccessibilitySize
-        let layout = large ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-        let label = layout {
+        let label = PlaylistTile(title: rule.name, detail: tracks.isEmpty ? "暂无匹配 · 编辑" : "\(tracks.count) 首",
+                                 hasMenu: true) {
             SmartArtwork(tracks: tracks)
-                .frame(width: large ? 68 : nil)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(rule.name).font(EnjoyType.title).lineLimit(large ? 3 : 2)
-                Text(tracks.isEmpty ? "暂无匹配 · 编辑" : "\(tracks.count) 首")
-                    .font(EnjoyType.metadata).foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(.trailing, EnjoyLayout.buttonSide)
-            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
         }
-        .contentShape(Rectangle())
         return Group {
             if tracks.isEmpty {
                 Button { edit(rule) } label: { label }
@@ -1338,15 +1360,7 @@ private struct SmartArtwork: View {
                         .overlay { Image(systemName: "wand.and.stars").font(.title).foregroundStyle(.secondary) }
                 }
             }
-            .clipShape(shape)
-            .background(alignment: .top) {
-                ForEach(1...2, id: \.self) { i in
-                    shape.fill(EnjoyTheme.ink(scheme).opacity(i == 1 ? 0.14 : 0.07))
-                        .padding(.horizontal, CGFloat(i) * 8).offset(y: CGFloat(i) * -5)
-                }
-            }
-            .padding(.top, 10)
-            .accessibilityHidden(true)
+            .modifier(PlaylistCoverStyle())
     }
 }
 
