@@ -92,7 +92,7 @@ struct SimulatorGallery: App {
         case "immersive-white": trackIndex = 3
         default: trackIndex = screen.hasPrefix("report-ink") ? 3 : 0
         }
-        if screen == "library-history" || screen == "library-history-large" {
+        if ["library-history", "library-history-large", "home-history"].contains(screen) {
             account.recent = GalleryProtocol.charts.charts[0].tracks
         }
         if screen.hasPrefix("library-offline") || screen == "library-history" {

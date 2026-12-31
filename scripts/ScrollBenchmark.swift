@@ -49,7 +49,8 @@ enum ScrollBenchmark {
     }
 
     static func main() throws {
-        for width: CGFloat in [320, 375, 390, 402, 430, 768, 1024] {
+        let widths: [CGFloat] = [320, 375, 390, 402, 430, 768, 1024]
+        for width in widths {
             for (slots, gap) in [(max(3, Int(width / 120)), CGFloat(12)), (max(2, Int(width / 174)), CGFloat(16))] {
                 for count in [slots, slots + 1] {
                     let side = ArtworkSizing.shelfSide(width: width, count: count, margin: 20, gap: gap, columns: slots)

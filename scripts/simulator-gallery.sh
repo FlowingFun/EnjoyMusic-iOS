@@ -263,5 +263,10 @@ for screen in "$@"; do
         sleep 5
     fi
     xcrun simctl io "$udid" screenshot "screens/$screen.png"
+    # A cold launch can still be showing the nearly empty launch screen.
+    if [[ "$screen" != launch* && $(stat -f%z "screens/$screen.png") -lt 200000 ]]; then
+        sleep 8
+        xcrun simctl io "$udid" screenshot "screens/$screen.png"
+    fi
     xcrun simctl terminate "$udid" app.enjoymusic.ios
 done
