@@ -127,7 +127,8 @@ struct SimulatorGallery: App {
             account.library.playlists = [UserPlaylist(id: "list", name: "山海之间", tracks: account.recent)]
             account.library.collections = ["artist", "album", "artist", "playlist"].enumerated().map { i, kind in
                 SavedCollection(kind: kind, source: "demo", id: String(i), name: "林夏",
-                                coverUrl: GalleryProtocol.tracks[i].coverUrl, artist: nil)
+                                coverUrl: kind == "artist" ? "https://gallery.invalid/portraits/\(i + 1)" : GalleryProtocol.tracks[i].coverUrl,
+                                artist: nil)
             }
         }
         player.isPlayerPresented = screen.hasPrefix("reopen-") || screen.hasPrefix("queue-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "classic-dark", "immersive", "immersive-white", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more", "timing"].contains(screen)

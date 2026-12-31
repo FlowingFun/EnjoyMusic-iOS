@@ -277,27 +277,56 @@ struct LibraryView: View {
     #if !targetEnvironment(macCatalyst)
     private var categories: some View {
         let columns = typeSize > .xLarge ? 1 : (horizontalSize == .regular ? 4 : 2)
-        let playlistCover = account.library.playlists.first?.coverSong?.thumbnailCoverURL
-            ?? savedPlaylists.first?.coverUrl.flatMap(URL.init)
+        let favorites = account.favorites.prefix(12).compactMap(\.thumbnailCoverURL)
+        let playlists = account.library.playlists.prefix(12).compactMap { $0.coverSong?.thumbnailCoverURL }
+        let saved = savedPlaylists.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
+        let albums = savedAlbums.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
+        let artists = savedArtists.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
-            category(.favorites, "收藏歌曲", "\(account.favorites.count) 首", icon: "heart",
-                     cover: account.favorites.first?.thumbnailCoverURL)
+            category(.favorites, "收藏歌曲", "\(account.favorites.count) 首", icon: "heart", covers: favorites)
             category(.playlists, "歌单", "\(account.library.playlists.count + savedPlaylists.count) 个",
-                     icon: "music.note.list", cover: playlistCover)
-            category(.albums, "专辑", "\(savedAlbums.count) 张", icon: "opticaldisc",
-                     cover: savedAlbums.first?.coverUrl.flatMap(URL.init))
-            category(.artists, "歌手", "\(savedArtists.count) 位", icon: "person.2",
-                     cover: savedArtists.first?.coverUrl.flatMap(URL.init))
+                     icon: "music.note.list", covers: playlists + saved)
+            category(.albums, "专辑", "\(savedAlbums.count) 张", icon: "opticaldisc", covers: albums)
+            category(.artists, "歌手", "\(savedArtists.count) 位", icon: "person.2", covers: artists)
         }
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
+    // Keep every variant in the same 42 pt slot, including an empty library.
+    private func categoryArtwork(_ destination: Destination, front: URL, back: URL?) -> some View {
+        let album = destination == .albums
+        let artist = destination == .artists
+        let stacked = album || back != nil
+        let side: CGFloat = stacked ? (artist ? 34 : 32) : 42
+        let shape = RoundedRectangle(cornerRadius: artist ? side / 2 : 7, style: .continuous)
+        return ZStack {
+            if album {
+                VinylDisc().frame(width: 34, height: 34).offset(x: 4, y: -2)
+            } else if let back {
+                CoverImage(url: back, cornerRadius: 7, isCircle: artist, side: side, requestPixels: 150)
+                    .rotationEffect(.degrees(artist ? 0 : 9))
+                    .offset(x: 4, y: -3)
+            }
+            CoverImage(url: front, cornerRadius: stacked ? 7 : 9, isCircle: artist, side: side, requestPixels: 150)
+                .overlay {
+                    if stacked {
+                        shape.stroke(EnjoyTheme.cardSurface(for: colorScheme), lineWidth: 1.2)
+                    }
+                }
+                .shadow(color: .black.opacity(stacked ? 0.12 : 0), radius: 2, y: 1)
+                .rotationEffect(.degrees(stacked && !artist ? -7 : 0))
+                .offset(x: stacked ? -4 : 0, y: stacked ? 3 : 0)
+        }
+        .frame(width: 42, height: 42)
+        .accessibilityHidden(true)
+    }
+
     private func category(_ destination: Destination, _ title: String, _ count: String,
-                          icon: String, cover: URL?) -> some View {
+                          icon: String, covers: [URL]) -> some View {
         NavigationLink(value: destination) {
             HStack(spacing: 10) {
-                if let cover {
-                    CoverImage(url: cover, cornerRadius: 9, isCircle: destination == .artists, side: 42)
+                if let front = covers.first {
+                    categoryArtwork(destination, front: front, back: covers.first { $0 != front })
                 } else {
                     Image(systemName: icon).enjoyIcon(.category)
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
