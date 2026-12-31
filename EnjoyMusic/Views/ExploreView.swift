@@ -355,8 +355,12 @@ struct ExploreView: View {
             .accessibilityLabel("查看" + chart.name)
             ForEach(chart.tracks.prefix(Self.chartPreviewCount).indices, id: \.self) { index in
                 HStack(spacing: 8) {
-                    Text(String(index + 1)).font(.callout.monospacedDigit())
-                        .foregroundStyle(rankInk).frame(width: 16)
+                    Text(String(index + 1))
+                        .font(.system(.subheadline, design: .rounded, weight: .medium).monospacedDigit())
+                        .foregroundStyle(rankInk)
+                        .frame(minWidth: 16)
+                        .fixedSize()
+                        .accessibilityLabel("第\(index + 1)名")
                     TrackRowView(track: chart.tracks[index], showDuration: false,
                                  onTap: {
                                      searchFocused = false
