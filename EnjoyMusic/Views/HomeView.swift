@@ -319,14 +319,14 @@ struct HomeView: View {
                         .frame(minHeight: EnjoyLayout.buttonSide)
                         .contentShape(Rectangle())
                         #else
-                        ShelfActionLabel(title: "播放")
+                        ShelfActionLabel(title: "播放全部")
                         #endif
                     }
                     #if targetEnvironment(macCatalyst)
                     .buttonStyle(EnjoyPressStyle(hasGlass: true))
                     #else
                     .buttonStyle(EnjoyPressStyle(compact: true))
-                    .accessibilityLabel("播放为你推荐的歌曲")
+                    .accessibilityLabel("播放全部推荐歌曲")
                     #endif
                 }
             }
