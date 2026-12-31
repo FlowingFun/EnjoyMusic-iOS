@@ -25,6 +25,8 @@ struct TrackRowView: View {
     var onAddToPlaylist: ((Track) -> Void)? = nil
     var onOpenCollection: ((CollectionRoute) -> Void)? = nil
     var onRemoveFromPlaylist: (() -> Void)? = nil
+    var download: OfflineLibrary.Entry? = nil
+    var onDeleteDownload: (() -> Void)? = nil
 
     var onShowOptions: (() -> Void)? = nil
 
@@ -67,7 +69,12 @@ struct TrackRowView: View {
                     if showCover {
                         let side: CGFloat = recommendation ? Self.recommendationSide : EnjoyLayout.coverSide
                         ZStack {
-                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius, side: side)
+                            if let download {
+                                DownloadArtwork(entry: download, side: side)
+                                    .id(account.preferencesKey + track.id)
+                            } else {
+                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius, side: side)
+                            }
                             if isCurrent && (player.isPlaying || player.isLoading) && indexNumber == nil {
                                 RoundedRectangle(cornerRadius: EnjoyLayout.coverRadius, style: .continuous)
                                     .fill(.black.opacity(0.42))
@@ -153,6 +160,11 @@ struct TrackRowView: View {
                 }
                 TrackLibraryActions(track: track, onAddToPlaylist: onAddToPlaylist,
                                     onOpenCollection: onOpenCollection, perform: dismissThen)
+                if let onDeleteDownload {
+                    TrackActionRow("删除本机下载", icon: "trash", destructive: true) {
+                        dismissThen(onDeleteDownload)
+                    }
+                }
                 if let onRemoveFromPlaylist {
                     Divider()
                     TrackActionRow("移出此歌单", icon: "minus.circle", destructive: true) {
@@ -169,6 +181,10 @@ struct TrackRowView: View {
     }
 
     private var subtitle: String {
+        if let download {
+            let size = ByteCountFormatter.string(fromByteCount: download.bytes, countStyle: .file)
+            return [track.artist, size].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         if !recommendation && !track.album.isEmpty && showCover {
             return "\(track.artist) · \(track.album)"
         }
@@ -319,5 +335,34 @@ struct TrackPages: View {
             if (position ?? 0) >= pages { position = 0 }
         }
         #endif
+    }
+}
+
+private struct DownloadArtwork: View {
+    @Environment(PlaybackEngine.self) private var player
+    let entry: OfflineLibrary.Entry
+    let side: CGFloat
+    @State private var local: UIImage?
+    @State private var checked = false
+
+    var body: some View {
+        Color.clear.frame(width: side, height: side)
+            .overlay {
+                if let local {
+                    Image(uiImage: local).resizable().scaledToFill()
+                } else if checked {
+                    CoverImage(url: entry.track.thumbnailCoverURL, cornerRadius: 0, side: side)
+                } else {
+                    CoverPlaceholder()
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: EnjoyLayout.coverRadius, style: .continuous))
+            .accessibilityHidden(true)
+            .task(id: entry.saved) {
+                let image = await player.downloadThumbnail(entry.track.id)
+                guard !Task.isCancelled else { return }
+                local = image
+                checked = true
+            }
     }
 }

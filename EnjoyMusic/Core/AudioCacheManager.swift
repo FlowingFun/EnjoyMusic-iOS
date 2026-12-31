@@ -3,6 +3,7 @@ import Foundation
 import AVFoundation
 import AudioToolbox
 import UniformTypeIdentifiers
+import CoreGraphics
 
 actor AudioCacheManager {
     static let shared = AudioCacheManager()
@@ -147,6 +148,11 @@ actor OfflineLibrary {
               let entry = try? JSONDecoder().decode(Entry.self, from: data),
               entry.track.id == id else { return nil }
         return (entry, audio)
+    }
+    // List rows only need thumbnail pixels, never the lyrics or audio.
+    func thumbnail(_ owner: String, _ id: String) -> CGImage? {
+        guard let data = try? Data(contentsOf: folder(owner, id).appending(path: "cover.jpg")) else { return nil }
+        return ArtworkSizing.thumbnail(data, pixels: ArtworkSizing.tilePixels)
     }
     func media(_ owner: String, _ id: String) -> ([LyricLine], Data?) {
         let base = folder(owner, id)

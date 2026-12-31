@@ -288,6 +288,12 @@ final class PlaybackEngine {
         if owner == offlineOwner { downloads = entries }
     }
 
+    func downloadThumbnail(_ id: String) async -> UIImage? {
+        guard let owner = offlineOwner, let image = await OfflineLibrary.shared.thumbnail(owner, id),
+              !Task.isCancelled, offlineOwner == owner else { return nil }
+        return UIImage(cgImage: image)
+    }
+
     func cancelDownload() { savingTask?.cancel() }
 
     func download(_ track: Track) {

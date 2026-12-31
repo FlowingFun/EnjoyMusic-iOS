@@ -240,7 +240,11 @@ struct LibraryView: View {
         case .smart:
             RuleDirectory(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
         case .offline:
+            #if targetEnvironment(macCatalyst)
             OfflineMusicPage()
+            #else
+            OfflineMusicPage(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+            #endif
         case .report:
             ListeningReportView()
         case .recent:
@@ -861,6 +865,7 @@ private struct SavedCollectionsListView: View {
     }
 }
 
+#if targetEnvironment(macCatalyst)
 private struct OfflineMusicPage: View {
     @Environment(PlaybackEngine.self) private var player
     @State private var removing: Track?
@@ -868,7 +873,6 @@ private struct OfflineMusicPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 14) {
-                #if targetEnvironment(macCatalyst)
                 HStack(alignment: .firstTextBaseline) {
                     ShelfHeading(title: "已下载")
                     Text("\(player.downloads.count) 首").font(EnjoyType.metadata).foregroundStyle(.secondary)
@@ -878,11 +882,6 @@ private struct OfflineMusicPage: View {
                             .font(EnjoyType.row).foregroundStyle(.secondary)
                     }
                 }
-                #else
-                if let policy = player.access {
-                    Text("今日已下载 \(policy.used) 首 · 限额 \(policy.limit) 首").font(.headline)
-                }
-                #endif
                 Text("北京时间零点重置，当日重试不重复计数。每 7 天至少联网验证一次。")
                     .font(.footnote).foregroundStyle(.secondary)
                 if player.savingID != nil {
@@ -893,9 +892,7 @@ private struct OfflineMusicPage: View {
                 }
                 ForEach(player.downloads, id: \.track.id) { entry in
                     HStack(spacing: 14) {
-                        #if targetEnvironment(macCatalyst)
                         CoverImage(url: entry.track.thumbnailCoverURL, cornerRadius: 8, side: 48)
-                        #endif
                         Button {
                             guard player.canReadDownloads else {
                                 player.reportAccessIssue()
@@ -911,18 +908,14 @@ private struct OfflineMusicPage: View {
                                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(EnjoyPressStyle())
-                        #if targetEnvironment(macCatalyst)
                         Text(entry.track.formattedDuration).font(EnjoyType.counter).foregroundStyle(.secondary)
-                        #endif
                         Button { removing = entry.track } label: {
                             Image(systemName: "trash").enjoyButtonTarget()
                         }.buttonStyle(EnjoyPressStyle()).accessibilityLabel("删除下载")
                     }
                 }
             }.padding(EnjoyLayout.margin)
-            #if targetEnvironment(macCatalyst)
             .frame(maxWidth: 960)
-            #endif
         }
         .background { EnjoyPageBackground() }
         .navigationTitle("离线音乐").navigationBarTitleDisplayMode(.inline)
@@ -932,6 +925,131 @@ private struct OfflineMusicPage: View {
         }
     }
 }
+
+#else
+private struct OfflineMusicPage: View {
+    @Environment(PlaybackEngine.self) private var player
+    var onAddToPlaylist: (Track) -> Void
+    var onOpenCollection: (CollectionRoute) -> Void
+    @State private var removing: Track?
+    @State private var showingInfo = false
+
+    var body: some View {
+        let downloads = player.downloads
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let first = downloads.first {
+                    HStack {
+                        let total = downloads.reduce(Int64(0)) { $0 + $1.bytes }
+                        Text("\(downloads.count) 首 · " + ByteCountFormatter.string(fromByteCount: total, countStyle: .file))
+                            .font(EnjoyType.row).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { play(first.track) } label: { ShelfActionLabel(title: "播放") }
+                            .buttonStyle(EnjoyPressStyle(compact: true))
+                            .accessibilityLabel("播放全部离线音乐")
+                    }
+                    .padding(.bottom, 4)
+                }
+                if player.savingID != nil {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在下载").font(EnjoyType.row)
+                        Spacer()
+                        Button("取消") { player.cancelDownload() }
+                            .buttonStyle(EnjoyPressStyle(compact: true))
+                            .accessibilityLabel("取消当前下载")
+                    }.frame(minHeight: 48)
+                }
+                if downloads.isEmpty && player.savingID == nil {
+                    LibraryEmptyState(title: "还没有离线音乐", icon: "arrow.down",
+                                      detail: "在播放页轻点「…」，选择「下载到本机」。")
+                }
+                ForEach(downloads, id: \.track.id) { entry in
+                    TrackRowView(track: entry.track, showDuration: true, onTap: { play(entry.track) },
+                                 onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                                 download: entry, onDeleteDownload: { removing = entry.track })
+                }
+            }
+            .padding(.horizontal, EnjoyLayout.margin)
+            .padding(.top, 8)
+            .playerClearance()
+        }
+        .background { EnjoyPageBackground() }
+        .navigationTitle("离线音乐").navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingInfo = true } label: { Image(systemName: "info.circle") }
+                    .accessibilityLabel("下载额度和离线说明")
+            }
+        }
+        .task { await player.refreshDownloads(); await player.verifyAccess() }
+        .sheet(isPresented: $showingInfo) {
+            FrostedPanel(title: "下载与离线播放") {
+                quota
+                accessNotes
+            }
+        }
+        .sheet(item: $removing) { track in
+            PanelConfirmation(title: "删除本机下载？", message: "将从这台设备移除《" + track.title + "》，收藏和歌单会保留。",
+                              confirm: "删除", coverURL: track.thumbnailCoverURL) {
+                Task { await player.deleteDownload(track.id) }
+            }
+        }
+    }
+
+    @ViewBuilder private var quota: some View {
+        if let policy = player.access {
+            if policy.limit > 0 {
+                Label("今日已下载 \(policy.used) / \(policy.limit) 首", systemImage: "arrow.down.circle")
+            } else {
+                Text("当前账号未开通离线下载")
+            }
+        }
+    }
+
+    private var accessNotes: some View {
+        Text("下载额度在北京时间每天零点重置，同一天重试不重复计数。每 7 天至少联网验证一次，才能继续离线播放。")
+            .font(EnjoyType.row).foregroundStyle(.secondary).lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func play(_ track: Track) {
+        guard player.canReadDownloads else {
+            player.reportAccessIssue()
+            return
+        }
+        let tracks = player.downloads.map(\.track)
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        player.play(tracks: tracks, startIndex: index, openPlayer: true)
+    }
+}
+
+private struct LibraryEmptyState: View {
+    let title: String
+    let icon: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            VinylDisc().frame(width: 96, height: 96)
+                .overlay {
+                    Image(systemName: icon).font(.headline).foregroundStyle(.black)
+                        .frame(width: 38, height: 38).background(.white, in: Circle())
+                }
+                .shadow(color: .black.opacity(0.14), radius: 9, y: 5)
+                .padding(.bottom, 12)
+                .accessibilityHidden(true)
+            Text(title).font(EnjoyType.section)
+            Text(detail).font(EnjoyType.row).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 72)
+    }
+}
+
+#endif
 
 private func sortedTracks(_ input: [Track], _ query: String, _ sort: Int) -> [Track] {
     let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
@@ -956,6 +1074,7 @@ private struct RuleDirectory: View {
     var body: some View {
         ZStack {
             EnjoyPageBackground()
+            #if targetEnvironment(macCatalyst)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("按本机规则从收藏、歌单、离线和最近播放中自动挑选。")
@@ -970,11 +1089,7 @@ private struct RuleDirectory: View {
                                                         onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                             } label: {
                                 HStack {
-                                    #if targetEnvironment(macCatalyst)
                                     CoverImage(url: rows.first?.thumbnailCoverURL, cornerRadius: 9, side: 54)
-                                    #else
-                                    Image(systemName: "wand.and.stars")
-                                    #endif
                                     Text(rule.name).font(.headline)
                                     Spacer()
                                     Text("\(rows.count) 首").foregroundStyle(.secondary)
@@ -988,40 +1103,48 @@ private struct RuleDirectory: View {
                                 }
                             } label: { Image(systemName: "ellipsis").enjoyButtonTarget() }
                         }.padding(10)
-                        #if targetEnvironment(macCatalyst)
                         .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
-                        #else
-                        .enjoyGlass(cornerRadius: 20)
-                        #endif
                     }
                     Button { editing = ListeningRule() } label: {
                         Label("新建智能歌单", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 45)
                     }.buttonStyle(EnjoyPressStyle())
                 }.padding().playerClearance()
-                #if targetEnvironment(macCatalyst)
                 .frame(maxWidth: 860)
-                #endif
             }
+            #else
+            SmartPlaylistGrid(rules: rules, edit: { editing = $0 }, remove: { rule in
+                rules.removeAll { $0.id == rule.id }
+                save()
+            }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+            #endif
         }
         .navigationTitle("智能歌单").navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .task(id: key) {
             rules = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([ListeningRule].self, from: $0) }
                 ?? [ListeningRule(name: "好久不见", favoritesOnly: true, excludeRecent: true),
                     ListeningRule(name: "收藏中的非现场版", favoritesOnly: true, excludeLive: true)]
         }
         .sheet(item: $editing) { rule in
-            RuleEditor(rule: rule) { value in
-                if let i = rules.firstIndex(where: { $0.id == value.id }) { rules[i] = value }
-                else { rules.append(value) }
-                save()
-                editing = nil
-            }
+            #if targetEnvironment(macCatalyst)
+            RuleEditor(rule: rule, save: update)
+            #else
+            SmartRuleSheet(rule: rule, creating: !rules.contains { $0.id == rule.id }, save: update)
+            #endif
         }
+    }
+
+    private func update(_ value: ListeningRule) {
+        if let i = rules.firstIndex(where: { $0.id == value.id }) { rules[i] = value }
+        else { rules.append(value) }
+        save()
+        editing = nil
     }
 
     private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(rules), forKey: key) }
 }
 
+#if targetEnvironment(macCatalyst)
 private struct RuleEditor: View {
     @State var rule: ListeningRule
     let save: (ListeningRule) -> Void
@@ -1043,3 +1166,216 @@ private struct RuleEditor: View {
         }
     }
 }
+#endif
+
+#if !targetEnvironment(macCatalyst)
+private struct SmartPlaylistGrid: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let rules: [ListeningRule]
+    let edit: (ListeningRule) -> Void
+    let remove: (ListeningRule) -> Void
+    let onAddToPlaylist: (Track) -> Void
+    let onOpenCollection: (CollectionRoute) -> Void
+    @State private var deleting: ListeningRule?
+
+    var body: some View {
+        let library = account.library.playlists.flatMap(\.tracks)
+        let offline = player.downloads.map(\.track)
+        ScrollView(showsIndicators: false) {
+            if rules.isEmpty {
+                LibraryEmptyState(title: "还没有智能歌单", icon: "wand.and.stars",
+                                  detail: "轻点右上角的加号，按歌手和收听习惯自动选歌。")
+                    .padding(.horizontal, EnjoyLayout.margin)
+                    .playerClearance()
+            } else {
+                let columns = typeSize.isAccessibilitySize ? [GridItem(.flexible())] :
+                    [GridItem(.adaptive(minimum: 132, maximum: 220), spacing: 16)]
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                    ForEach(rules) { rule in
+                        let tracks = rule.results(favorites: account.favorites, recent: account.recent,
+                                                  library: library, offline: offline)
+                        tile(rule, tracks: tracks)
+                    }
+                }
+                .padding(.top, 16)
+                .padding(.horizontal, EnjoyLayout.margin)
+                .playerClearance()
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { edit(ListeningRule()) } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("新建智能歌单")
+            }
+        }
+        .sheet(item: $deleting) { rule in
+            PanelConfirmation(title: "删除智能歌单？", message: "将删除「" + rule.name + "」和对应规则，歌曲会保留。",
+                              confirm: "删除") { remove(rule) }
+        }
+    }
+
+    private func tile(_ rule: ListeningRule, tracks: [Track]) -> some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        let label = layout {
+            SmartArtwork(tracks: tracks)
+                .frame(width: large ? 68 : nil)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(rule.name).font(EnjoyType.title).lineLimit(large ? 3 : 2)
+                Text(tracks.isEmpty ? "暂无匹配 · 编辑" : "\(tracks.count) 首")
+                    .font(EnjoyType.metadata).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.trailing, EnjoyLayout.buttonSide)
+            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        return Group {
+            if tracks.isEmpty {
+                Button { edit(rule) } label: { label }
+            } else {
+                NavigationLink {
+                    TrackCollectionListView(title: rule.name, tracks: tracks, showDuration: true,
+                                            onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                } label: { label }
+            }
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .foregroundStyle(.primary)
+        .overlay(alignment: large ? .trailing : .bottomTrailing) {
+            Menu {
+                Button("编辑规则", systemImage: "pencil") { edit(rule) }
+                Button("删除歌单", systemImage: "trash", role: .destructive) { deleting = rule }
+            } label: {
+                Image(systemName: "ellipsis").enjoyIcon(.action).foregroundStyle(.secondary).enjoyButtonTarget()
+            }
+            .accessibilityLabel(rule.name + "的更多操作")
+        }
+    }
+}
+
+/// Use the songs that actually matched. A small set keeps one full cover.
+private struct SmartArtwork: View {
+    @Environment(\.colorScheme) private var scheme
+    let tracks: [Track]
+
+    private var covers: [URL] {
+        var urls: [URL] = []
+        for track in tracks {
+            if let url = track.thumbnailCoverURL, !urls.contains(url) { urls.append(url) }
+            if urls.count == 4 { break }
+        }
+        return urls
+    }
+
+    var body: some View {
+        let images = covers
+        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
+        Color.clear.aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if images.count == 4 {
+                    VStack(spacing: 1) {
+                        ForEach(0..<2, id: \.self) { row in
+                            HStack(spacing: 1) {
+                                ForEach(0..<2, id: \.self) { col in
+                                    CoverImage(url: images[2 * row + col], cornerRadius: 0, requestPixels: 300).clipped()
+                                }
+                            }
+                        }
+                    }
+                } else if let url = images.first {
+                    CoverImage(url: url, cornerRadius: 0)
+                } else {
+                    shape.fill(EnjoyTheme.cardSurface(for: scheme))
+                        .overlay { Image(systemName: "wand.and.stars").font(.title).foregroundStyle(.secondary) }
+                }
+            }
+            .clipShape(shape)
+            .background(alignment: .top) {
+                ForEach(1...2, id: \.self) { i in
+                    shape.fill(EnjoyTheme.ink(scheme).opacity(i == 1 ? 0.14 : 0.07))
+                        .padding(.horizontal, CGFloat(i) * 8).offset(y: CGFloat(i) * -5)
+                }
+            }
+            .padding(.top, 10)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct SmartRuleSheet: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State var rule: ListeningRule
+    let creating: Bool
+    let save: (ListeningRule) -> Void
+    private var title: String { rule.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        let rows = rule.results(favorites: account.favorites, recent: account.recent,
+                                library: account.library.playlists.flatMap(\.tracks), offline: player.downloads.map(\.track))
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) :
+                        AnyLayout(HStackLayout(spacing: 16))
+                    layout {
+                        SmartArtwork(tracks: rows).frame(width: 86)
+                        VStack(alignment: .leading, spacing: 6) {
+                            TextField("歌单名称", text: $rule.name)
+                                .font(.title3.bold()).submitLabel(.done)
+                                .accessibilityLabel("歌单名称")
+                            Text(rows.isEmpty ? "暂无匹配歌曲" : "已匹配 \(rows.count) 首")
+                                .font(EnjoyType.row).foregroundStyle(.secondary)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        ShelfHeading(title: "歌手")
+                        TextField("不限，多位歌手用逗号分隔", text: $rule.artists)
+                            .font(EnjoyType.row).submitLabel(.done).accessibilityLabel("歌手")
+                            .padding(.horizontal, 16).frame(minHeight: 50)
+                            .enjoyGlass(cornerRadius: 18)
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        ShelfHeading(title: "筛选条件")
+                        VStack(spacing: 0) {
+                            Toggle("仅收藏歌曲", isOn: $rule.favoritesOnly).frame(minHeight: 50)
+                            Toggle("仅离线歌曲", isOn: $rule.downloadsOnly).frame(minHeight: 50)
+                            Toggle("排除最近播放", isOn: $rule.excludeRecent).frame(minHeight: 50)
+                            Toggle("排除现场版", isOn: $rule.excludeLive).frame(minHeight: 50)
+                            Stepper("最多 \(rule.limit) 首", value: $rule.limit, in: 10...500, step: 10).frame(minHeight: 50)
+                        }
+                        .font(EnjoyType.title)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .enjoyGlass(cornerRadius: 21)
+                        Text("从收藏、歌单、离线音乐和最近播放中自动选歌。")
+                            .font(EnjoyType.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    }
+                }
+                .padding(EnjoyLayout.margin)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background { EnjoyPageBackground() }
+            .navigationTitle(creating ? "新建智能歌单" : "编辑智能歌单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(creating ? "创建" : "保存") {
+                        var value = rule
+                        value.name = title
+                        save(value)
+                    }.disabled(title.isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+}
+#endif
