@@ -160,7 +160,7 @@ xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuratio
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
 container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
-if [[ "$#" == 0 ]]; then set -- launch launch-dark login login-dark home classic lyrics immersive library settings; fi
+if [[ "$#" == 0 ]]; then set -- library-light library explore settings home classic lyrics immersive launch launch-dark login login-dark; fi
 for screen in "$@"; do
     ready="$container/Documents/ready-$screen"
     rm -f "$ready" "$container/Documents/record-motion"
