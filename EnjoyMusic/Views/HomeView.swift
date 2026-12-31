@@ -250,11 +250,11 @@ struct HomeView: View {
                                            requestPixels: ArtworkSizing.recentPixels).padding(.bottom, 4)
                                 #if targetEnvironment(macCatalyst)
                                 Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
-                                #else
-                                Text(track.title).font(EnjoyType.metadata.weight(.medium)).lineLimit(1)
-                                    .foregroundStyle(track.matches(player.currentTrack) ? account.accentPreset.color(for: colorScheme) : EnjoyTheme.ink(colorScheme))
-                                #endif
                                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                #else
+                                CoverCaption(title: track.title, credit: track.artist,
+                                             titleColor: track.matches(player.currentTrack) ? account.accentPreset.color(for: colorScheme) : nil)
+                                #endif
                             }
                             .frame(width: side, alignment: .leading)
                         }

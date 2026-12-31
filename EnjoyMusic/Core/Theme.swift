@@ -181,6 +181,7 @@ struct CoverCaption: View {
     var credit: String? = nil
     var lines = 1
     var reserveLines = false
+    var titleColor: Color? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -188,7 +189,7 @@ struct CoverCaption: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(EnjoyType.row.weight(.medium))
-                .foregroundStyle(EnjoyTheme.ink(scheme))
+                .foregroundStyle(titleColor ?? EnjoyTheme.ink(scheme))
                 .lineLimit(typeSize.isAccessibilitySize ? max(2, lines) : lines, reservesSpace: reserveLines)
             if let credit, !credit.isEmpty {
                 Text(credit).font(EnjoyType.metadata)
