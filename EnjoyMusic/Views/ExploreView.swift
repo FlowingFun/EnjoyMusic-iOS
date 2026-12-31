@@ -325,28 +325,33 @@ struct ExploreView: View {
                     Image(systemName: "arrow.up.right").font(.callout)
                 }.padding(14).background(tone.wash.opacity(0.12))
                 #else
-                HStack(spacing: 12) {
-                    CoverImage(url: art, cornerRadius: 10, side: 54)
-                    Text(chart.name).font(.title3.weight(.semibold))
-                        .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").enjoyIcon(.small)
-                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                HStack {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(chart.name).font(.title2.bold()).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Image(systemName: "arrow.up.right").enjoyIcon(.compact)
+                            .frame(width: 36, height: 36).enjoyGlassCircle()
+                    }
+                    Spacer(minLength: 58)
                 }
-                .padding(16)
+                .padding(18).frame(maxWidth: .infinity, minHeight: 130)
+                .background(alignment: .trailing) {
+                    CoverImage(url: art, cornerRadius: 0, side: 200, requestPixels: 300)
+                        .mask(LinearGradient(colors: [.clear, .black, .black],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .mask(LinearGradient(colors: [.black, .clear],
+                                             startPoint: UnitPoint(x: 0.5, y: 0.63), endPoint: UnitPoint(x: 0.5, y: 0.84)))
+                }
+                .clipped()
                 .contentShape(Rectangle())
                 #endif
             }
             .buttonStyle(EnjoyPressStyle())
             .accessibilityLabel("查看" + chart.name)
-            #if !targetEnvironment(macCatalyst)
-            Divider().padding(.horizontal, 16).padding(.bottom, 6)
-            #endif
             ForEach(chart.tracks.prefix(Self.chartPreviewCount).indices, id: \.self) { index in
                 HStack(spacing: 8) {
                     Text(String(index + 1)).font(.callout.monospacedDigit())
-                        .foregroundStyle(rankInk).frame(minWidth: 16)
+                        .foregroundStyle(rankInk).frame(width: 16)
                     TrackRowView(track: chart.tracks[index], showDuration: false,
                                  onTap: {
                                      searchFocused = false
@@ -360,10 +365,10 @@ struct ExploreView: View {
         #if targetEnvironment(macCatalyst)
         .background(tone.wash.opacity(0.048))
         .background(EnjoyTheme.pageBase(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         #else
-        .contentSurface(colorScheme)
+        .background(EnjoyTheme.cardSurface(for: colorScheme))
         #endif
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     @ViewBuilder private var searchResultsSection: some View {
