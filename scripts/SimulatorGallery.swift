@@ -44,11 +44,11 @@ struct SimulatorGallery: App {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
         }
         if screen == "explore" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
-        account.recent = screen.hasPrefix("recommend") ? [] : Array(GalleryProtocol.tracks.dropFirst())
-        account.settings.playerAppearance = screen == "classic" ? "classic" : "immersive"
+        account.recent = (screen.hasPrefix("recommend") || screen == "library-empty") ? [] : Array(GalleryProtocol.tracks.dropFirst())
+        account.settings.playerAppearance = screen.hasPrefix("classic") ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
         // Compare the same report against light and dark sleeves.
-        let trackIndex = screen.hasPrefix("report-ink") ? 3 : 0
+        let trackIndex = (screen.hasPrefix("report-ink") || screen == "immersive-white") ? 3 : 0
         player.currentTrack = GalleryProtocol.tracks[trackIndex]
         player.isLoading = screen == "recommend-dark"
         player.isPlaying = screen == "recommend" || screen == "immersive" || screen == "immersive-saved"
@@ -83,7 +83,7 @@ struct SimulatorGallery: App {
             player.originalAvailable = true
         }
         player.stageArtwork = player.currentCoverImage
-        if screen.hasPrefix("library") {
+        if screen.hasPrefix("library") && screen != "library-empty" {
             account.favorites = GalleryProtocol.tracks
             account.library.playlists = [UserPlaylist(id: "list", name: "山海之间", tracks: account.recent)]
             account.library.collections = ["artist", "album", "artist", "playlist"].enumerated().map { i, kind in
@@ -91,7 +91,7 @@ struct SimulatorGallery: App {
                                 coverUrl: GalleryProtocol.tracks[i].coverUrl, artist: nil)
             }
         }
-        player.isPlayerPresented = screen.hasPrefix("reopen-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "immersive", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more", "timing"].contains(screen)
+        player.isPlayerPresented = screen.hasPrefix("reopen-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "classic-dark", "immersive", "immersive-white", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more", "timing"].contains(screen)
     }
 
     private var previewHome: HomeResponse {

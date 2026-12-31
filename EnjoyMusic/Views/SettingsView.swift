@@ -276,7 +276,11 @@ struct SettingsView: View {
                     profileRecord.offset(x: 40, y: 9)
                 }
             }
+            #if targetEnvironment(macCatalyst)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            #else
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            #endif
             .listeningPanel(account.accentPreset, scheme: colorScheme)
 
             if managingAccount {
@@ -499,21 +503,21 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) { content() }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .tint(accentColor)
-            .background {
-                #if targetEnvironment(macCatalyst)
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.primary.opacity(0.035))
-                #else
-                // Leave the stronger, two-colour gradient to the profile.
-                let wash = account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.42 : 0.32)
-                Color.clear.categoryGlass(wash).allowsHitTesting(false)
-                #endif
-            }
+            #if targetEnvironment(macCatalyst)
+            .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            #else
+            .contentSurface(colorScheme)
+            #endif
     }
 
     private func rowTitle(_ title: String, icon: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).enjoyIcon(.action).foregroundStyle(accentColor.opacity(0.8))
+            Image(systemName: icon).enjoyIcon(.action)
+                #if targetEnvironment(macCatalyst)
+                .foregroundStyle(accentColor.opacity(0.8))
+                #else
+                .foregroundStyle(secondaryInk)
+                #endif
                 .frame(width: 24).accessibilityHidden(true)
             Text(title).font(EnjoyType.row)
                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)

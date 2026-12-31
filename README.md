@@ -14,6 +14,8 @@ Native SwiftUI iOS client for EnjoyMusic (iOS 17+, with native Liquid Glass on i
 
 冷启动时，无底色的青柠音符、应用名「轻柠音乐」和标语「听见自己」依次垂直居中排列。应用接手系统启动页后至少展示 1.5 秒，同时恢复账号。恢复时间超过 1.5 秒时才显示加载波形。从后台回到前台不会重新计时。
 
+iPhone 和 iPad 的页面以白色或炭黑为底，封面和歌手照片保留原色。音乐库每类显示一张缩略图，空库显示分类图标。主题色主要用于当前播放、选中项和主要操作。迷你播放条保持中性，沉浸播放页仅在封面下方延续少量取色，经典模式与歌词页使用低饱和度背景。
+
 界面使用 iOS 系统字体与动态字号。iOS 26 使用原生液态玻璃，旧系统使用系统材质。开启「降低透明度」时，玻璃控件采用实色底。
 
 ## 播放与锁屏
@@ -39,7 +41,7 @@ Or run the **Build Unsigned iOS IPA** GitHub Actions workflow directly (configur
 
 推送到 `codex/ios-*` 分支会运行 **iOS preview**。该工作流不配置服务器地址，不写入 Release，构建产物保留 7 天。下载 `EnjoyMusic-preview-*` 后解压，得到需要自行签名的测试 IPA。正式发布仍使用原有的 **Build Unsigned iOS IPA**。
 
-预览工作流在单独的模拟器工程副本中使用演示数据，生成浅色和深色启动页、首页、经典播放、歌词、沉浸播放、深色音乐库和设置截图。截图入口不会进入 IPA。在装有 Xcode 26 和 iPhone 模拟器的 Mac 上可以运行 `bash scripts/simulator-gallery.sh`，输出在 `build/gallery/screens/`。
+预览工作流在单独的模拟器工程副本中使用演示数据，运行手势和歌词时间轴测试，生成启动页、推荐、发现、音乐库、设置和播放页截图。默认覆盖空库、大字号、横屏推荐、深浅外观和播放页重新打开。截图入口不会进入 IPA。在装有 Xcode 26 和 iPhone 模拟器的 Mac 上可以运行 `bash scripts/simulator-gallery.sh`，输出在 `build/gallery/screens/`。
 
 运行收藏查询基准测试需要 Swift 6。
 

@@ -312,8 +312,12 @@ struct HomeView: View {
                     .foregroundStyle(account.accentPreset.color(for: colorScheme))
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)
+                    #if targetEnvironment(macCatalyst)
                     .background(account.accentPreset.swatchColor.opacity(0.12), in: Capsule())
                     .enjoyGlass(cornerRadius: 16, interactive: true)
+                    #else
+                    .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
+                    #endif
                     .frame(minHeight: EnjoyLayout.buttonSide)
                     .contentShape(Rectangle())
                 }

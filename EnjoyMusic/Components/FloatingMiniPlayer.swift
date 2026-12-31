@@ -19,8 +19,7 @@ struct FloatingMiniPlayer: View {
         if let track = player.currentTrack {
             let favorite = account.isFavorite(track)
             let url = track.thumbnailCoverURL
-            // Keep both surfaces on the same thumbnail even after the player
-            // upgrades its artwork. Ignore stale results during rapid skips.
+            // Ignore stale thumbnail results during rapid skips.
             let artwork = (thumbnail?.url == url ? thumbnail?.image : nil) ?? player.currentCoverImage
             HStack(spacing: 2) {
                 Button {
@@ -87,7 +86,7 @@ struct FloatingMiniPlayer: View {
             .padding(.leading, 10)
             .padding(.trailing, 8)
             .frame(minHeight: 60)
-            .background { MiniPlayerBackdrop(artwork: artwork) }
+            .background { MiniPlayerBackdrop() }
             .contentShape(Capsule())
             .simultaneousGesture(
                 DragGesture(minimumDistance: 10, coordinateSpace: .global)
@@ -116,10 +115,8 @@ struct FloatingMiniPlayer: View {
     }
 }
 
-/// One boundary for the tint, artwork and native glass, independent of tab layout.
+/// A stable surface keeps the track readable while the artwork changes.
 private struct MiniPlayerBackdrop: View {
-    let artwork: UIImage?
-    @State private var wash: (source: UIImage, image: UIImage)?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -130,31 +127,8 @@ private struct MiniPlayerBackdrop: View {
                 Capsule().fill(EnjoyTheme.cardSurface(for: scheme))
             } else {
                 glass
-                    .overlay {
-                        if let artwork, let wash, wash.source === artwork {
-                            GeometryReader { proxy in
-                                Image(uiImage: wash.image)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: proxy.size.width, height: proxy.size.height)
-                                    .clipped()
-                                    .saturation(1.32)
-                            }
-                            .padding(-28)
-                            .opacity(0.38)
-                            .background(EnjoyTheme.pageBase(for: scheme).opacity(0.48))
-                            .clipShape(Capsule())
-                        }
-                    }
+                    .overlay(Capsule().fill(EnjoyTheme.pageBase(for: scheme).opacity(0.32)))
             }
-        }
-        // Keep system glass live. Only the sleeve tint is a reusable bitmap.
-        .task(id: opaque || contrast == .increased ? nil : artwork) {
-            guard !opaque, contrast != .increased, let artwork else { wash = nil; return }
-            guard wash?.source !== artwork,
-                  let image = await ArtworkStore.shared.blurredPoster(artwork),
-                  !Task.isCancelled else { return }
-            wash = (artwork, image)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

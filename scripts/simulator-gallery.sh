@@ -160,7 +160,15 @@ xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuratio
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
 container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
-if [[ "$#" == 0 ]]; then set -- library-light library explore settings home classic lyrics immersive launch launch-dark login login-dark; fi
+if [[ "$#" == 0 ]]; then
+    swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift ../../scripts/PlayerSwipeTests.swift -o swipe-tests
+    ./swipe-tests
+    swiftc -swift-version 6 EnjoyMusic/Core/Models.swift ../../scripts/LyricTimelineTests.swift -o lyric-tests
+    ./lyric-tests
+    set -- library-light library library-empty library-large explore settings settings-dark home home-wide \
+        album classic classic-dark lyrics immersive immersive-white long-title queue reopen-lyrics reopen-cover \
+        launch launch-dark login login-dark
+fi
 for screen in "$@"; do
     ready="$container/Documents/ready-$screen"
     rm -f "$ready" "$container/Documents/record-motion"

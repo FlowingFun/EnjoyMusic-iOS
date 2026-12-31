@@ -15,6 +15,7 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
         scheme == .dark ? darkColor : lightColor
     }
 
+    #if targetEnvironment(macCatalyst)
     // Pair the selected theme with a neighbouring hue for the ends of gradients.
     var companion: Color {
         switch id {
@@ -24,8 +25,10 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
         default: AccentTone.mint.wash
         }
     }
+    #endif
 }
 
+#if targetEnvironment(macCatalyst)
 /// Stable category colours. Use the deeper ink for small symbols and digits,
 /// reserving the brighter swatch for translucent fills on neutral surfaces.
 struct AccentTone {
@@ -44,9 +47,9 @@ struct AccentTone {
     static let rose = AccentTone("#FF809B", "#AD315B", "#FFAAC1")
     static let mint = AccentTone("#42D8B2", "#066851", "#83EACE")
     static let sky = AccentTone("#63B9FF", "#155FA3", "#9ED6FF")
-    static let violet = AccentTone("#AD94FA", "#6341AD", "#D0BAFF")
     static let apricot = AccentTone("#FFB453", "#945107", "#FFD093")
 }
+#endif
 
 // Use semantic styles so text roles scale together with the user's preferred size.
 enum EnjoyType {
@@ -83,7 +86,7 @@ enum EnjoyTheme {
         AccentPreset(id: "imac_green", label: "森林绿", swatchHex: "#3e935c", lightHex: "#2b6640", darkHex: "#87cca0"),
     ]
 
-    // Keep metadata legible on the tinted page and on the glass accessory.
+    // Keep metadata legible on both the page and the floating controls.
     static func ink(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(hex: "#F5F5F7") : Color(hex: "#202126")
     }
@@ -120,24 +123,12 @@ enum EnjoyTheme {
 }
 
 struct EnjoyPageBackground: View {
-    @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        ZStack {
-            EnjoyTheme.pageBase(for: scheme)
-            #if !targetEnvironment(macCatalyst)
-            let accent = account.accentPreset
-            let dark = scheme == .dark
-            RadialGradient(colors: [accent.swatchColor.opacity(dark ? 0.16 : 0.105), .clear],
-                           center: UnitPoint(x: 0.16, y: 0),
-                           startRadius: 0, endRadius: 460)
-            RadialGradient(colors: [accent.companion.opacity(dark ? 0.095 : 0.065), .clear],
-                           center: .bottomTrailing, startRadius: 0, endRadius: 350)
-            #endif
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
+        EnjoyTheme.pageBase(for: scheme)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
     }
 }
 
@@ -188,39 +179,6 @@ struct MusicTabs: View {
                 .buttonStyle(EnjoyPressStyle(compact: true))
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
-        }
-    }
-}
-
-/// A static sound-wave motif shared by the report and its library entry.
-/// It is decorative and never runs the loading animation.
-struct ListeningWave: View {
-    @Environment(AccountStore.self) private var account
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let accent = account.accentPreset
-        Bars().fill(LinearGradient(colors: [accent.swatchColor, accent.companion],
-                                   startPoint: .leading, endPoint: .trailing))
-            .opacity(scheme == .dark ? 0.90 : 0.86)
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
-    }
-
-    private struct Bars: Shape {
-        func path(in rect: CGRect) -> Path {
-            let heights: [CGFloat] = [0.12, 0.23, 0.42, 0.72, 0.48, 0.28, 0.55, 0.86, 1,
-                                      0.65, 0.38, 0.21, 0.4, 0.62, 0.42, 0.22, 0.12]
-            let step = rect.width / CGFloat(heights.count)
-            var result = Path()
-            guard step >= 2 else { return result }
-            for (i, level) in heights.enumerated() {
-                let height = rect.height * level
-                let bar = CGRect(x: rect.minX + (CGFloat(i) + 0.21) * step,
-                                 y: rect.midY - height / 2, width: step * 0.58, height: height)
-                result.addRoundedRect(in: bar, cornerSize: CGSize(width: bar.width / 2, height: bar.width / 2))
-            }
-            return result
         }
     }
 }
@@ -398,33 +356,14 @@ struct PageHeading: View {
 }
 
 extension View {
-    @ViewBuilder
-    func enjoyGlassGroup() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            // Share the sampling pass but keep neighbouring controls separate.
-            GlassEffectContainer(spacing: 4) { self }
-        } else {
-            self
-        }
-        #else
-        self
-        #endif
-    }
-
-    // The library tile is a single button. Settings apply the same material
-    // behind their rows so each control keeps its own hit target and feedback.
-    func categoryGlass(_ wash: Color, interactive: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
-        return self
-            .background(LinearGradient(colors: [wash.opacity(0.21), wash.opacity(0.045)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(shape)
-            .enjoyGlass(cornerRadius: 21, interactive: interactive)
-            .contentShape(shape)
+    // Static groups use a solid surface. Reserve glass for floating controls.
+    func contentSurface(_ scheme: ColorScheme, radius: CGFloat = 18) -> some View {
+        background(EnjoyTheme.cardSurface(for: scheme),
+                   in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 
     func listeningPanel(_ accent: AccentPreset, scheme: ColorScheme) -> some View {
+        #if targetEnvironment(macCatalyst)
         let dark = scheme == .dark
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return background {
@@ -433,6 +372,9 @@ extension View {
                                                accent.companion.opacity(dark ? 0.21 : 0.23)],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
         }
+        #else
+        return contentSurface(scheme)
+        #endif
     }
 }
 

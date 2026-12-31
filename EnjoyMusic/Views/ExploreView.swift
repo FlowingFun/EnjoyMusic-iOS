@@ -222,8 +222,12 @@ struct ExploreView: View {
                             }
                             .padding(.horizontal, 13)
                             .frame(minHeight: 40)
+                            #if targetEnvironment(macCatalyst)
                             .background(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
                             .enjoyGlass(cornerRadius: 24, interactive: true)
+                            #else
+                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
+                            #endif
                             .frame(minHeight: EnjoyLayout.buttonSide)
                             .contentShape(Rectangle())
                         }
@@ -238,6 +242,7 @@ struct ExploreView: View {
 
     // MARK: - Charts
 
+    #if targetEnvironment(macCatalyst)
     private func chartTone(_ chart: CatalogPage) -> AccentTone {
         // Use a stable hue even if only a subset of charts could load.
         switch (chart.source, chart.id) {
@@ -250,6 +255,8 @@ struct ExploreView: View {
             return .sky
         }
     }
+
+    #endif
 
     private var chartsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -299,7 +306,12 @@ struct ExploreView: View {
     }
 
     private func chartCard(_ chart: CatalogPage) -> some View {
+        #if targetEnvironment(macCatalyst)
         let tone = chartTone(chart)
+        let rankInk = tone.ink(colorScheme)
+        #else
+        let rankInk = EnjoyTheme.secondaryInk(colorScheme)
+        #endif
         let art = chart.tracks.first?.thumbnailCoverURL ?? chart.coverUrl.flatMap(URL.init)
         return VStack(spacing: 0) {
             Button {
@@ -314,34 +326,28 @@ struct ExploreView: View {
                     Image(systemName: "arrow.up.right").font(.callout)
                 }.padding(14).background(tone.wash.opacity(0.12))
                 #else
-                HStack {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(chart.name).font(.title2.bold()).lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        Image(systemName: "arrow.up.right").enjoyIcon(.compact)
-                            .frame(width: 36, height: 36).enjoyGlassCircle()
-                    }
-                    Spacer(minLength: 58)
+                HStack(spacing: 12) {
+                    CoverImage(url: art, cornerRadius: 10, side: 54)
+                    Text(chart.name).font(.title3.weight(.semibold))
+                        .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").enjoyIcon(.small)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
-                .padding(18).frame(maxWidth: .infinity, minHeight: 130)
-                .background(alignment: .trailing) {
-                    CoverImage(url: art, cornerRadius: 0, side: 200, requestPixels: 300)
-                        .mask(LinearGradient(colors: [.clear, .black, .black],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .mask(LinearGradient(colors: [.black, .clear],
-                                             startPoint: UnitPoint(x: 0.5, y: 0.63), endPoint: UnitPoint(x: 0.5, y: 0.84)))
-                }
-                .clipped()
-                .background(tone.wash.opacity(0.09))
+                .padding(16)
                 .contentShape(Rectangle())
                 #endif
             }
             .buttonStyle(EnjoyPressStyle())
             .accessibilityLabel("查看" + chart.name)
+            #if !targetEnvironment(macCatalyst)
+            Divider().padding(.horizontal, 16).padding(.bottom, 6)
+            #endif
             ForEach(chart.tracks.prefix(Self.chartPreviewCount).indices, id: \.self) { index in
                 HStack(spacing: 8) {
                     Text(String(index + 1)).font(.callout.monospacedDigit())
-                        .foregroundStyle(tone.ink(colorScheme)).frame(width: 16)
+                        .foregroundStyle(rankInk).frame(minWidth: 16)
                     TrackRowView(track: chart.tracks[index], showDuration: false,
                                  onTap: {
                                      searchFocused = false
@@ -354,11 +360,11 @@ struct ExploreView: View {
         .padding(.bottom, 10)
         #if targetEnvironment(macCatalyst)
         .background(tone.wash.opacity(0.048))
-        #else
-        .background { ChartWash(url: art, fallback: tone.wash) }
-        #endif
         .background(EnjoyTheme.pageBase(for: colorScheme))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        #else
+        .contentSurface(colorScheme)
+        #endif
     }
 
     @ViewBuilder private var searchResultsSection: some View {
@@ -536,41 +542,6 @@ struct ExploreView: View {
             guard !Task.isCancelled else { return }
             if charts.isEmpty { chartsError = error.localizedDescription }
             else { account.showToast("榜单刷新失败，请稍后重试") }
-        }
-    }
-}
-
-// Use the same 300px transfer as the chart header. The store coalesces
-// requests; a muted fallback keeps text readable on monochrome covers.
-private struct ChartWash: View {
-    let url: URL?
-    let fallback: Color
-    @State private var tint: Color?
-
-    var body: some View {
-        LinearGradient(colors: [(tint ?? fallback).opacity(0.24), fallback.opacity(0.08)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-            .task(id: url) {
-                tint = nil
-                guard let url, let color = await ArtworkStore.shared.chartColor(url), !Task.isCancelled else { return }
-                tint = color
-            }
-    }
-}
-
-private extension ArtworkStore {
-    func chartColor(_ url: URL) async -> Color? {
-        guard let bitmap = await image(url, pixels: 300)?.cgImage else { return nil }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        return pixel.withUnsafeMutableBytes { bytes -> Color? in
-            guard let ctx = CGContext(data: bytes.baseAddress, width: 1, height: 1,
-                                      bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            ctx.interpolationQuality = .high
-            ctx.draw(bitmap, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            let rgb = bytes.bindMemory(to: UInt8.self)
-            guard Int(max(rgb[0], rgb[1], rgb[2])) - Int(min(rgb[0], rgb[1], rgb[2])) >= 22 else { return nil }
-            return Color(red: Double(rgb[0]) / 255, green: Double(rgb[1]) / 255, blue: Double(rgb[2]) / 255)
         }
     }
 }

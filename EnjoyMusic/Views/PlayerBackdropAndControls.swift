@@ -83,7 +83,7 @@ private struct SleeveGradient: View {
     @State private var colors = ArtworkStore.SleeveColors.fallback
 
     var body: some View {
-        let shade = Color(.sRGB, red: 7.0/255, green: 12.0/255, blue: 24.0/255)
+        let shade = EnjoyTheme.pageBase(for: .dark)
         let strong = contrast == .increased
         let full = lyrics || strong
         LinearGradient(stops: [
