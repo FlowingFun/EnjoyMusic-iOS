@@ -13,7 +13,7 @@ concurrency:
 jobs:
   preview:
     if: ${{ !startsWith(github.ref_name, 'codex/ios-shelves') }}
-    runs-on: ${{ (startsWith(github.ref_name, 'codex/ios-chart-') || github.ref_name == 'codex/ios-polish-ten') && 'macos-26-intel' || 'macos-15' }}
+    runs-on: ${{ (startsWith(github.ref_name, 'codex/ios-chart-') || startsWith(github.ref_name, 'codex/ios-polish-')) && 'macos-26-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,8 +41,8 @@ jobs:
           if-no-files-found: error
 
   gallery:
-    runs-on: ${{ github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || (startsWith(github.ref_name, 'codex/ios-chart-') || github.ref_name == 'codex/ios-polish-ten')) && 'macos-26-intel' || 'macos-15' }}
-    timeout-minutes: 38
+    runs-on: ${{ github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || (startsWith(github.ref_name, 'codex/ios-chart-') || startsWith(github.ref_name, 'codex/ios-polish-'))) && 'macos-26-intel' || 'macos-15' }}
+    timeout-minutes: 48
     steps:
       - uses: actions/checkout@v5
         with:
@@ -70,11 +70,16 @@ jobs:
             bash scripts/simulator-gallery.sh home artist home-long home-dark artist-dark artist-pull home-large home-wide
           elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves* ]]; then
             bash scripts/simulator-gallery.sh artist album playlist immersive lyrics home five-dark album-dark playlist-pull
-          elif [[ "$GITHUB_REF_NAME" == "codex/ios-polish-ten" ]]; then
+          elif [[ "$GITHUB_REF_NAME" == codex/ios-polish-* ]]; then
+            swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
+            "$RUNNER_TEMP/refresh"
+            swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
+            "$RUNNER_TEMP/swipe"
             bash scripts/simulator-gallery.sh home home-history home-dark recommend recommend-large artist-tracks explore explore-dark search-many \
               library-history library library-history-large library-favorites library-offline library-offline-large library-offline-delete \
               library-playlists library-saved library-smart library-smart-large library-smart-edit settings settings-dark settings-account \
-              settings-large logout-dark lyrics reopen-cover
+              settings-large logout-dark lyrics reopen-cover recommend-options artist-footer album-single explore-edit explore-large \
+              search-artists settings-bottom accent classic queue
           elif [[ "$GITHUB_REF_NAME" == codex/ios-chart-* ]]; then
             swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
             "$RUNNER_TEMP/refresh"

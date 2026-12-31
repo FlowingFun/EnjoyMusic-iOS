@@ -81,7 +81,7 @@ struct SimulatorGallery: App {
         if screen.hasPrefix("home") || screen.hasPrefix("recommend") || screen == "settings-account" {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
         }
-        if screen == "explore" || screen == "explore-dark" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
+        if ["explore", "explore-dark", "explore-edit", "explore-large"].contains(screen) { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
         account.recent = (screen.hasPrefix("recommend") || screen == "library-empty") ? [] : Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen.hasPrefix("classic") ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }

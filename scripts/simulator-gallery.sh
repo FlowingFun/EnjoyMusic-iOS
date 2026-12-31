@@ -93,6 +93,7 @@ seed("Views/ExploreView.swift", '@State private var query = ""', '''@State priva
         if scene == "search-dark" { return "林夏" }
         return scene.hasPrefix("search-") ? "林" : ""
     }()''')
+seed("Views/ExploreView.swift", '@State private var isEditingHistory = false', '@State private var isEditingHistory = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "explore-edit"')
 seed("Views/ExploreView.swift", '@State private var filter = 0', '@State private var filter = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "search-artists" ? 1 : 0')
 seed("Views/ExploreView.swift", "if charts.isEmpty {\n", """if !trimmedQuery.isEmpty { runSearch(trimmedQuery, immediate: true) }
             if charts.isEmpty {\n""")
