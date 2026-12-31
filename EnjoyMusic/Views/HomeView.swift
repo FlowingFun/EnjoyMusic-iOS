@@ -103,12 +103,14 @@ struct HomeView: View {
                                 #if targetEnvironment(macCatalyst)
                                 recentSection(side: desktopTile(width))
                                 #else
-                                recentSection(side: 104)
+                                let slots = typeSize.isAccessibilitySize ? max(2, Int(width / 158)) : max(3, Int(width / 120))
+                                recentSection(side: ArtworkSizing.shelfSide(width: width, count: min(12, account.recent.count),
+                                    margin: EnjoyLayout.margin, gap: 12, columns: slots))
                                 #endif
                             }
                             if !home.tracks.isEmpty { recommendedTracksSection(picks, width: width) }
                             if !home.playlists.isEmpty && !filters.hideLists {
-                                playlistsSection(home.playlists)
+                                playlistsSection(home.playlists, width: width)
                             }
                         }
                     }
@@ -249,7 +251,8 @@ struct HomeView: View {
                                 #if targetEnvironment(macCatalyst)
                                 Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
                                 #else
-                                Text(track.title).font(EnjoyType.caption).lineLimit(1)
+                                Text(track.title).font(EnjoyType.metadata.weight(.medium)).lineLimit(1)
+                                    .foregroundStyle(track.matches(player.currentTrack) ? account.accentPreset.color(for: colorScheme) : EnjoyTheme.ink(colorScheme))
                                 #endif
                                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
@@ -259,11 +262,14 @@ struct HomeView: View {
                     }
                 }
                 #if !targetEnvironment(macCatalyst)
-                .padding(.horizontal, EnjoyLayout.margin)
+                .scrollTargetLayout()
                 #endif
             }
             #if targetEnvironment(macCatalyst)
             .padding(.horizontal, EnjoyLayout.margin)
+            #else
+            .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
             #endif
         }
     }
@@ -334,8 +340,14 @@ struct HomeView: View {
         }
     }
 
-    private func playlistsSection(_ playlists: [PlaylistSummary]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func playlistsSection(_ playlists: [PlaylistSummary], width: CGFloat) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let side: CGFloat = 158
+        #else
+        let side = ArtworkSizing.shelfSide(width: width, count: playlists.count, margin: EnjoyLayout.margin,
+                                           gap: 16, columns: max(2, Int(width / 174)))
+        #endif
+        return VStack(alignment: .leading, spacing: 12) {
             ShelfHeading(title: "推荐歌单").padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
@@ -344,13 +356,13 @@ struct HomeView: View {
                             onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
                         } label: {
                             VStack(alignment: .leading, spacing: 9) {
-                                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 20, side: 158)
+                                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 20, side: side)
                                 Text(item.name)
                                     .font(EnjoyType.caption)
                                     .lineLimit(2, reservesSpace: true)
                                     .multilineTextAlignment(.leading)
                             }
-                            .frame(width: 158, alignment: .leading)
+                            .frame(width: side, alignment: .leading)
                         }
                         .task(id: item.id) {
                             guard item.id == playlists.first?.id else { return }
@@ -360,8 +372,16 @@ struct HomeView: View {
                         .buttonStyle(EnjoyPressStyle())
                     }
                 }
+                #if targetEnvironment(macCatalyst)
                 .padding(.horizontal, EnjoyLayout.margin)
+                #else
+                .scrollTargetLayout()
+                #endif
             }
+            #if !targetEnvironment(macCatalyst)
+            .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            #endif
         }
     }
 

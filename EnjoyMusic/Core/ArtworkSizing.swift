@@ -12,6 +12,15 @@ enum ArtworkSizing {
     static let tilePixels = 150
     static let cachedSizes = [posterPixels, recentPixels, tilePixels]
 
+    // A complete row ends at the trailing margin. Longer rows reveal part
+    // of the following sleeve even on the narrowest phone.
+    static func shelfSide(width: CGFloat, count: Int, margin: CGFloat, gap: CGFloat,
+                          columns: Int) -> CGFloat {
+        let slots = max(1, columns)
+        let end = count > slots ? min(42, width * 0.10) + gap : margin
+        return max(1, (width - margin - end - gap * CGFloat(slots - 1)) / CGFloat(slots))
+    }
+
     static func pixels(for points: CGFloat, scale: CGFloat) -> Int {
         switch points * scale {
         case ...150: tilePixels

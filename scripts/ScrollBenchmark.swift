@@ -49,6 +49,17 @@ enum ScrollBenchmark {
     }
 
     static func main() throws {
+        for width: CGFloat in [320, 375, 390, 402, 430, 768, 1024] {
+            for (slots, gap) in [(max(3, Int(width / 120)), CGFloat(12)), (max(2, Int(width / 174)), CGFloat(16))] {
+                for count in [slots, slots + 1] {
+                    let side = ArtworkSizing.shelfSide(width: width, count: count, margin: 20, gap: gap, columns: slots)
+                    let edge = 20 + CGFloat(slots) * side + CGFloat(slots - 1) * gap
+                    let space = count == slots ? 20 : gap + min(42, width * 0.10)
+                    precondition(side >= 76 && abs(width - edge - space) < 0.001)
+                }
+            }
+        }
+        print("Home shelf margins and trailing artwork checks passed")
         checkCaptionGlass()
         let first = NSObject(), second = NSObject(), skipped = NSObject(), last = NSObject()
         var blend = ArtworkBlend(first)
