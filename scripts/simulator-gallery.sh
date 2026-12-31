@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 gallery="$PWD/build/gallery"
+if [[ "${RESUME_GALLERY:-0}" == 1 ]]; then
+    cd "$gallery"
+    udid=$(cat simulator-id)
+else
 mkdir -p "$gallery/screens"
 cp -R EnjoyMusic EnjoyMusic.xcodeproj "$gallery/"
 cp scripts/SimulatorGallery.swift "$gallery/EnjoyMusic/EnjoyMusicApp.swift"
@@ -220,6 +224,8 @@ xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuratio
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData build
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
+printf '%s' "$udid" > simulator-id
+fi
 container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
 if [[ "$#" == 0 ]]; then
     swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift ../../scripts/PlayerSwipeTests.swift -o swipe-tests
@@ -232,6 +238,7 @@ if [[ "$#" == 0 ]]; then
         launch launch-dark login login-dark
 fi
 for screen in "$@"; do
+    echo "Capturing $screen"
     ready="$container/Documents/ready-$screen"
     rm -f "$ready" "$container/Documents/record-motion"
     if [[ "$screen" == reopen-* ]]; then

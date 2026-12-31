@@ -41,13 +41,14 @@ jobs:
           if-no-files-found: error
 
   gallery:
-    runs-on: ${{ github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || (startsWith(github.ref_name, 'codex/ios-chart-') || startsWith(github.ref_name, 'codex/ios-polish-'))) && 'macos-26-intel' || 'macos-15' }}
-    timeout-minutes: 48
+    runs-on: ${{ startsWith(github.ref_name, 'codex/ios-polish-') && 'macos-26' || github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || startsWith(github.ref_name, 'codex/ios-chart-')) && 'macos-26-intel' || 'macos-15' }}
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Capture simulator gallery
+        timeout-minutes: 40
         run: |
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
@@ -75,11 +76,9 @@ jobs:
             "$RUNNER_TEMP/refresh"
             swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
             "$RUNNER_TEMP/swipe"
-            bash scripts/simulator-gallery.sh home home-history home-dark recommend recommend-large artist-tracks explore explore-dark search-many \
-              library-history library library-history-large library-favorites library-offline library-offline-large library-offline-delete \
-              library-playlists library-saved library-smart library-smart-large library-smart-edit settings settings-dark settings-account \
-              settings-large logout-dark lyrics reopen-cover recommend-options artist-footer album-single explore-edit explore-large \
-              search-artists settings-bottom accent classic queue
+            bash scripts/simulator-gallery.sh recommend home explore library-history settings library-offline library-smart logout-dark \
+              home-history explore-dark library settings-dark library-favorites library-playlists library-offline-delete search-many \
+              library-offline-large library-smart-large settings-large
           elif [[ "$GITHUB_REF_NAME" == codex/ios-chart-* ]]; then
             swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
             "$RUNNER_TEMP/refresh"
@@ -98,7 +97,25 @@ jobs:
           else
             bash scripts/simulator-gallery.sh
           fi
+      - name: Preserve first-pass screenshots before extended coverage
+        if: always() && startsWith(github.ref_name, 'codex/ios-polish-')
+        uses: actions/upload-artifact@v6
+        with:
+          name: Simulator-primary
+          path: build/gallery/screens
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Capture extended gallery on the same simulator
+        if: startsWith(github.ref_name, 'codex/ios-polish-')
+        timeout-minutes: 19
+        env:
+          RESUME_GALLERY: 1
+        run: |
+          bash scripts/simulator-gallery.sh recommend-options artist-footer album-single explore-edit explore-large search-artists \
+            settings-bottom accent classic queue home-dark recommend-large artist-tracks library-history-large library-saved \
+            library-smart-edit settings-account lyrics reopen-cover
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: Simulator-gallery
           path: build/gallery/screens
