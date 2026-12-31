@@ -188,31 +188,51 @@ struct MusicTabs: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Namespace private var underline
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             options.fixedSize(horizontal: true, vertical: false)
-            ScrollView(.horizontal, showsIndicators: false) { options }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) { options }
+                    .onChange(of: selection, initial: true) { previous, index in
+                        let motion = reduceMotion || previous == index ? nil : Animation.easeOut(duration: 0.20)
+                        withAnimation(motion) { proxy.scrollTo(index, anchor: .center) }
+                    }
+            }
         }
     }
 
     private var options: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: labels.count > 3 ? 16 : 22) {
             ForEach(labels.indices, id: \.self) { index in
                 let active = index == selection
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { selection = index }
                 } label: {
-                    Text(labels[index]).font(.callout.weight(active ? .semibold : .regular))
-                        .foregroundStyle(active ? EnjoyTheme.ink(scheme) : EnjoyTheme.secondaryInk(scheme))
+                    // Reserve the bold width so the neighbours never jump on selection.
+                    Text(labels[index]).font(.callout.weight(.semibold)).hidden()
+                        .overlay {
+                            Text(labels[index])
+                                .font(.callout.weight(active ? .semibold : .regular))
+                                .foregroundStyle(active ? EnjoyTheme.ink(scheme) : EnjoyTheme.secondaryInk(scheme))
+                                .fixedSize()
+                        }
                         .fixedSize()
+                        .padding(.vertical, 9)
                         .frame(minWidth: EnjoyLayout.buttonSide, minHeight: EnjoyLayout.buttonSide)
                         .overlay(alignment: .bottom) {
-                            Capsule().fill(account.accentPreset.color(for: scheme))
-                                .frame(width: 16, height: 3).opacity(active ? 1 : 0)
+                            if active {
+                                Capsule().fill(account.accentPreset.color(for: scheme))
+                                    .frame(width: 22, height: 3)
+                                    .matchedGeometryEffect(id: "active", in: underline)
+                            }
                         }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(EnjoyPressStyle(compact: true))
+                .id(index)
+                .accessibilityLabel(labels[index])
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
