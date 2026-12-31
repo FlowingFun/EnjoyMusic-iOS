@@ -41,7 +41,7 @@ jobs:
           if-no-files-found: error
 
   gallery:
-    runs-on: ${{ startsWith(github.ref_name, 'codex/ios-polish-') && 'macos-26' || github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || startsWith(github.ref_name, 'codex/ios-chart-')) && 'macos-26-intel' || 'macos-15' }}
+    runs-on: ${{ github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || startsWith(github.ref_name, 'codex/ios-chart-') || startsWith(github.ref_name, 'codex/ios-polish-')) && 'macos-26-intel' || 'macos-15' }}
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5

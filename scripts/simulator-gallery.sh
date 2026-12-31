@@ -2,6 +2,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 gallery="$PWD/build/gallery"
+# A stalled simulator service must not consume the whole job.
+run_simulator_command() {
+    python3 - "$@" <<'SIM'
+import subprocess,sys
+args=sys.argv[1:]
+try:
+    sys.exit(subprocess.call(["xcrun", "simctl", *args], timeout=150))
+except subprocess.TimeoutExpired:
+    print("Timed out waiting for simctl " + args[0], file=sys.stderr)
+    sys.exit(124)
+SIM
+}
 if [[ "${RESUME_GALLERY:-0}" == 1 ]]; then
     cd "$gallery"
     udid=$(cat simulator-id)
@@ -222,11 +234,16 @@ print(next(d["udid"] for key in sorted(devices, reverse=True) if "iOS" in key
 xcrun simctl boot "$udid" || true
 xcodebuild -quiet -project EnjoyMusic.xcodeproj -scheme EnjoyMusic -configuration Debug \
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath DerivedData build
-xcrun simctl bootstatus "$udid" -b
-xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
+app=DerivedData/Build/Products/Debug-iphonesimulator/EnjoyMusic.app
+if ! run_simulator_command bootstatus "$udid" -b || ! run_simulator_command install "$udid" "$app"; then
+    echo "Restarting the simulator after an incomplete installation"
+    run_simulator_command shutdown "$udid" || true
+    run_simulator_command bootstatus "$udid" -b
+    run_simulator_command install "$udid" "$app"
+fi
 printf '%s' "$udid" > simulator-id
 fi
-container=$(xcrun simctl get_app_container "$udid" app.enjoymusic.ios data)
+container=$(run_simulator_command get_app_container "$udid" app.enjoymusic.ios data)
 if [[ "$#" == 0 ]]; then
     swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift ../../scripts/PlayerSwipeTests.swift -o swipe-tests
     ./swipe-tests
@@ -245,7 +262,11 @@ for screen in "$@"; do
         ready="$container/Documents/restored-$screen"
         rm -f "$ready" "$container/Documents/closed-$screen"
     fi
-    SIMCTL_CHILD_GALLERY_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$udid" app.enjoymusic.ios
+    if ! SIMCTL_CHILD_GALLERY_SCREEN="$screen" run_simulator_command launch --terminate-running-process "$udid" app.enjoymusic.ios; then
+        run_simulator_command shutdown "$udid" || true
+        run_simulator_command bootstatus "$udid" -b
+        SIMCTL_CHILD_GALLERY_SCREEN="$screen" run_simulator_command launch --terminate-running-process "$udid" app.enjoymusic.ios
+    fi
     # Under load the launch screen can still be visible after a fixed delay.
     for attempt in {1..90}; do
         [[ -f "$ready" ]] && break
@@ -261,7 +282,7 @@ for screen in "$@"; do
         sleep 15
         kill -INT "$recorder"
         wait "$recorder" || true
-        xcrun simctl terminate "$udid" app.enjoymusic.ios
+        run_simulator_command terminate "$udid" app.enjoymusic.ios
         continue
     fi
     # Allow the production artwork loader to finish on cold simulator launches.
@@ -270,11 +291,11 @@ for screen in "$@"; do
     else
         sleep 5
     fi
-    xcrun simctl io "$udid" screenshot "screens/$screen.png"
+    run_simulator_command io "$udid" screenshot "screens/$screen.png"
     # A cold launch can still be showing the nearly empty launch screen.
     if [[ "$screen" != launch* && $(stat -f%z "screens/$screen.png") -lt 200000 ]]; then
         sleep 8
-        xcrun simctl io "$udid" screenshot "screens/$screen.png"
+        run_simulator_command io "$udid" screenshot "screens/$screen.png"
     fi
-    xcrun simctl terminate "$udid" app.enjoymusic.ios
+    run_simulator_command terminate "$udid" app.enjoymusic.ios
 done
