@@ -110,7 +110,7 @@ struct HomeView: View {
                                 recentSection(side: 104)
                                 #endif
                             }
-                            if !home.tracks.isEmpty { recommendedTracksSection(picks) }
+                            if !home.tracks.isEmpty { recommendedTracksSection(picks, width: width) }
                             if !home.playlists.isEmpty && !filters.hideLists {
                                 playlistsSection(home.playlists)
                             }
@@ -284,7 +284,7 @@ struct HomeView: View {
         }
     }
 
-    private func recommendedTracksSection(_ tracks: [Track]) -> some View {
+    private func recommendedTracksSection(_ tracks: [Track], width: CGFloat) -> some View {
         return VStack(spacing: 4) {
             HStack {
                 ShelfHeading(title: "为你推荐")
@@ -328,8 +328,8 @@ struct HomeView: View {
             if tracks.isEmpty {
                 Text("本组歌曲已隐藏，可调整推荐偏好或下拉刷新").font(.subheadline).foregroundStyle(.secondary)
             } else {
-            TrackPages(tracks: tracks, recommendation: true,
-                       onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                TrackPages(tracks: tracks, width: width, recommendation: true,
+                           onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
             }
         }
     }

@@ -370,7 +370,7 @@ struct CollectionDetailView: View {
 
             // Horizontal 4-row multi-column hot tracks (`mobile.css` lines 416-427)
             if !hotArtistTracks.isEmpty {
-                artistHotTracksSection(page: page)
+                artistHotTracksSection(page: page, width: fullWidth)
             }
 
             // Horizontal single-row releases rail ("发行作品")
@@ -447,7 +447,7 @@ struct CollectionDetailView: View {
         }
     }
 
-    private func artistHotTracksSection(page: CatalogPage) -> some View {
+    private func artistHotTracksSection(page: CatalogPage, width: CGFloat) -> some View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(hasHotRanking ? "热门歌曲" : "曲库歌曲")
@@ -463,7 +463,7 @@ struct CollectionDetailView: View {
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
-            TrackPages(tracks: hotArtistTracks, recommendation: false, onDarkSurface: isImmersive,
+            TrackPages(tracks: hotArtistTracks, width: width, recommendation: false, onDarkSurface: isImmersive,
                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
         }
     }

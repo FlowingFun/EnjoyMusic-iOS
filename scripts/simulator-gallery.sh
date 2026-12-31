@@ -173,7 +173,7 @@ if [[ "$#" == 0 ]]; then
     ./swipe-tests
     swiftc -swift-version 6 EnjoyMusic/Core/Models.swift ../../scripts/LyricTimelineTests.swift -o lyric-tests
     ./lyric-tests
-    set -- library-light library library-empty library-large explore settings settings-dark home home-wide \
+    set -- library-light library library-empty library-large explore settings settings-dark home home-wide recommend recommend-large recommend-wide \
         album classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
         launch launch-dark login login-dark
 fi
