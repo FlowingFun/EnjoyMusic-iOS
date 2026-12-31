@@ -13,16 +13,6 @@ struct LibraryView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var creating = false
     @State private var newPlaylist = ""
-    @State private var monthlyDuration: Int64?
-    @State private var lastRead = Date.distantPast
-
-    private func loadMonth(force: Bool = false) async {
-        guard force || Date().timeIntervalSince(lastRead) > 60 else { return }
-        if let value = try? await account.api.fetchListeningReport(period: "month"), !Task.isCancelled {
-            monthlyDuration = value.totals.ms
-            lastRead = Date()
-        }
-    }
 
     private var savedAlbums: [SavedCollection] {
         account.collectionIndex["album"]
@@ -48,9 +38,6 @@ struct LibraryView: View {
             WaveRefreshScrollView(onRefresh: {
                 do {
                     try await account.refreshState(force: true)
-                    #if !targetEnvironment(macCatalyst)
-                    await loadMonth(force: true)
-                    #endif
                 } catch {
                     guard !Task.isCancelled, !(error is CancellationError) else { return }
                     account.showToast("音乐库刷新失败，请稍后重试")
@@ -69,8 +56,10 @@ struct LibraryView: View {
                     #if targetEnvironment(macCatalyst)
                     desktopLibrary
                     #else
-                    categories
-                    libraryLinks
+                    VStack(spacing: 10) {
+                        categories
+                        libraryLinks
+                    }
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
@@ -121,9 +110,6 @@ struct LibraryView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        #if !targetEnvironment(macCatalyst)
-        .task { await loadMonth() }
-        #endif
         .sheet(isPresented: $creating) {
             NameEditorSheet(title: "新建歌单", value: $newPlaylist, submitLabel: "创建") { name in
                 try await account.createPlaylist(name: name)
@@ -353,41 +339,39 @@ struct LibraryView: View {
     }
 
     private var libraryLinks: some View {
-        VStack(spacing: 0) {
+        let stacked = typeSize > .xLarge
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             libraryLink(.smart, "智能歌单", icon: "wand.and.stars")
-            Divider().padding(.leading, 36)
-            libraryLink(.offline, "离线音乐", icon: "arrow.down.circle",
-                        detail: player.savingID == nil ? "\(player.downloads.count) 首" : "下载中")
-            Divider().padding(.leading, 36)
-            libraryLink(.report, "听歌统计", icon: "waveform",
-                        detail: monthlyDuration.map { "本月已听 " + ListeningReportView.duration($0) })
+            if !stacked { Divider().frame(height: 28) }
+            libraryLink(.offline, "离线音乐", icon: "arrow.down.circle")
+                .accessibilityValue(player.savingID == nil ? "\(player.downloads.count) 首" : "下载中")
+            if !stacked { Divider().frame(height: 28) }
+            libraryLink(.report, "听歌统计", icon: "waveform")
         }
+        .contentSurface(colorScheme, radius: 15)
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
-    private func libraryLink(_ destination: Destination, _ title: String, icon: String,
-                             detail: String? = nil) -> some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 8))
+    private func libraryLink(_ destination: Destination, _ title: String, icon: String) -> some View {
+        let stacked = typeSize > .xLarge
+        let layout = stacked ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 7))
         return NavigationLink(value: destination) {
-            HStack(spacing: 12) {
-                Image(systemName: icon).enjoyIcon().frame(width: 24).accessibilityHidden(true)
-                layout {
-                    Text(title).font(EnjoyType.title)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let detail {
-                        Text(detail).font(EnjoyType.metadata.monospacedDigit())
-                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                Image(systemName: "chevron.right").enjoyIcon(.small)
-                    .foregroundStyle(EnjoyTheme.faint(for: colorScheme)).accessibilityHidden(true)
+            layout {
+                Image(systemName: icon)
+                    .font(.title3.weight(.regular))
+                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                    .frame(minWidth: stacked ? 42 : 24, minHeight: 24)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(EnjoyType.row.weight(.medium))
+                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
+                    .multilineTextAlignment(stacked ? .leading : .center)
             }
-            .foregroundStyle(EnjoyTheme.ink(colorScheme))
-            .padding(.vertical, 8)
-            .frame(minHeight: EnjoyLayout.actionHeight)
+            .padding(.horizontal, stacked ? 11 : 2)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: stacked ? 54 : 76,
+                   alignment: stacked ? .leading : .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(EnjoyPressStyle())
