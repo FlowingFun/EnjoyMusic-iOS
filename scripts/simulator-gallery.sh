@@ -49,15 +49,38 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
 seed("Views/LibraryView.swift", "struct LibraryView: View {", """struct LibraryView: View {
     @State private var previewReport = false
     @State private var previewFavorites = false
+    @State private var previewDestination: Destination?
 """)
 seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)', """        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $previewReport) { ListeningReportView() }
         .navigationDestination(isPresented: $previewFavorites) { libraryPage(.favorites) }
+        .navigationDestination(item: $previewDestination) { libraryPage($0) }
         .task {
             let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+            if screen.hasPrefix("library-smart") { previewDestination = .smart }
+            if screen.hasPrefix("library-offline") { previewDestination = .offline }
             previewReport = screen.hasPrefix("report")
             previewFavorites = ["library-single", "library-favorites", "library-long"].contains(screen)
         }""")
+seed("Core/PlaybackEngine.swift", "private(set) var downloads:", "var downloads:")
+seed("Core/PlaybackEngine.swift", "private(set) var access:", "var access:")
+seed("Views/LibraryView.swift", '        .sheet(item: $editing) { rule in', """        .task {
+            let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+            guard screen.hasPrefix("library-smart") else { return }
+            try? await Task.sleep(for: .milliseconds(650))
+            if screen == "library-smart-edit" { editing = rules.last }
+            if screen == "library-smart-new" { editing = ListeningRule() }
+            if screen == "library-smart-empty" { rules = [] }
+            if screen == "library-smart-unmatched" { rules.append(ListeningRule(name: "离线精选", downloadsOnly: true)) }
+        }
+        .sheet(item: $editing) { rule in""")
+seed("Views/LibraryView.swift", '        .sheet(isPresented: $showingInfo) {', """        .task {
+            let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+            try? await Task.sleep(for: .milliseconds(650))
+            if screen == "library-offline-delete" { removing = player.downloads.first?.track }
+            if screen == "library-offline-info" { showingInfo = true }
+        }
+        .sheet(isPresented: $showingInfo) {""")
 seed("Views/ExploreView.swift", '@State private var query = ""', '''@State private var query = { () -> String in
         let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
         if scene == "search-dark" { return "林夏" }
