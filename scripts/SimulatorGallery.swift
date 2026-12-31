@@ -123,6 +123,7 @@ struct SimulatorGallery: App {
         player.stageArtwork = player.currentCoverImage
         if screen.hasPrefix("library") && screen != "library-empty" {
             account.favorites = screen == "library-single" ? [GalleryProtocol.tracks[1]] : GalleryProtocol.tracks
+            if screen == "library-long" { account.favorites = GalleryProtocol.charts.charts[0].tracks }
             account.library.playlists = [UserPlaylist(id: "list", name: "山海之间", tracks: account.recent)]
             account.library.collections = ["artist", "album", "artist", "playlist"].enumerated().map { i, kind in
                 SavedCollection(kind: kind, source: "demo", id: String(i), name: "林夏",
@@ -351,6 +352,15 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         case "/api/catalog/album/demo/single":
             data = try! JSONEncoder().encode(Self.single)
             type = "application/json"
+        case "/api/catalog/album/demo/long":
+            let songs = Self.charts.charts[0].tracks
+            let album = CatalogPage(source: "demo", id: "long", name: "往夏天去", coverUrl: Self.tracks[3].coverUrl,
+                                    bannerUrl: nil, releaseDate: "2026-05-20", description: nil,
+                                    artists: [ArtistRef(id: "0", name: "林夏")], tracks: songs,
+                                    hotTrackIds: nil, albums: nil, albumsFailed: nil, trackCount: songs.count,
+                                    coverStyle: nil, portraitReviewed: nil)
+            data = try! JSONEncoder().encode(album)
+            type = "application/json"
         case "/api/catalog/album/demo/0":
             data = try! JSONEncoder().encode(Self.album)
             type = "application/json"
@@ -368,4 +378,31 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
     }
+}
+
+// The initial scroll anchor precedes the artist response. Position the real
+// vertical scroller once the shelves have been mounted in the simulator.
+struct GalleryArtistScroll: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
+        guard screen == "artist-tracks" || screen == "artist-footer" else { return view }
+        Task { @MainActor [weak view] in
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(180))
+                guard let view else { return }
+                var ancestor = view.superview
+                while let node = ancestor, !(node is UIScrollView) { ancestor = node.superview }
+                guard let scroll = ancestor as? UIScrollView else { continue }
+                let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+                guard end > 0 else { continue }
+                let y = screen == "artist-footer" ? end : end * 0.62
+                scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+            }
+        }
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
 }

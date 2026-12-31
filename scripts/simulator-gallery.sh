@@ -24,9 +24,8 @@ def seed(file, old, new):
 seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("-pull") == true {
                             Color.clear.frame(height: 96)
                         }""")
-seed("Views/CollectionDetailView.swift", '                .coordinateSpace(name: "collectionScroll")', """                .coordinateSpace(name: "collectionScroll")
-                .defaultScrollAnchor(ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "artist-footer" ? .bottom :
-                                     (ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "artist-tracks" ? .center : .top))""")
+seed("Views/CollectionDetailView.swift", "ArtistConnections(page: page, open: onOpenCollection)",
+     "ArtistConnections(page: page, open: onOpenCollection).background(GalleryArtistScroll())")
 seed("Core/AccountStore.swift", "private(set) var favorites:", "var favorites:")
 seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
      "config.protocolClasses = [GalleryProtocol.self]")
@@ -38,6 +37,8 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
             _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.playlist(source: "demo", id: "0", title: "山海之间")]))
         } else if screen.hasPrefix("album-single") {
             _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.album(source: "demo", id: "single", title: GalleryProtocol.single.name)]))
+        } else if screen == "album-long" {
+            _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.album(source: "demo", id: "long", title: "往夏天去")]))
         } else if screen.hasPrefix("album") {
             _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.album(source: "demo", id: "0", title: "风停以前")]))
         }""")
@@ -51,7 +52,7 @@ seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)'
         .task {
             let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
             previewReport = screen.hasPrefix("report")
-            previewFavorites = ["library-single", "library-favorites"].contains(screen)
+            previewFavorites = ["library-single", "library-favorites", "library-long"].contains(screen)
         }""")
 seed("Views/ExploreView.swift", '@State private var query = ""', '''@State private var query = { () -> String in
         let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
@@ -191,7 +192,7 @@ if [[ "$#" == 0 ]]; then
     swiftc -swift-version 6 EnjoyMusic/Core/Models.swift ../../scripts/LyricTimelineTests.swift -o lyric-tests
     ./lyric-tests
     set -- library-light library library-empty library-large explore settings settings-dark home home-wide recommend recommend-large recommend-wide \
-        artist-tracks artist-footer album album-dark album-single album-single-options album-single-large playlist library-single library-favorites \
+        artist-tracks artist-footer album album-dark album-long album-single album-single-options album-single-large playlist library-single library-favorites library-long \
         classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
         launch launch-dark login login-dark
 fi
