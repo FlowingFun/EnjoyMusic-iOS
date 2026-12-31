@@ -248,10 +248,6 @@ struct SettingsView: View {
                     Text(account.user?.displayName ?? "未登录")
                         .font(EnjoyType.detail)
                         .lineLimit(1)
-                    if let username = account.user?.username {
-                        Text("@\(username)").font(EnjoyType.metadata)
-                            .foregroundStyle(secondaryInk).lineLimit(1)
-                    }
                     Button {
                         withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { managingAccount.toggle() }
                     } label: {
@@ -270,7 +266,7 @@ struct SettingsView: View {
             }
             .padding(.leading, 18)
             .padding(.trailing, showRecord ? 125 : 18)
-            .padding(.top, 18).padding(.bottom, 12)
+            .padding(.top, 21).padding(.bottom, 15)
             .background(alignment: .trailing) {
                 if showRecord {
                     profileRecord.offset(x: 40, y: 9)
@@ -280,8 +276,13 @@ struct SettingsView: View {
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .listeningPanel(account.accentPreset, scheme: colorScheme)
             #else
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentSurface(colorScheme)
+            .background {
+                RadialGradient(colors: [account.accentPreset.swatchColor.opacity(colorScheme == .dark ? 0.21 : 0.17),
+                                        .clear],
+                               center: .trailing, startRadius: 42, endRadius: 245)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentSurface(colorScheme, radius: 24)
             #endif
 
             if managingAccount {
@@ -331,18 +332,17 @@ struct SettingsView: View {
         VinylDisc()
             .frame(width: 164, height: 164)
             .overlay {
-                Group {
-                    if let artwork = player.currentCoverImage {
-                        Image(uiImage: artwork).resizable().scaledToFill()
-                    } else {
-                        Image(systemName: "music.note").enjoyIcon(.category)
-                            .foregroundStyle(accentColor)
+                // A pressed label in the selected accent stays put between tracks.
+                Circle()
+                    .fill(account.accentPreset.swatchColor.gradient)
+                    .frame(width: 66, height: 66)
+                    .overlay(Circle().strokeBorder(.black.opacity(0.16), lineWidth: 1).padding(4))
+                    .overlay(Circle().strokeBorder(.black.opacity(0.15), lineWidth: 1).padding(21))
+                    .overlay(Circle().fill(.black).frame(width: 6, height: 6))
+                    .overlay(alignment: .top) {
+                        Image(systemName: "music.note").font(.system(size: 12, weight: .heavy))
+                            .foregroundStyle(.black.opacity(0.72)).padding(.top, 8)
                     }
-                }
-                .frame(width: 68, height: 68)
-                .background(EnjoyTheme.pageBase(for: colorScheme))
-                .clipShape(Circle())
-                .overlay(Circle().fill(.black).frame(width: 6, height: 6))
             }
             .shadow(color: .black.opacity(0.16), radius: 9, y: 4)
             .accessibilityHidden(true)

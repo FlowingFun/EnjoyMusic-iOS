@@ -119,15 +119,30 @@ enum EnjoyTheme {
     }
 }
 
-// Use the un-tinted canvas only at the root of each tab. Pushed views
-// keep their original theme or artwork, even in the same navigation stack.
+// One light source at the top of the tabs, independent of the player.
+// Pushed views keep their own artwork and theme.
 struct EnjoyTabBackground: View {
+    @Environment(AccountStore.self) private var account
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        EnjoyTheme.pageBase(for: scheme)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
+        ZStack {
+            EnjoyTheme.pageBase(for: scheme)
+            #if !targetEnvironment(macCatalyst)
+            if contrast != .increased {
+                let dark = scheme == .dark
+                let accent = account.accentPreset.swatchColor
+                LinearGradient(colors: [dark ? Color(hex: "#202125") : Color(hex: "#F2F3F6"),
+                                        EnjoyTheme.pageBase(for: scheme)],
+                               startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.62))
+                RadialGradient(colors: [accent.opacity(dark ? 0.15 : 0.12), .clear],
+                               center: UnitPoint(x: 0.83, y: 0.02), startRadius: 0, endRadius: 345)
+            }
+            #endif
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 
@@ -348,7 +363,11 @@ enum EnjoyLayout {
 }
 
 struct PageHeading: View {
+    #if targetEnvironment(macCatalyst)
     @ScaledMetric(relativeTo: .title2) private var headingSize: CGFloat = 24
+    #else
+    @ScaledMetric(relativeTo: .title) private var headingSize: CGFloat = 30
+    #endif
     @Environment(\.colorScheme) private var scheme
     let tab: MainTab
     var onOpenProfile: (() -> Void)? = nil
@@ -356,7 +375,11 @@ struct PageHeading: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(tab.title)
+                #if targetEnvironment(macCatalyst)
                 .font(.system(size: headingSize, weight: .semibold))
+                #else
+                .font(.system(size: headingSize, weight: .bold))
+                #endif
                 .foregroundStyle(EnjoyTheme.ink(scheme))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
@@ -377,10 +400,23 @@ struct PageHeading: View {
 }
 
 extension View {
-    // Static groups use a solid surface. Reserve glass for floating controls.
-    func contentSurface(_ scheme: ColorScheme, radius: CGFloat = 18) -> some View {
-        background(EnjoyTheme.cardSurface(for: scheme),
-                   in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    // Render the rim and shadow once per group, never per row.
+    func contentSurface(_ scheme: ColorScheme, radius: CGFloat = 20) -> some View {
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background {
+            shape.fill(LinearGradient(
+                colors: dark ? [Color(hex: "#28292C"), Color(hex: "#1B1C1E")]
+                             : [.white, Color(hex: "#F8F9FA")],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: .black.opacity(dark ? 0.17 : 0.055), radius: 10, y: 4)
+                .overlay {
+                    shape.strokeBorder(LinearGradient(
+                        colors: [.white.opacity(dark ? 0.14 : 0.95),
+                                 .primary.opacity(dark ? 0.03 : 0.065)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                }
+        }
     }
 
     func listeningPanel(_ accent: AccentPreset, scheme: ColorScheme) -> some View {

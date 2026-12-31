@@ -212,7 +212,7 @@ struct CollectionDetailView: View {
             action?()
         }) {
             if let owned {
-                FrostedPanel(title: "管理歌单", cover: decodedHeroImage, coverURL: heroImageURL) {
+                FrostedPanel(title: "管理歌单") {
                     if owned.playlist.coverSong != nil {
                         PanelChoice(title: "选择封面", icon: "photo", selected: false) {
                             pendingManagement = { chooseArtwork = true }
@@ -232,7 +232,7 @@ struct CollectionDetailView: View {
         }
         .sheet(isPresented: $chooseArtwork) {
             if let list = owned?.playlist {
-                FrostedPanel(title: "选择歌单封面", cover: decodedHeroImage, coverURL: heroImageURL) {
+                FrostedPanel(title: "选择歌单封面") {
                     PlaylistArtPicker(list: list) { id in
                         chooseArtwork = false
                         Task { await account.chooseCover(id, playlist: list.id) }

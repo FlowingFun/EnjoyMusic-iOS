@@ -186,6 +186,13 @@ struct HomeView: View {
         .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
         .scrollPosition(id: $featuredID, anchor: .center)
         .coordinateSpace(name: "home-sleeves")
+        .background {
+            if !wide {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(EnjoyTheme.cardSurface(for: colorScheme))
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.32 : 0.13), radius: 11, y: 5)
+            }
+        }
         .frame(maxWidth: .infinity)
         #endif
     }

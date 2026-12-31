@@ -225,7 +225,7 @@ struct ExploreView: View {
                             .background(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
                             .enjoyGlass(cornerRadius: 24, interactive: true)
                             #else
-                            .background(EnjoyTheme.cardSurface(for: colorScheme), in: Capsule())
+                            .background(Color.primary.opacity(colorScheme == .dark ? 0.085 : 0.055), in: Capsule())
                             #endif
                             .frame(minHeight: EnjoyLayout.buttonSide)
                             .contentShape(Rectangle())

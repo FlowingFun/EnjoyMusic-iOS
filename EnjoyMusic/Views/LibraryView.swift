@@ -807,7 +807,7 @@ private struct UserPlaylistDetailView: View {
             }
         }
         .sheet(isPresented: $showRename) {
-            NameEditorSheet(title: "重命名歌单", value: $renameText, coverURL: playlist?.coverSong?.thumbnailCoverURL) { name in
+            NameEditorSheet(title: "重命名歌单", value: $renameText) { name in
                 try await account.renamePlaylist(id: playlistId, name: name)
             }
         }
@@ -821,7 +821,7 @@ private struct UserPlaylistDetailView: View {
         }) {
             PanelConfirmation(title: "删除歌单？",
                               message: "删除「\(playlist?.name ?? "此歌单")」后无法恢复，已收藏的歌曲会保留。",
-                              confirm: "删除歌单", coverURL: playlist?.coverSong?.thumbnailCoverURL) {
+                              confirm: "删除歌单") {
                 deleteAfterDismiss = true
             }
         }
@@ -1035,7 +1035,7 @@ private struct OfflineMusicPage: View {
         }
         .sheet(item: $removing) { track in
             PanelConfirmation(title: "删除本机下载？", message: "将从这台设备移除《" + track.title + "》，收藏和歌单会保留。",
-                              confirm: "删除", coverURL: track.thumbnailCoverURL) {
+                              confirm: "删除") {
                 Task { await player.deleteDownload(track.id) }
             }
         }

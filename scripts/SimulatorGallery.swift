@@ -85,8 +85,13 @@ struct SimulatorGallery: App {
         account.recent = (screen.hasPrefix("recommend") || screen == "library-empty") ? [] : Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen.hasPrefix("classic") ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
-        // Compare the same report against light and dark sleeves.
-        let trackIndex = (screen.hasPrefix("report-ink") || screen == "immersive-white") ? 3 : 0
+        // The theme picker should look identical over two different tracks.
+        let trackIndex: Int
+        switch screen {
+        case "accent-red": trackIndex = 1
+        case "immersive-white": trackIndex = 3
+        default: trackIndex = screen.hasPrefix("report-ink") ? 3 : 0
+        }
         if screen == "library-history" || screen == "library-history-large" {
             account.recent = GalleryProtocol.charts.charts[0].tracks
         }

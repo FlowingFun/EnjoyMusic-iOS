@@ -10,7 +10,7 @@ struct PlaylistPickerSheet: View {
     @State private var created = false
 
     var body: some View {
-        FrostedPanel(title: "加入歌单", subtitle: track.title + " · " + track.artist, coverURL: track.thumbnailCoverURL) {
+        FrostedPanel(title: "加入歌单", subtitle: track.title + " · " + track.artist, thumbnailURL: track.thumbnailCoverURL) {
             PanelAction(title: "新建歌单并加入") {
                 newPlaylistName = ""
                 created = false
@@ -51,7 +51,7 @@ struct PlaylistPickerSheet: View {
         .sheet(isPresented: $showCreate, onDismiss: {
             if created { dismiss() }
         }) {
-            NameEditorSheet(title: "新建歌单", value: $newPlaylistName, submitLabel: "创建并加入", coverURL: track.thumbnailCoverURL) { name in
+            NameEditorSheet(title: "新建歌单", value: $newPlaylistName, submitLabel: "创建并加入") { name in
                 try await account.createPlaylist(name: name, initialTrack: track)
                 created = true
             }
@@ -65,7 +65,6 @@ struct NameEditorSheet: View {
     let title: String
     @Binding var value: String
     var submitLabel = "保存"
-    var coverURL: URL? = nil
     var nickname = false
     let save: (String) async throws -> Void
 
@@ -77,7 +76,7 @@ struct NameEditorSheet: View {
     private var valid: Bool { (nickname || !trimmed.isEmpty) && trimmed.count <= limit }
 
     var body: some View {
-        FrostedPanel(title: title, coverURL: coverURL, busy: saving, endEditing: { focused = false }) {
+        FrostedPanel(title: title, busy: saving, endEditing: { focused = false }) {
             TextField(nickname ? "昵称" : "歌单名称", text: $value)
                 .font(EnjoyType.row)
                 .focused($focused)

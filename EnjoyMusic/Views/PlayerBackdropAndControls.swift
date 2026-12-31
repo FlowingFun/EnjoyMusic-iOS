@@ -271,8 +271,9 @@ private struct PanelHeight: CustomPresentationDetent {
     }
 }
 
-struct PlayerFrostedSheetContainer<Content: View>: View {
-    @Environment(PlaybackEngine.self) private var player: PlaybackEngine?
+// A sheet can display artwork only when its presenter supplies it.
+struct FrostedSheetContainer<Content: View>: View {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorScheme) private var scheme
     @Environment(\.verticalSizeClass) private var verticalSize
     var cover: UIImage? = nil
@@ -299,15 +300,19 @@ struct PlayerFrostedSheetContainer<Content: View>: View {
         // Use the system sheet as the only glass boundary. Its background
         // extends behind the bottom safe area without adding a second card.
         .presentationBackground {
-            PosterBackground(
-                cover: cover ?? (coverURL == nil ? player?.currentCoverImage : nil),
-                url: coverURL ?? (cover == nil ? player?.currentTrack?.thumbnailCoverURL : nil)
-            )
-            #if targetEnvironment(macCatalyst)
-            .opacity(0.45)
-            #else
-            .opacity(0.91)
-            #endif
+            if cover != nil || coverURL != nil {
+                PosterBackground(cover: cover, url: coverURL)
+                #if targetEnvironment(macCatalyst)
+                .opacity(0.45)
+                #else
+                .opacity(0.91)
+                #endif
+            } else if opaque {
+                EnjoyTheme.cardSurface(for: scheme)
+            } else {
+                Rectangle().fill(.regularMaterial)
+                    .overlay(EnjoyTheme.pageBase(for: scheme).opacity(scheme == .dark ? 0.30 : 0.48))
+            }
         }
         .presentationDetents([.custom(PanelHeight.self), .large])
         .presentationContentInteraction(.scrolls)
@@ -356,6 +361,7 @@ struct FrostedPanel<Content: View>: View {
     @Environment(\.verticalSizeClass) private var verticalSize
     let title: String
     var subtitle: String? = nil
+    var thumbnailURL: URL? = nil
     var cover: UIImage? = nil
     var coverURL: URL? = nil
     var busy = false
@@ -363,10 +369,10 @@ struct FrostedPanel<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        PlayerFrostedSheetContainer(cover: cover, coverURL: coverURL, onClose: close) {
+        FrostedSheetContainer(cover: cover, coverURL: coverURL, onClose: close) {
             HStack(spacing: 12) {
                 if let subtitle {
-                    CoverImage(url: coverURL, cornerRadius: 10, side: 45)
+                    CoverImage(url: thumbnailURL, cornerRadius: 10, side: 45)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         heading
@@ -473,11 +479,10 @@ struct PanelConfirmation: View {
     let title: String
     let message: String
     let confirm: String
-    var coverURL: URL? = nil
     let action: () -> Void
 
     var body: some View {
-        FrostedPanel(title: title, coverURL: coverURL) {
+        FrostedPanel(title: title) {
             Text(message)
                 .font(EnjoyType.row)
                 .foregroundStyle(.secondary)
@@ -513,7 +518,8 @@ struct PlayerQueueSheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        PlayerFrostedSheetContainer(onClose: onClose) {
+        FrostedSheetContainer(cover: player.currentCoverImage, coverURL: player.currentTrack?.thumbnailCoverURL,
+                               onClose: onClose) {
             // Keep the scroll view mounted while inspecting a song. Only the
             // selected surface participates in taps and VoiceOver navigation.
             ZStack(alignment: .top) {
@@ -799,7 +805,8 @@ struct PlayerQualitySheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        FrostedPanel(title: "音乐品质") {
+        FrostedPanel(title: "音乐品质", cover: player.currentCoverImage,
+                     coverURL: player.currentTrack?.thumbnailCoverURL) {
             ForEach(AudioQuality.allCases, id: \.rawValue) { q in
                 PanelChoice(title: q.label, detail: q.detail,
                             icon: q == .original ? "waveform" : "music.note", selected: player.quality == q) {
@@ -834,7 +841,8 @@ struct PlayerMoreSheet: View {
     @State private var failed = false
 
     var body: some View {
-        PlayerFrostedSheetContainer(onClose: onClose) {
+        FrostedSheetContainer(cover: player.currentCoverImage, coverURL: player.currentTrack?.thumbnailCoverURL,
+                               onClose: onClose) {
             VStack(spacing: 6) {
                 HStack(spacing: 8) {
                     if subPage != .root {
@@ -1249,7 +1257,8 @@ struct PlayerDevicesSheet: View {
     }
 
     var body: some View {
-        FrostedPanel(title: "播放设备") {
+        FrostedPanel(title: "播放设备", cover: player.currentCoverImage,
+                     coverURL: player.currentTrack?.thumbnailCoverURL) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 12) {

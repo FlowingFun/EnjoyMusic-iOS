@@ -143,7 +143,7 @@ struct TrackRowView: View {
     }
 
     private var optionsSheet: some View {
-        FrostedPanel(title: track.title, subtitle: track.artist, coverURL: track.thumbnailCoverURL) {
+        FrostedPanel(title: track.title, subtitle: track.artist, thumbnailURL: track.thumbnailCoverURL) {
             VStack(spacing: 0) {
                 Divider()
                 if !isCurrent {
