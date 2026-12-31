@@ -308,10 +308,10 @@ struct ExploreView: View {
         #if targetEnvironment(macCatalyst)
         let tone = chartTone(chart)
         let rankInk = tone.ink(colorScheme)
+        let art = chart.tracks.first?.thumbnailCoverURL ?? chart.coverUrl.flatMap(URL.init)
         #else
         let rankInk = EnjoyTheme.secondaryInk(colorScheme)
         #endif
-        let art = chart.tracks.first?.thumbnailCoverURL ?? chart.coverUrl.flatMap(URL.init)
         return VStack(spacing: 0) {
             Button {
                 searchFocused = false
@@ -330,18 +330,14 @@ struct ExploreView: View {
                         Text(chart.name).font(.title2.bold()).lineLimit(2)
                             .multilineTextAlignment(.leading)
                         Image(systemName: "arrow.up.right").enjoyIcon(.compact)
-                            .frame(width: 36, height: 36).enjoyGlassCircle()
+                            .mediaDisc(36, overArtwork: true)
+                            .environment(\.colorScheme, .dark)
                     }
                     Spacer(minLength: 58)
                 }
+                .foregroundStyle(.white)
                 .padding(18).frame(maxWidth: .infinity, minHeight: 130)
-                .background(alignment: .trailing) {
-                    CoverImage(url: art, cornerRadius: 0, side: 200, requestPixels: 300)
-                        .mask(LinearGradient(colors: [.clear, .black, .black],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .mask(LinearGradient(colors: [.black, .clear],
-                                             startPoint: UnitPoint(x: 0.5, y: 0.63), endPoint: UnitPoint(x: 0.5, y: 0.84)))
-                }
+                .background { chartBanner(chart) }
                 .clipped()
                 .contentShape(Rectangle())
                 #endif
@@ -370,6 +366,32 @@ struct ExploreView: View {
         #endif
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
+
+    #if !targetEnvironment(macCatalyst)
+    private func chartBanner(_ chart: CatalogPage) -> some View {
+        let art = chart.tracks.first?.resolvedCoverURL ?? chart.coverUrl.flatMap(URL.init)
+        return GeometryReader { bounds in
+            let size = bounds.size
+            CoverImage(url: art, cornerRadius: 0, side: max(size.width, size.height),
+                       requestPixels: ArtworkSizing.posterPixels)
+                .frame(width: size.width, height: size.height)
+        }
+        .overlay {
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.58), location: 0),
+                .init(color: .black.opacity(0.50), location: 0.34),
+                .init(color: .clear, location: 0.92)
+            ], startPoint: .leading, endPoint: .trailing)
+        }
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 24)
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder private var searchResultsSection: some View {
         if isSearching && searchResult == nil {
