@@ -42,7 +42,7 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground()
+            EnjoyTabBackground()
 
             GeometryReader { bounds in
                 let compact = bounds.size.width < 365 || typeSize > .xLarge
@@ -278,10 +278,11 @@ struct SettingsView: View {
             }
             #if targetEnvironment(macCatalyst)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .listeningPanel(account.accentPreset, scheme: colorScheme)
             #else
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentSurface(colorScheme)
             #endif
-            .listeningPanel(account.accentPreset, scheme: colorScheme)
 
             if managingAccount {
                 settingsGroup {

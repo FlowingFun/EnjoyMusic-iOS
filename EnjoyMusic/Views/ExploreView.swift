@@ -38,7 +38,7 @@ struct ExploreView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground()
+            EnjoyTabBackground()
 
             WaveRefreshScrollView(onRefresh: {
                 if trimmedQuery.isEmpty {

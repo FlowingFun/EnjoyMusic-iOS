@@ -35,7 +35,7 @@ struct HomeView: View {
             let hasHero = !(page?.featuredAlbums.isEmpty ?? (errorMessage != nil))
             let fullBleed = hasHero && !wide
             ZStack {
-                EnjoyPageBackground()
+                EnjoyTabBackground()
 
                 WaveRefreshScrollView(refreshInset: fullBleed ? top : 0, onRefresh: { await load() }) {
                     // Keep the four shelves and their horizontal positions mounted.

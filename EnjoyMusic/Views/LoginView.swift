@@ -341,10 +341,10 @@ private struct LoginArtwork: View {
                 .frame(width: size.width, height: depth + blend)
                 .clipped()
                 .blur(radius: 32, opaque: true)
-                .saturation(0.48)
+                .saturation(1.20)
                 .overlay {
                     // Preserve the album color through the home indicator.
-                    LinearGradient(colors: [paper.opacity(0.26), paper.opacity(0.72)],
+                    LinearGradient(colors: [paper.opacity(0.14), paper.opacity(0.42)],
                                    startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.30))
                 }
                 .offset(y: size.height - blend)

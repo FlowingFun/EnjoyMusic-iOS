@@ -15,7 +15,6 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
         scheme == .dark ? darkColor : lightColor
     }
 
-    #if targetEnvironment(macCatalyst)
     // Pair the selected theme with a neighbouring hue for the ends of gradients.
     var companion: Color {
         switch id {
@@ -25,10 +24,8 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
         default: AccentTone.mint.wash
         }
     }
-    #endif
 }
 
-#if targetEnvironment(macCatalyst)
 /// Stable category colours. Use the deeper ink for small symbols and digits,
 /// reserving the brighter swatch for translucent fills on neutral surfaces.
 struct AccentTone {
@@ -47,9 +44,9 @@ struct AccentTone {
     static let rose = AccentTone("#FF809B", "#AD315B", "#FFAAC1")
     static let mint = AccentTone("#42D8B2", "#066851", "#83EACE")
     static let sky = AccentTone("#63B9FF", "#155FA3", "#9ED6FF")
+    static let violet = AccentTone("#AD94FA", "#6341AD", "#D0BAFF")
     static let apricot = AccentTone("#FFB453", "#945107", "#FFD093")
 }
-#endif
 
 // Use semantic styles so text roles scale together with the user's preferred size.
 enum EnjoyType {
@@ -122,13 +119,37 @@ enum EnjoyTheme {
     }
 }
 
-struct EnjoyPageBackground: View {
+// Use the un-tinted canvas only at the root of each tab. Pushed views
+// keep their original theme or artwork, even in the same navigation stack.
+struct EnjoyTabBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         EnjoyTheme.pageBase(for: scheme)
             .ignoresSafeArea()
             .allowsHitTesting(false)
+    }
+}
+
+struct EnjoyPageBackground: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            EnjoyTheme.pageBase(for: scheme)
+            #if !targetEnvironment(macCatalyst)
+            let accent = account.accentPreset
+            let dark = scheme == .dark
+            RadialGradient(colors: [accent.swatchColor.opacity(dark ? 0.16 : 0.105), .clear],
+                           center: UnitPoint(x: 0.16, y: 0),
+                           startRadius: 0, endRadius: 460)
+            RadialGradient(colors: [accent.companion.opacity(dark ? 0.095 : 0.065), .clear],
+                           center: .bottomTrailing, startRadius: 0, endRadius: 350)
+            #endif
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 
@@ -363,7 +384,6 @@ extension View {
     }
 
     func listeningPanel(_ accent: AccentPreset, scheme: ColorScheme) -> some View {
-        #if targetEnvironment(macCatalyst)
         let dark = scheme == .dark
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return background {
@@ -372,9 +392,6 @@ extension View {
                                                accent.companion.opacity(dark ? 0.21 : 0.23)],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
         }
-        #else
-        return contentSurface(scheme)
-        #endif
     }
 }
 

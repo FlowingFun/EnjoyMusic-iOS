@@ -33,7 +33,7 @@ struct LibraryView: View {
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground()
+            EnjoyTabBackground()
 
             WaveRefreshScrollView(onRefresh: {
                 do {

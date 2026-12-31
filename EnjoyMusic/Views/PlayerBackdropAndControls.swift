@@ -122,7 +122,7 @@ struct CrossfadeCoverArtwork: View {
 
     var body: some View {
         ArtworkDissolve(image: image, duration: 0.44) {
-            CoverPlaceholder(tinted: true)
+            CoverPlaceholder()
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .modifier(ImmersiveFeatherModifier(presentation: presentation))
