@@ -149,7 +149,8 @@ struct CollectionDetailView: View {
             let posterHeight = min(fullWidth * 0.32, 250) + max(64, safeTop) + 24
             #else
             let portrait = route.kind == "artist"
-            let posterHeight = portrait ? min(fullWidth * 0.91, 430) : max(64, safeTop) + 10 + sleeveSide(fullWidth)
+            let topGap: CGFloat = route.kind == "album" ? 4 : 10
+            let posterHeight = portrait ? min(fullWidth * 0.91, 430) : max(64, safeTop) + topGap + sleeveSide(fullWidth)
             #endif
             let titleOffset: CGFloat = usesArtworkHeader ? max(120, posterHeight - safeTop + 18) : 176
 
@@ -610,7 +611,8 @@ struct CollectionDetailView: View {
     // MARK: - Collection artwork
 
     private func sleeveSide(_ width: CGFloat) -> CGFloat {
-        route.kind == "album" ? min(width * 0.61, 288) : min(width * 0.53, 252)
+        // The disc extends the sleeve by 26%, leaving about 7% at each edge.
+        route.kind == "album" ? min(width * 0.68, 320) : min(width * 0.53, 252)
     }
 
     @ViewBuilder private var posterPixels: some View {
