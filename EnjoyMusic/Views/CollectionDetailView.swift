@@ -262,9 +262,14 @@ struct CollectionDetailView: View {
         if usesArtworkHeader {
             // Reuse the visible poster, including its cached preview during loading.
             // A reviewed portrait may be the only artwork available for an artist.
+            #if targetEnvironment(macCatalyst)
+            let placement = PosterBackground.Placement.classic
+            #else
+            let placement = PosterBackground.Placement.collection
+            #endif
             PosterBackground(cover: decodedHeroImage,
                              url: isAvatarOnlyArtist ? avatarFallbackURL : nil,
-                             placement: .classic)
+                             placement: placement)
                 .overlay {
                     let paper = EnjoyTheme.pageBase(for: colorScheme)
                     #if targetEnvironment(macCatalyst)

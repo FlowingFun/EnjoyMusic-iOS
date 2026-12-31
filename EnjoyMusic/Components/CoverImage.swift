@@ -63,7 +63,7 @@ actor ArtworkStore {
               let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return .fallback }
         context.interpolationQuality = .high
         context.draw(bitmap, in: CGRect(x: 0, y: 0, width: 8, height: 8))
-        func sample(_ rows: Range<Int>, chroma: Double) -> Color {
+        func sample(_ rows: Range<Int>) -> Color {
             var sum = [Double](repeating: 0, count: 3)
             var alpha = 0.0
             for i in (rows.lowerBound * 8)..<(rows.upperBound * 8) {
@@ -71,15 +71,11 @@ actor ArtworkStore {
                 alpha += Double(bytes[i * 4 + 3])
             }
             guard alpha > 0 else { return SleeveColors.fallback.body }
-            // Carry some sleeve hue through the feathered edge, less under the
-            // controls. Scale all channels together so white sleeves stay legible
-            // under light text even before the vertical shade is applied.
             let mid = sum.reduce(0, +) / (3 * alpha)
-            let rgb = sum.map { mid + chroma * ($0 / alpha - mid) }
-            let scale = 0.40 / max(0.40, rgb.max() ?? 0)
-            return Color(.sRGB, red: rgb[0] * scale, green: rgb[1] * scale, blue: rgb[2] * scale)
+            let rgb = sum.map { min(1, max(0, mid + 1.75 * ($0 / alpha - mid))) }
+            return Color(.sRGB, red: rgb[0], green: rgb[1], blue: rgb[2])
         }
-        return SleeveColors(edge: sample(6..<8, chroma: 0.68), body: sample(1..<5, chroma: 0.36))
+        return SleeveColors(edge: sample(6..<8), body: sample(1..<5))
     }
 
     // Blur once on the artwork actor. Keep a tiny output and share it across panels.
@@ -244,16 +240,19 @@ struct CoverImage: View {
 // Match the mini program cover-art disc, including the 16% and 43% insets.
 struct CoverPlaceholder: View {
     #if targetEnvironment(macCatalyst)
-    @Environment(AccountStore.self) private var account: AccountStore?
+    var tinted = true
+    #else
+    var tinted = false
     #endif
+    @Environment(AccountStore.self) private var account: AccountStore?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        #if targetEnvironment(macCatalyst)
         let accent = account?.accentPreset ?? EnjoyTheme.accentPresets[0]
         let dark = scheme == .dark
         let raised = Color(hex: dark ? "#30343c" : "#eaeef3")
-        let line = Color(hex: dark ? "#b7c9f5" : "#465b8e").opacity(dark ? 0.15 : 0.16)
+        let line = tinted ? Color(hex: dark ? "#b7c9f5" : "#465b8e").opacity(dark ? 0.15 : 0.16)
+                          : EnjoyTheme.secondaryInk(scheme).opacity(0.32)
         let tint = accent.swatchColor
         let surface = LinearGradient(stops: [
             .init(color: tint.opacity(dark ? 0.14 : 0.11), location: 0),
@@ -262,11 +261,10 @@ struct CoverPlaceholder: View {
         ], startPoint: .topLeading, endPoint: .bottomTrailing)
         .background(tint.opacity(0.08))
         .background(raised)
-        #else
-        let line = EnjoyTheme.secondaryInk(scheme).opacity(0.32)
-        let surface = EnjoyTheme.raised(for: scheme)
-        #endif
-        surface
+        Group {
+            if tinted { surface }
+            else { EnjoyTheme.raised(for: scheme) }
+        }
         .overlay {
             Canvas { context, size in
                 let diameter = min(size.width, size.height) * 0.56
@@ -352,7 +350,7 @@ struct PosterBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @State private var poster: UIImage?
 
-    enum Placement { case panel, classic, lyrics }
+    enum Placement { case panel, classic, lyrics, collection }
 
     var cover: UIImage? = nil
     var url: URL? = nil
@@ -369,19 +367,8 @@ struct PosterBackground: View {
         let paper = EnjoyTheme.pageBase(for: scheme)
         let darkness = scheme == .dark
         let stronger = contrast == .increased
-        #if targetEnvironment(macCatalyst)
-        let base = darkness ? 0.49 : 0.53
+        let base = placement == .collection ? (darkness ? 0.70 : 0.78) : (darkness ? 0.49 : 0.53)
         let wash = placement == .lyrics ? 0.19 : 0
-        let panelStart = darkness ? 0.54 : 0.58
-        let panelEnd = darkness ? 0.68 : 0.74
-        let saturation = placement == .panel ? 1.24 : 1.40
-        #else
-        let base = darkness ? 0.70 : 0.78
-        let wash = placement == .lyrics ? 0.12 : 0
-        let panelStart = 0.82
-        let panelEnd = 0.92
-        let saturation = placement == .panel ? 0.25 : 0.52
-        #endif
         let extra = (stronger ? 0.14 : 0) + wash
         ZStack {
             EnjoyTheme.cardSurface(for: scheme)
@@ -389,18 +376,18 @@ struct PosterBackground: View {
                 ArtworkDissolve(image: poster, duration: placement == .panel ? 0.36 : 1.1) {
                     EnjoyTheme.cardSurface(for: scheme)
                 }
-                .saturation(saturation)
+                .saturation(placement == .collection ? 0.52 : (placement == .panel ? 1.24 : 1.40))
                 if placement == .panel {
                     LinearGradient(colors: [
-                        paper.opacity(panelStart + extra),
-                        paper.opacity(min(1, panelEnd + extra))
+                        paper.opacity((darkness ? 0.54 : 0.58) + extra),
+                        paper.opacity((darkness ? 0.68 : 0.74) + extra)
                     ], startPoint: .topLeading, endPoint: .bottomTrailing)
                 } else {
-                    // Keep the title and lyrics on the most opaque part of the wash.
+                    // A thin scrim keeps the original light and shadow visible.
                     LinearGradient(stops: [
-                        .init(color: paper.opacity(min(1, base + extra)), location: 0),
-                        .init(color: paper.opacity(min(1, base + extra + 0.04)), location: 0.64),
-                        .init(color: paper.opacity(min(1, base + extra + (wash > 0 ? 0.05 : -0.09))), location: 1)
+                        .init(color: paper.opacity(base + extra), location: 0),
+                        .init(color: paper.opacity(base + extra + 0.04), location: 0.64),
+                        .init(color: paper.opacity(base + extra + (wash > 0 ? 0.05 : -0.09)), location: 1)
                     ], startPoint: .top, endPoint: .bottom)
                 }
             }
