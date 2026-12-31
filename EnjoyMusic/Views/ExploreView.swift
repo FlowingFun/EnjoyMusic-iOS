@@ -180,9 +180,10 @@ struct ExploreView: View {
                         account.clearSearchHistory()
                         isEditingHistory = false
                     } label: {
-                        Text("全部删除").font(EnjoyType.caption)
+                        Text("清空").font(EnjoyType.caption.weight(.medium))
                             .foregroundStyle(EnjoyTheme.destructiveInk(colorScheme))
-                            .frame(minHeight: EnjoyLayout.buttonSide)
+                            .frame(minWidth: EnjoyLayout.buttonSide, minHeight: EnjoyLayout.buttonSide)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(EnjoyPressStyle(compact: true))
                 }
@@ -190,24 +191,13 @@ struct ExploreView: View {
                     searchFocused = false
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { isEditingHistory.toggle() }
                 } label: {
-                    if isEditingHistory {
-                        Text("完成")
-                            .font(EnjoyType.caption)
-                            .enjoyButtonTarget()
-                            .foregroundStyle(accentColor)
-                    } else {
-                        Image(systemName: "trash")
-                            .enjoyIcon(.compact)
-                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                            .enjoyButtonTarget()
-                    }
+                    ShelfActionLabel(title: isEditingHistory ? "完成" : "编辑")
                 }
                 .buttonStyle(EnjoyPressStyle(compact: true))
-                .accessibilityLabel(isEditingHistory ? "完成" : "管理搜索历史")
+                .accessibilityLabel(isEditingHistory ? "完成" : "编辑搜索历史")
             }
             .frame(minHeight: EnjoyLayout.buttonSide)
-            .padding(.leading, EnjoyLayout.margin)
-            .padding(.trailing, 10)
+            .padding(.horizontal, EnjoyLayout.margin)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
