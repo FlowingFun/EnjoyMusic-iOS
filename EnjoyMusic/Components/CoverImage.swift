@@ -54,7 +54,7 @@ actor ArtworkStore {
     }
 
     // One 8 × 8 sample of the already decoded sleeve, off the main actor.
-    func sleeveColors(_ image: UIImage) -> SleeveColors {
+    func sleeveColors(_ image: UIImage, bannerSize: CGSize? = nil) -> SleeveColors {
         guard let bitmap = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8,
                                       bytesPerRow: 32, space: space,
@@ -62,7 +62,15 @@ actor ArtworkStore {
                                           CGBitmapInfo.byteOrder32Big.rawValue),
               let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return .fallback }
         context.interpolationQuality = .high
-        context.draw(bitmap, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        var target = CGRect(x: 0, y: 0, width: 8, height: 8)
+        if let size = bannerSize, size.width > 0, size.height > 0 {
+            // Match the banner's center crop before sampling its lower half.
+            let width = CGFloat(bitmap.width), height = CGFloat(bitmap.height)
+            let scale = max(size.width / width, size.height / height)
+            let w = 8 * scale * width / size.width, h = 8 * scale * height / size.height
+            target = CGRect(x: (8 - w) / 2, y: (8 - h) / 2, width: w, height: h)
+        }
+        context.draw(bitmap, in: target)
         func sample(_ rows: Range<Int>) -> Color {
             var sum = [Double](repeating: 0, count: 3)
             var alpha = 0.0
@@ -72,8 +80,14 @@ actor ArtworkStore {
             }
             guard alpha > 0 else { return SleeveColors.fallback.body }
             let mid = sum.reduce(0, +) / (3 * alpha)
-            let rgb = sum.map { min(1, max(0, mid + 1.75 * ($0 / alpha - mid))) }
+            // Keep the hue visible on very dark and very pale sleeves without
+            // pushing the list background too close to the secondary text.
+            let center = bannerSize == nil ? mid : min(0.65, max(0.46, mid))
+            let rgb = sum.map { min(1, max(0, center + 1.75 * ($0 / alpha - mid))) }
             return Color(.sRGB, red: rgb[0], green: rgb[1], blue: rgb[2])
+        }
+        if bannerSize != nil {
+            return SleeveColors(edge: sample(4..<7), body: sample(2..<6))
         }
         return SleeveColors(edge: sample(6..<8), body: sample(1..<5))
     }

@@ -311,6 +311,7 @@ struct ExploreView: View {
         let art = chart.tracks.first?.thumbnailCoverURL ?? chart.coverUrl.flatMap(URL.init)
         #else
         let rankInk = EnjoyTheme.secondaryInk(colorScheme)
+        let art = chart.tracks.first?.resolvedCoverURL ?? chart.coverUrl.flatMap(URL.init)
         #endif
         return VStack(spacing: 0) {
             Button {
@@ -337,7 +338,7 @@ struct ExploreView: View {
                 }
                 .foregroundStyle(.white)
                 .padding(18).frame(maxWidth: .infinity, minHeight: 130)
-                .background { chartBanner(chart) }
+                .background { ChartBanner(url: art) }
                 .clipped()
                 .contentShape(Rectangle())
                 #endif
@@ -362,36 +363,22 @@ struct ExploreView: View {
         .background(tone.wash.opacity(0.048))
         .background(EnjoyTheme.pageBase(for: colorScheme))
         #else
-        .background(EnjoyTheme.cardSurface(for: colorScheme))
+        .backgroundPreferenceValue(ChartTint.self) { colors in
+            EnjoyTheme.cardSurface(for: colorScheme)
+                .overlay {
+                    if let colors {
+                        let dark = colorScheme == .dark
+                        LinearGradient(stops: [
+                            .init(color: colors.edge.opacity(dark ? 0.32 : 0.30), location: 0),
+                            .init(color: colors.body.opacity(dark ? 0.21 : 0.17), location: 0.32),
+                            .init(color: colors.body.opacity(dark ? 0.10 : 0.08), location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                }
+        }
         #endif
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
-
-    #if !targetEnvironment(macCatalyst)
-    private func chartBanner(_ chart: CatalogPage) -> some View {
-        let art = chart.tracks.first?.resolvedCoverURL ?? chart.coverUrl.flatMap(URL.init)
-        return GeometryReader { bounds in
-            let size = bounds.size
-            CoverImage(url: art, cornerRadius: 0, side: max(size.width, size.height),
-                       requestPixels: ArtworkSizing.posterPixels)
-                .frame(width: size.width, height: size.height)
-        }
-        .overlay {
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.58), location: 0),
-                .init(color: .black.opacity(0.50), location: 0.34),
-                .init(color: .clear, location: 0.92)
-            ], startPoint: .leading, endPoint: .trailing)
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 24)
-            }
-        }
-    }
-    #endif
 
     @ViewBuilder private var searchResultsSection: some View {
         if isSearching && searchResult == nil {
@@ -615,3 +602,64 @@ private struct ArtistPortraitButton: View {
         }
     }
 }
+
+
+#if !targetEnvironment(macCatalyst)
+/// Each card reads only its own banner's colours, even when two charts
+/// share the same number-one track. No second cover request is needed.
+private struct ChartTint: PreferenceKey {
+    static var defaultValue: ArtworkStore.SleeveColors? { nil }
+    static func reduce(value: inout ArtworkStore.SleeveColors?, nextValue: () -> ArtworkStore.SleeveColors?) {
+        value = nextValue() ?? value
+    }
+}
+
+private struct ChartBanner: View {
+    let url: URL?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var artwork: (url: URL, image: UIImage, colors: ArtworkStore.SleeveColors)?
+
+    private struct Request: Equatable {
+        let url: URL?
+        let size: CGSize
+    }
+
+    var body: some View {
+        let current = artwork?.url == url ? artwork : nil
+        GeometryReader { bounds in
+            let request = Request(url: url, size: bounds.size)
+            Color.clear.overlay {
+                if let image = current?.image ?? url.flatMap({ ArtworkStore.shared.cachedImage($0) }) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    CoverPlaceholder()
+                }
+            }
+            .task(id: request) {
+                guard let url, let image = await ArtworkStore.shared.image(url) else { return }
+                let colors = await ArtworkStore.shared.sleeveColors(image, bannerSize: request.size)
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                    artwork = (url, image, colors)
+                }
+            }
+        }
+        .overlay {
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.58), location: 0),
+                .init(color: .black.opacity(0.50), location: 0.34),
+                .init(color: .clear, location: 0.92)
+            ], startPoint: .leading, endPoint: .trailing)
+        }
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 40)
+            }
+        }
+        .preference(key: ChartTint.self, value: current?.colors)
+        .accessibilityHidden(true)
+    }
+}
+#endif
