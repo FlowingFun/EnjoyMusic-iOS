@@ -280,18 +280,11 @@ struct CollectionDetailView: View {
                     LinearGradient(colors: [paper.opacity(0.68), paper, paper], startPoint: .top, endPoint: .bottom)
                     #else
                     let portrait = route.kind == "artist"
-                    if route.kind == "album" {
-                        LinearGradient(stops: [
-                            .init(color: paper.opacity(0.70), location: 0),
-                            .init(color: paper, location: 0.46)
-                        ], startPoint: .top, endPoint: .bottom)
-                    } else {
-                        LinearGradient(stops: [
-                            .init(color: paper.opacity(0.06), location: 0.18),
-                            .init(color: paper.opacity(portrait ? 0.76 : 0.35), location: 0.43),
-                            .init(color: paper.opacity(portrait ? 1 : 0.93), location: 0.69)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
+                    LinearGradient(stops: [
+                        .init(color: paper.opacity(0.06), location: 0.18),
+                        .init(color: paper.opacity(portrait ? 0.76 : 0.35), location: 0.43),
+                        .init(color: paper.opacity(portrait ? 1 : 0.93), location: 0.69)
+                    ], startPoint: .top, endPoint: .bottom)
                     #endif
                 }
         } else {
@@ -617,7 +610,7 @@ struct CollectionDetailView: View {
     // MARK: - Collection artwork
 
     private func sleeveSide(_ width: CGFloat) -> CGFloat {
-        route.kind == "album" ? min(width * 0.53, 232) : min(width * 0.53, 252)
+        route.kind == "album" ? min(width * 0.61, 288) : min(width * 0.53, 252)
     }
 
     @ViewBuilder private var posterPixels: some View {
@@ -643,18 +636,27 @@ struct CollectionDetailView: View {
                         .clipShape(EnjoyLayout.posterShape)
                         .overlay(alignment: .top) { PosterStatusContrast().frame(height: 74) }
                 } else if route.kind == "album" {
-                    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    Color.clear.frame(width: side, height: side)
-                        .overlay { posterPixels }
-                        .clipShape(shape)
-                        .overlay(shape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5))
-                        .shadow(color: .black.opacity(0.14), radius: 12, y: 6)
+                    recordSleeve(side: side)
                 } else {
                     playlistSleeves(side: side)
                 }
             }
             .posterZoom(enabled: true)
             .accessibilityHidden(true)
+    }
+
+    private func recordSleeve(side: CGFloat) -> some View {
+        ZStack {
+            VinylDisc()
+                .frame(width: side * 0.94, height: side * 0.94)
+                .offset(x: side * 0.29)
+            Color.clear.frame(width: side, height: side)
+                .overlay { posterPixels }
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+        }
+        .offset(x: -side * 0.13)
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
     }
 
     private var companionCovers: [URL] {
