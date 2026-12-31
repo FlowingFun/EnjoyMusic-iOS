@@ -11,6 +11,7 @@ struct LibraryView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     @Environment(\.horizontalSizeClass) private var horizontalSize
+    @State private var rules: [ListeningRule] = []
     @State private var creating = false
     @State private var newPlaylist = ""
 
@@ -27,7 +28,12 @@ struct LibraryView: View {
     }
 
     enum Destination: Hashable {
-        case smart, favorites, playlists, albums, artists, report, recent, offline
+        #if targetEnvironment(macCatalyst)
+        case smart, favorites, offline
+        #else
+        case songs
+        #endif
+        case playlists, albums, artists, report, recent
         case playlist(String)
     }
 
@@ -56,20 +62,18 @@ struct LibraryView: View {
                     #if targetEnvironment(macCatalyst)
                     desktopLibrary
                     #else
-                    VStack(spacing: 10) {
-                        categories
-                        libraryLinks
-                    }
+                    categories
 
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 10) {
-                            ShelfHeading(title: "最近播放")
-                            Spacer()
-                            if account.recent.count > 6 {
-                                NavigationLink(value: Destination.recent) {
-                                    SeeAllLabel()
-                                }
-                                .buttonStyle(EnjoyPressStyle(compact: true))
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) {
+                                ShelfHeading(title: "最近播放").fixedSize()
+                                Spacer(minLength: 0)
+                                recentActions.fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: 0) {
+                                ShelfHeading(title: "最近播放")
+                                recentActions
                             }
                         }
 
@@ -110,6 +114,12 @@ struct LibraryView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: account.preferencesKey, initial: true) { _, owner in
+            let data = UserDefaults.standard.data(forKey: "smart.rules." + owner)
+            rules = data.flatMap { try? JSONDecoder().decode([ListeningRule].self, from: $0) }
+                ?? [ListeningRule(name: "好久不见", favoritesOnly: true, excludeRecent: true),
+                    ListeningRule(name: "收藏中的非现场版", favoritesOnly: true, excludeLive: true)]
+        }
         .sheet(isPresented: $creating) {
             NameEditorSheet(title: "新建歌单", value: $newPlaylist, submitLabel: "创建") { name in
                 try await account.createPlaylist(name: name)
@@ -209,6 +219,7 @@ struct LibraryView: View {
     @ViewBuilder
     private func libraryPage(_ destination: Destination) -> some View {
         switch destination {
+        #if targetEnvironment(macCatalyst)
         case .favorites:
             TrackCollectionListView(
                 title: "收藏的歌曲",
@@ -217,9 +228,17 @@ struct LibraryView: View {
                 onAddToPlaylist: onAddToPlaylist,
                 onOpenCollection: onOpenCollection
             )
+        case .smart:
+            RuleDirectory(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection, rules: $rules)
+        case .offline:
+            OfflineMusicPage()
+        #else
+        case .songs:
+            SongsDirectoryView(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+        #endif
         case .playlists:
             PlaylistsDirectoryView(
-                savedPlaylists: savedPlaylists,
+                savedPlaylists: savedPlaylists, rules: $rules,
                 onAddToPlaylist: onAddToPlaylist,
                 onOpenCollection: onOpenCollection
             )
@@ -237,14 +256,6 @@ struct LibraryView: View {
                 isCircle: true,
                 onOpenCollection: onOpenCollection
             )
-        case .smart:
-            RuleDirectory(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
-        case .offline:
-            #if targetEnvironment(macCatalyst)
-            OfflineMusicPage()
-            #else
-            OfflineMusicPage(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
-            #endif
         case .report:
             ListeningReportView()
         case .recent:
@@ -265,16 +276,30 @@ struct LibraryView: View {
     }
 
     #if !targetEnvironment(macCatalyst)
+    private var recentActions: some View {
+        HStack(spacing: 18) {
+            NavigationLink(value: Destination.report) {
+                ShelfActionLabel(title: "听歌统计")
+            }
+            if account.recent.count > 6 {
+                NavigationLink(value: Destination.recent) { SeeAllLabel() }
+            }
+        }
+        .buttonStyle(EnjoyPressStyle(compact: true))
+    }
+
     private var categories: some View {
         let columns = typeSize > .xLarge ? 1 : (horizontalSize == .regular ? 4 : 2)
-        let favorites = account.favorites.prefix(12).compactMap(\.thumbnailCoverURL)
+        let songCount = account.favorites.count + player.downloads.lazy.filter { !account.isFavorite($0.track) }.count
+        let covers = account.favorites.prefix(12).compactMap(\.thumbnailCoverURL)
+            + player.downloads.prefix(12).compactMap { $0.track.thumbnailCoverURL }
         let playlists = account.library.playlists.prefix(12).compactMap { $0.coverSong?.thumbnailCoverURL }
         let saved = savedPlaylists.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
         let albums = savedAlbums.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
         let artists = savedArtists.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
-            category(.favorites, "收藏歌曲", "\(account.favorites.count) 首", icon: "heart", covers: favorites)
-            category(.playlists, "歌单", "\(account.library.playlists.count + savedPlaylists.count) 个",
+            category(.songs, "歌曲", "\(songCount) 首", icon: "music.note", covers: covers)
+            category(.playlists, "歌单", "\(account.library.playlists.count + savedPlaylists.count + rules.count) 个",
                      icon: "music.note.list", covers: playlists + saved)
             category(.albums, "专辑", "\(savedAlbums.count) 张", icon: "opticaldisc", covers: albums)
             category(.artists, "歌手", "\(savedArtists.count) 位", icon: "person.2", covers: artists)
@@ -335,7 +360,7 @@ struct LibraryView: View {
             .padding(.vertical, 14)
             .frame(minHeight: 78)
             .foregroundStyle(EnjoyTheme.ink(colorScheme))
-            .background { LibraryGlass(cover: covers.first, interactive: true) }
+            .background { LibraryGlass(cover: covers.first) }
             .contentShape(RoundedRectangle(cornerRadius: LibraryGlass.radius, style: .continuous))
         }
         .buttonStyle(EnjoyPressStyle(hasGlass: true))
@@ -343,42 +368,6 @@ struct LibraryView: View {
         .accessibilityValue(count)
     }
 
-    private var libraryLinks: some View {
-        let stacked = typeSize > .xLarge
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
-            libraryLink(.smart, "智能歌单", icon: "wand.and.stars")
-            libraryLink(.offline, "离线音乐", icon: "arrow.down.circle")
-                .accessibilityValue(player.savingID == nil ? "\(player.downloads.count) 首" : "下载中")
-            libraryLink(.report, "听歌统计", icon: "waveform")
-        }
-        .background { LibraryGlass(cover: nil, interactive: false) }
-        .padding(.horizontal, EnjoyLayout.margin)
-    }
-
-    private func libraryLink(_ destination: Destination, _ title: String, icon: String) -> some View {
-        let stacked = typeSize > .xLarge
-        let layout = stacked ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 7))
-        return NavigationLink(value: destination) {
-            layout {
-                Image(systemName: icon)
-                    .font(.title3.weight(.regular))
-                    .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                    .frame(minWidth: stacked ? 42 : 24, minHeight: 24)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(EnjoyType.row.weight(.medium))
-                    .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                    .multilineTextAlignment(stacked ? .leading : .center)
-            }
-            .padding(.horizontal, stacked ? 11 : 2)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: stacked ? 54 : 76,
-                   alignment: stacked ? .leading : .center)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(EnjoyPressStyle())
-    }
     #endif
 }
 
@@ -387,7 +376,6 @@ struct LibraryView: View {
 private struct LibraryGlass: View {
     static let radius: CGFloat = 21
     let cover: URL?
-    let interactive: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -402,7 +390,7 @@ private struct LibraryGlass: View {
             if solid {
                 shape.fill(EnjoyTheme.cardSurface(for: scheme))
             } else {
-                Color.clear.enjoyGlass(cornerRadius: Self.radius, interactive: interactive)
+                Color.clear.enjoyGlass(cornerRadius: Self.radius, interactive: true)
                 if let light, light.url == cover {
                     // A fixed radius keeps the light near the stack even on iPad.
                     shape.fill(RadialGradient(
@@ -431,6 +419,34 @@ private struct LibraryGlass: View {
 }
 #endif
 
+#if !targetEnvironment(macCatalyst)
+private struct SongsDirectoryView: View {
+    @Environment(AccountStore.self) private var account
+    @State private var songsTab = 0
+    let onAddToPlaylist: (Track) -> Void
+    let onOpenCollection: (CollectionRoute) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MusicTabs(labels: ["收藏歌曲", "离线歌曲"], selection: $songsTab)
+                .padding(.horizontal, EnjoyLayout.margin)
+            if songsTab == 0 {
+                TrackCollectionListView(title: "歌曲", tracks: account.favorites, showDuration: true,
+                                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                                        embedded: true)
+            } else {
+                OfflineMusicPage(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { EnjoyPageBackground() }
+        .navigationTitle("歌曲")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+#endif
+
 struct TrackCollectionListView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -445,6 +461,7 @@ struct TrackCollectionListView: View {
     let showDuration: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
+    var embedded = false
 
     private var accentColor: Color {
         account.accentPreset.color(for: colorScheme)
@@ -454,7 +471,7 @@ struct TrackCollectionListView: View {
         let rows = sortedTracks(tracks, query, sort)
         let chosen = rows.filter { selected.contains($0.id) }
         ZStack {
-            EnjoyPageBackground()
+            if !embedded { EnjoyPageBackground() }
 
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -494,30 +511,42 @@ struct TrackCollectionListView: View {
                     }
                     if rows.count > 1 && !selecting {
                         HStack {
-                            Text("共 \(rows.count) 首")
+                            Text("\(rows.count) 首")
                                 .font(EnjoyType.metadata)
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button {
                                 player.play(tracks: rows, startIndex: 0, openPlayer: true)
                             } label: {
+                                #if targetEnvironment(macCatalyst)
                                 Label("播放", systemImage: "play.fill")
                                     .font(EnjoyType.title)
                                     .foregroundStyle(accentColor)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
                                     .background(accentColor.opacity(0.12), in: Capsule())
+                                #else
+                                ShelfActionLabel(title: "播放")
+                                #endif
                             }
-                            .buttonStyle(EnjoyPressStyle())
+                            .buttonStyle(EnjoyPressStyle(compact: true))
                         }
                         .padding(.horizontal, EnjoyLayout.margin)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, 4)
                     }
 
                     if rows.isEmpty {
                         if query.isEmpty {
-                            ContentUnavailableView("暂无歌曲", systemImage: "music.note")
-                                .padding(.top, 80)
+                            #if targetEnvironment(macCatalyst)
+                            ContentUnavailableView("暂无歌曲", systemImage: "music.note").padding(.top, 80)
+                            #else
+                            if embedded {
+                                LibraryEmptyState(title: "还没有收藏歌曲", icon: "heart",
+                                                  detail: "轻点歌曲旁的心形，收藏的歌曲会出现在这里。")
+                            } else {
+                                ContentUnavailableView("暂无歌曲", systemImage: "music.note").padding(.top, 80)
+                            }
+                            #endif
                         } else {
                             ContentUnavailableView.search(text: query)
                         }
@@ -614,10 +643,10 @@ private struct PlaylistsDirectoryView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let savedPlaylists: [SavedCollection]
+    @Binding var rules: [ListeningRule]
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = 0
     @State private var showCreate = false
     @State private var newName = ""
@@ -627,75 +656,92 @@ private struct PlaylistsDirectoryView: View {
     }
 
     var body: some View {
-        ZStack {
-            EnjoyPageBackground()
-
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
-                    HStack(spacing: 8) {
-                        MusicTabs(labels: ["我的歌单", "收藏的歌单"], selection: $tab)
-                        Spacer(minLength: 0)
-                        if tab == 0 {
-                            Button {
-                                newName = ""
-                                showCreate = true
-                            } label: {
-                                Image(systemName: "plus")
-                                    .enjoyIcon(.action)
-                                    .foregroundStyle(accentColor)
-                                    .mediaDisc()
-                            }
-                            .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
-                            .accessibilityLabel("新建歌单")
-                        }
+        VStack(alignment: .leading, spacing: 8) {
+            #if targetEnvironment(macCatalyst)
+            HStack {
+                MusicTabs(labels: ["我的歌单", "收藏的歌单"], selection: $tab)
+                Spacer()
+                if tab == 0 {
+                    Button { newName = ""; showCreate = true } label: {
+                        Image(systemName: "plus").enjoyIcon(.action).foregroundStyle(accentColor).mediaDisc()
                     }
-                    .padding(.horizontal, EnjoyLayout.margin)
-
-                    if tab == 0 {
-                        if account.library.playlists.isEmpty {
-                            ContentUnavailableView("还没有自建歌单", systemImage: "music.note.list", description: Text("点右上角 + 创建你的第一个歌单"))
-                                .padding(.top, 60)
-                        } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
-                                ForEach(account.library.playlists) { list in
-                                    NavigationLink(value: LibraryView.Destination.playlist(list.id)) {
-                                        playlistCard(coverURL: list.coverSong?.thumbnailCoverURL, title: list.name, count: list.tracks.count)
-                                    }
-                                    .buttonStyle(EnjoyPressStyle())
-                                }
-                            }
-                            .padding(.horizontal, EnjoyLayout.margin)
-                        }
-                    } else {
-                        if savedPlaylists.isEmpty {
-                            ContentUnavailableView("暂无收藏歌单", systemImage: "heart")
-                                .padding(.top, 60)
-                        } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
-                                ForEach(savedPlaylists) { item in
-                                    Button {
-                                        onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
-                                    } label: {
-                                        playlistCard(coverURL: item.coverUrl.flatMap(URL.init), title: item.name)
-                                    }
-                                    .buttonStyle(EnjoyPressStyle())
-                                }
-                            }
-                            .padding(.horizontal, EnjoyLayout.margin)
-                        }
-                    }
+                    .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
+                    .accessibilityLabel("新建歌单")
                 }
-                .padding(.top, 10)
-                .playerClearance()
             }
+            .padding(.horizontal, EnjoyLayout.margin)
+            playlistLists
+            #else
+            MusicTabs(labels: ["我的歌单", "收藏的歌单", "智能歌单"], selection: $tab)
+                .padding(.horizontal, EnjoyLayout.margin)
+            if tab == 2 {
+                RuleDirectory(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection, rules: $rules)
+            } else {
+                playlistLists
+            }
+            #endif
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { EnjoyPageBackground() }
         .navigationTitle("歌单")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        #if !targetEnvironment(macCatalyst)
+        .toolbar {
+            if tab == 0 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { newName = ""; showCreate = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("新建歌单")
+                }
+            }
+        }
+        #endif
         .sheet(isPresented: $showCreate) {
             NameEditorSheet(title: "新建歌单", value: $newName, submitLabel: "创建") { name in
                 try await account.createPlaylist(name: name)
             }
+        }
+    }
+
+    private var playlistLists: some View {
+        ScrollView(showsIndicators: false) {
+            VStack {
+                if tab == 0 {
+                    if account.library.playlists.isEmpty {
+                        ContentUnavailableView("还没有自建歌单", systemImage: "music.note.list", description: Text("点右上角 + 创建你的第一个歌单"))
+                            .padding(.top, 60)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
+                            ForEach(account.library.playlists) { list in
+                                NavigationLink(value: LibraryView.Destination.playlist(list.id)) {
+                                    playlistCard(coverURL: list.coverSong?.thumbnailCoverURL, title: list.name, count: list.tracks.count)
+                                }
+                                .buttonStyle(EnjoyPressStyle())
+                            }
+                        }
+                        .padding(.horizontal, EnjoyLayout.margin)
+                    }
+                } else {
+                    if savedPlaylists.isEmpty {
+                        ContentUnavailableView("暂无收藏歌单", systemImage: "heart")
+                            .padding(.top, 60)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 212), spacing: 16)], spacing: 12) {
+                            ForEach(savedPlaylists) { item in
+                                Button {
+                                    onOpenCollection(.playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl))
+                                } label: {
+                                    playlistCard(coverURL: item.coverUrl.flatMap(URL.init), title: item.name)
+                                }
+                                .buttonStyle(EnjoyPressStyle())
+                            }
+                        }
+                        .padding(.horizontal, EnjoyLayout.margin)
+                    }
+                }
+            }
+            .padding(.top, 12)
+            .playerClearance()
         }
     }
 
@@ -961,7 +1007,7 @@ private struct OfflineMusicPage: View {
                     }.frame(minHeight: 48)
                 }
                 if downloads.isEmpty && player.savingID == nil {
-                    LibraryEmptyState(title: "还没有离线音乐", icon: "arrow.down",
+                    LibraryEmptyState(title: "还没有离线歌曲", icon: "arrow.down",
                                       detail: "在播放页轻点「…」，选择「下载到本机」。")
                 }
                 ForEach(downloads, id: \.track.id) { entry in
@@ -974,9 +1020,6 @@ private struct OfflineMusicPage: View {
             .padding(.top, 8)
             .playerClearance()
         }
-        .background { EnjoyPageBackground() }
-        .navigationTitle("离线音乐").navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showingInfo = true } label: { Image(systemName: "info.circle") }
@@ -1067,14 +1110,14 @@ private struct RuleDirectory: View {
     @Environment(PlaybackEngine.self) private var player
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
-    @State private var rules: [ListeningRule] = []
+    @Binding var rules: [ListeningRule]
     @State private var editing: ListeningRule?
     private var key: String { "smart.rules." + account.preferencesKey }
 
     var body: some View {
         ZStack {
-            EnjoyPageBackground()
             #if targetEnvironment(macCatalyst)
+            EnjoyPageBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("按本机规则从收藏、歌单、离线和最近播放中自动挑选。")
@@ -1118,13 +1161,10 @@ private struct RuleDirectory: View {
             }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
             #endif
         }
+        #if targetEnvironment(macCatalyst)
         .navigationTitle("智能歌单").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .task(id: key) {
-            rules = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([ListeningRule].self, from: $0) }
-                ?? [ListeningRule(name: "好久不见", favoritesOnly: true, excludeRecent: true),
-                    ListeningRule(name: "收藏中的非现场版", favoritesOnly: true, excludeLive: true)]
-        }
+        #endif
         .sheet(item: $editing) { rule in
             #if targetEnvironment(macCatalyst)
             RuleEditor(rule: rule, save: update)

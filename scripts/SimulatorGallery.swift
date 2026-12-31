@@ -87,7 +87,10 @@ struct SimulatorGallery: App {
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
         // Compare the same report against light and dark sleeves.
         let trackIndex = (screen.hasPrefix("report-ink") || screen == "immersive-white") ? 3 : 0
-        if screen.hasPrefix("library-offline") {
+        if screen == "library-history" || screen == "library-history-large" {
+            account.recent = GalleryProtocol.charts.charts[0].tracks
+        }
+        if screen.hasPrefix("library-offline") || screen == "library-history" {
             player.access = AudioAccess(id: 1, name: "小满", limit: 30, original: false, used: 4, bytes: 0)
             if screen != "library-offline-empty" {
                 player.downloads = GalleryProtocol.charts.charts[0].tracks.enumerated().map { index, track in

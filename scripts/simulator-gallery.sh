@@ -48,20 +48,27 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
         }""")
 seed("Views/LibraryView.swift", "struct LibraryView: View {", """struct LibraryView: View {
     @State private var previewReport = false
-    @State private var previewFavorites = false
     @State private var previewDestination: Destination?
 """)
 seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)', """        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $previewReport) { ListeningReportView() }
-        .navigationDestination(isPresented: $previewFavorites) { libraryPage(.favorites) }
         .navigationDestination(item: $previewDestination) { libraryPage($0) }
         .task {
             let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
-            if screen.hasPrefix("library-smart") { previewDestination = .smart }
-            if screen.hasPrefix("library-offline") { previewDestination = .offline }
+            if screen.hasPrefix("library-smart") || screen == "library-playlists" || screen == "library-saved" {
+                previewDestination = .playlists
+            }
+            if screen.hasPrefix("library-offline") || ["library-single", "library-favorites", "library-long"].contains(screen) {
+                previewDestination = .songs
+            }
             previewReport = screen.hasPrefix("report")
-            previewFavorites = ["library-single", "library-favorites", "library-long"].contains(screen)
         }""")
+seed("Views/LibraryView.swift", "@State private var songsTab = 0",
+     '@State private var songsTab = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.hasPrefix("library-offline") == true ? 1 : 0')
+seed("Views/LibraryView.swift", "@State private var tab = 0", """@State private var tab = { () -> Int in
+        let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+        return screen.hasPrefix("library-smart") ? 2 : (screen == "library-saved" ? 1 : 0)
+    }()""")
 seed("Core/PlaybackEngine.swift", "private(set) var downloads:", "var downloads:")
 seed("Core/PlaybackEngine.swift", "private(set) var access:", "var access:")
 seed("Views/LibraryView.swift", '        .sheet(item: $editing) { rule in', """        .task {

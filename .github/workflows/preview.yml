@@ -66,19 +66,15 @@ jobs:
             bash scripts/simulator-gallery.sh home artist home-long home-dark artist-dark artist-pull home-large home-wide
           elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves* ]]; then
             bash scripts/simulator-gallery.sh artist album playlist immersive lyrics home five-dark album-dark playlist-pull
-          elif [[ "$GITHUB_REF_NAME" == "codex/ios-chart-library" ]]; then
-            bash scripts/simulator-gallery.sh library-light library library-smart library-smart-dark library-smart-edit \
-              library-smart-new library-smart-empty library-smart-unmatched library-smart-large \
-              library-offline library-offline-empty library-offline-dark library-offline-info library-offline-delete \
-              home recommend explore explore-dark queue reopen-cover
           elif [[ "$GITHUB_REF_NAME" == codex/ios-chart-* ]]; then
             swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
             "$RUNNER_TEMP/refresh"
             swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
             "$RUNNER_TEMP/swipe"
-            bash scripts/simulator-gallery.sh library-light library library-empty library-large \
-              home home-dark home-large home-wide recommend recommend-dark \
-              explore explore-dark explore-large explore-wide immersive lyrics reopen-cover
+            bash scripts/simulator-gallery.sh library-history library library-history-large library-empty \
+              library-favorites library-long library-offline library-offline-empty library-offline-delete \
+              library-playlists library-saved library-smart library-smart-edit library-smart-unmatched \
+              report home recommend explore lyrics reopen-cover
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-library" ]]; then
             bash scripts/simulator-gallery.sh library-light library library-large
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
