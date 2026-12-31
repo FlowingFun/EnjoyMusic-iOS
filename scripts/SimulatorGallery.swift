@@ -239,6 +239,27 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
                     coverStyle: nil, portraitReviewed: nil)
     }
 
+    static let artistPage: CatalogPage = {
+        let partners = ["陆宁", "周雨", "陈一川", "小北"]
+        let songs = tracks.enumerated().map { index, track in
+            let partner = partners[index]
+            return Track(source: "demo", trackId: track.trackId, title: track.title,
+                         artist: "林夏 / " + partner, artists: [ArtistRef(id: "0", name: "林夏"),
+                           ArtistRef(id: String(index + 1), name: partner)], album: track.album,
+                         albumId: "0", coverUrl: track.coverUrl, coverUrlLarge: nil,
+                         durationMs: 215000, rank: nil, catalog: nil)
+        }
+        let albums = tracks.enumerated().map { i, track in
+            AlbumRef(source: "demo", id: String(i), name: track.title, coverUrl: track.coverUrl,
+                     releaseDate: "\(2026 - i)-05-20")
+        }
+        return CatalogPage(source: "demo", id: "0", name: "林夏", coverUrl: tracks[0].coverUrl,
+                           bannerUrl: nil, releaseDate: nil, description: nil, artists: nil,
+                           tracks: songs + Array(charts.charts[0].tracks.suffix(4)),
+                           hotTrackIds: nil, albums: albums, albumsFailed: nil, trackCount: 8,
+                           coverStyle: nil, portraitReviewed: nil)
+    }()
+
     static let album = page(name: "风停以前", index: 0, songs: tracks)
     // Keep more entries than the discovery preview to exercise its cutoff.
     static let charts: ChartsResponse = {
@@ -297,7 +318,7 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
             data = try! JSONEncoder().encode(Self.charts)
             type = "application/json"
         case "/api/catalog/artist/demo/0":
-            data = try! JSONEncoder().encode(Self.page(name: "林夏", index: 0, songs: Self.tracks + Array(Self.tracks.reversed())))
+            data = try! JSONEncoder().encode(Self.artistPage)
             type = "application/json"
         case "/api/catalog/playlist/demo/0":
             data = try! JSONEncoder().encode(Self.page(name: "山海之间", index: 2, songs: Self.tracks))

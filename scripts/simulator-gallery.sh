@@ -22,6 +22,9 @@ def seed(file, old, new):
 seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.contains("-pull") == true {
                             Color.clear.frame(height: 96)
                         }""")
+seed("Views/CollectionDetailView.swift", '                .coordinateSpace(name: "collectionScroll")', """                .coordinateSpace(name: "collectionScroll")
+                .defaultScrollAnchor(ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "artist-footer" ? .bottom :
+                                     (ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "artist-tracks" ? .center : .top))""")
 seed("Core/AccountStore.swift", "private(set) var favorites:", "var favorites:")
 seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
      "config.protocolClasses = [GalleryProtocol.self]")
@@ -174,7 +177,7 @@ if [[ "$#" == 0 ]]; then
     swiftc -swift-version 6 EnjoyMusic/Core/Models.swift ../../scripts/LyricTimelineTests.swift -o lyric-tests
     ./lyric-tests
     set -- library-light library library-empty library-large explore settings settings-dark home home-wide recommend recommend-large recommend-wide \
-        album classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
+        artist-tracks artist-footer album classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
         launch launch-dark login login-dark
 fi
 for screen in "$@"; do

@@ -682,6 +682,11 @@ struct CollectionDetailView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .accessibilityAddTraits(.isHeader)
+            #if !targetEnvironment(macCatalyst)
+            if let page, route.kind == "artist" {
+                ArtistListeningSummary(page: page)
+            }
+            #endif
             if let page, route.kind == "playlist" {
                 HStack(spacing: 6) {
                     if owned != nil, let name = account.user?.displayName {
@@ -956,6 +961,7 @@ private extension View {
     }
 }
 
+#if targetEnvironment(macCatalyst)
 private struct ArtistConnections: View {
     @Environment(AccountStore.self) private var account
     let page: CatalogPage
@@ -1014,6 +1020,136 @@ private struct ArtistConnections: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+#else
+private struct ArtistListeningSummary: View {
+    @Environment(AccountStore.self) private var account
+    let page: CatalogPage
+
+    var body: some View {
+        let ids = Set(page.tracks.map(\.id))
+        let saved = account.favorites.filter { ids.contains($0.id) }.count
+        let recent = account.recent.filter { ids.contains($0.id) }.count
+        let parts = [saved > 0 ? "已收藏 \(saved) 首" : nil, recent > 0 ? "最近听过 \(recent) 首" : nil]
+        if saved + recent > 0 {
+            Text(parts.compactMap { $0 }.joined(separator: " · "))
+                .font(EnjoyType.metadata).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ArtistConnections: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var expanded = false
+    let page: CatalogPage
+    let open: (CollectionRoute) -> Void
+
+    private struct Credit: Identifiable {
+        let id: CollectionRoute
+        let name: String
+        let song: String
+        var count: Int
+    }
+
+    // Credits don't carry portraits. Pair each name with a real shared song
+    // from the current catalog response without fetching more artist pages.
+    private var credits: [Credit] {
+        var result: [CollectionRoute: Credit] = [:]
+        for song in page.tracks {
+            for artist in song.resolvedArtists {
+                guard let id = artist.id, !id.isEmpty, !artist.name.isEmpty,
+                      artist.name != page.name, id != page.id else { continue }
+                let route = CollectionRoute.artist(source: song.catalogSource, id: id, title: artist.name)
+                let credit = Credit(id: route, name: artist.name, song: song.title, count: 0)
+                result[route, default: credit].count += 1
+            }
+        }
+        return result.values.sorted {
+            $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count
+        }
+    }
+
+    var body: some View {
+        let people = credits
+        let releases = (page.albums ?? []).filter { ($0.releaseDate ?? "").count >= 4 }
+            .sorted { ($0.releaseDate ?? "") < ($1.releaseDate ?? "") }
+        VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
+            if releases.count > 1 {
+                DisclosureGroup {
+                    ForEach(releases) { album in
+                        Button {
+                            open(.album(source: album.source ?? page.source, id: album.id,
+                                        title: album.name, cover: album.coverUrl))
+                        } label: {
+                            HStack(spacing: 16) {
+                                Text(String((album.releaseDate ?? "").prefix(4)))
+                                    .font(EnjoyType.metadata.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(album.name).font(EnjoyType.row).lineLimit(2)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(EnjoyPressStyle())
+                    }
+                } label: {
+                    Text("发行时间线").font(EnjoyType.row)
+                        .frame(minHeight: EnjoyLayout.buttonSide)
+                }
+                .tint(EnjoyTheme.secondaryInk(scheme))
+                .foregroundStyle(EnjoyTheme.ink(scheme))
+            }
+            if !people.isEmpty {
+                VStack(spacing: 0) {
+                    HStack {
+                        ShelfHeading(title: "合作歌手")
+                        Spacer()
+                        if people.count > 3 {
+                            Button(expanded ? "收起" : "查看全部") { expanded.toggle() }
+                                .font(EnjoyType.caption)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                                .frame(minHeight: EnjoyLayout.buttonSide)
+                                .buttonStyle(EnjoyPressStyle(compact: true))
+                        }
+                    }
+                    .frame(minHeight: EnjoyLayout.buttonSide)
+                    ForEach(people.prefix(expanded ? people.count : 3)) { person in
+                        creditRow(person)
+                    }
+                }
+            }
+        }
+    }
+
+    private func creditRow(_ person: Credit) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button { open(person.id) } label: {
+            HStack(spacing: 10) {
+                layout {
+                    Text(person.name).font(EnjoyType.title)
+                        .foregroundStyle(EnjoyTheme.ink(scheme))
+                        .lineLimit(2).layoutPriority(1)
+                    Text(person.song).font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+                }
+                Image(systemName: "chevron.right").enjoyIcon(.small)
+                    .foregroundStyle(EnjoyTheme.faint(for: scheme))
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.actionHeight, alignment: .leading)
+            .contentShape(Rectangle())
+            .overlay(alignment: .top) { Divider().opacity(0.55) }
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .accessibilityLabel("\(person.name)，合作曲目，\(person.song)")
+        .accessibilityHint("查看歌手")
+    }
+}
+#endif
 
 private struct PlaylistArtPicker: View {
     let list: UserPlaylist
