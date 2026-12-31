@@ -393,17 +393,14 @@ struct TrackCollectionListView: View {
 
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    #if targetEnvironment(macCatalyst)
                     HStack {
-                        #if targetEnvironment(macCatalyst)
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        #endif
                         TextField("搜索歌曲、歌手或专辑", text: $query).submitLabel(.search)
-                        #if targetEnvironment(macCatalyst)
                         if !query.isEmpty {
                             Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                                 .buttonStyle(DesktopPress()).accessibilityLabel("清空搜索")
                         }
-                        #endif
                         Menu {
                             Picker("排序", selection: $sort) {
                                 Text("默认顺序").tag(0)
@@ -414,11 +411,10 @@ struct TrackCollectionListView: View {
                         } label: { Image(systemName: "arrow.up.arrow.down").enjoyButtonTarget() }
                         Button(selecting ? "完成" : "多选") { selecting.toggle(); selected.removeAll() }
                     }.padding(.horizontal, 14).enjoyGlass(cornerRadius: 22)
-                    #if targetEnvironment(macCatalyst)
                     .frame(maxWidth: 540).frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.bottom, 12)
-                    #endif
                     .padding(.horizontal, EnjoyLayout.margin)
+                    #endif
                     if selecting {
                         HStack {
                             Button("全选") { selected = Set(rows.map(\.id)) }
@@ -431,7 +427,7 @@ struct TrackCollectionListView: View {
                             }.disabled(chosen.isEmpty || account.library.playlists.isEmpty)
                         }.frame(minHeight: 45).padding(.horizontal, EnjoyLayout.margin)
                     }
-                    if !rows.isEmpty {
+                    if rows.count > 1 && !selecting {
                         HStack {
                             Text("共 \(rows.count) 首")
                                 .font(EnjoyType.metadata)
@@ -454,19 +450,31 @@ struct TrackCollectionListView: View {
                     }
 
                     if rows.isEmpty {
-                        ContentUnavailableView("暂无歌曲", systemImage: "music.note")
-                            .padding(.top, 80)
+                        if query.isEmpty {
+                            ContentUnavailableView("暂无歌曲", systemImage: "music.note")
+                                .padding(.top, 80)
+                        } else {
+                            ContentUnavailableView.search(text: query)
+                        }
                     } else {
                         ForEach(rows.indices, id: \.self) { idx in
                             let track = rows[idx]
                             HStack(spacing: 6) {
-                            if selecting { Image(systemName: selected.contains(track.id) ? "checkmark.circle.fill" : "circle") }
+                            if selecting {
+                                Button {
+                                    toggleSelection(track)
+                                } label: {
+                                    Image(systemName: selected.contains(track.id) ? "checkmark.circle.fill" : "circle")
+                                        .enjoyButtonTarget()
+                                }
+                                .accessibilityLabel(selected.contains(track.id) ? "取消选择" : "选择")
+                            }
                             TrackRowView(
                                 track: track,
                                 showDuration: showDuration,
                                 onTap: {
                                     if selecting {
-                                        if !selected.insert(track.id).inserted { selected.remove(track.id) }
+                                        toggleSelection(track)
                                     } else { player.play(tracks: rows, startIndex: idx, openPlayer: true) }
                                 },
                                 onAddToPlaylist: onAddToPlaylist,
@@ -485,8 +493,55 @@ struct TrackCollectionListView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        #if !targetEnvironment(macCatalyst)
+        .modifier(CollectionSearch(enabled: tracks.count > 6, query: $query))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if selecting {
+                    Button("完成") { selecting = false; selected.removeAll() }
+                } else if tracks.count > 1 {
+                    Menu {
+                        Button("多选", systemImage: "checkmark.circle") { selecting = true }
+                        Picker("排序", selection: $sort) {
+                            Text("默认顺序").tag(0)
+                            Text("按歌名").tag(1)
+                            Text("按歌手").tag(2)
+                            Text("按专辑").tag(3)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("排序与多选")
+                }
+            }
+        }
+        .onChange(of: tracks.count) { _, count in
+            if count <= 6 { query = "" }
+            if count < 2 { selecting = false; selected.removeAll() }
+        }
+        #endif
+    }
+
+    private func toggleSelection(_ track: Track) {
+        if !selected.insert(track.id).inserted { selected.remove(track.id) }
     }
 }
+
+#if !targetEnvironment(macCatalyst)
+private struct CollectionSearch: ViewModifier {
+    let enabled: Bool
+    @Binding var query: String
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
+                               prompt: "歌曲、歌手或专辑")
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 private struct PlaylistsDirectoryView: View {
     @Environment(AccountStore.self) private var account
@@ -863,7 +918,7 @@ private struct RuleDirectory: View {
                                     Spacer()
                                     Text("\(rows.count) 首").foregroundStyle(.secondary)
                                 }.frame(minHeight: 45).contentShape(Rectangle())
-                            }.buttonStyle(EnjoyPressStyle())
+                            }.buttonStyle(EnjoyPressStyle()).disabled(rows.isEmpty)
                             Menu {
                                 Button("编辑规则") { editing = rule }
                                 Button("删除规则", role: .destructive) {

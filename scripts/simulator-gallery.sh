@@ -36,15 +36,23 @@ seed("Views/MainTabView.swift", "self.initialHome = initialHome", """self.initia
             _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.artist(source: "demo", id: "0", title: "林夏")]))
         } else if screen.hasPrefix("playlist") {
             _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.playlist(source: "demo", id: "0", title: "山海之间")]))
+        } else if screen.hasPrefix("album-single") {
+            _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.album(source: "demo", id: "single", title: GalleryProtocol.single.name)]))
         } else if screen.hasPrefix("album") {
             _homeRoutes = State(initialValue: NavigationPath([CollectionRoute.album(source: "demo", id: "0", title: "风停以前")]))
         }""")
 seed("Views/LibraryView.swift", "struct LibraryView: View {", """struct LibraryView: View {
     @State private var previewReport = false
+    @State private var previewFavorites = false
 """)
 seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)', """        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $previewReport) { ListeningReportView() }
-        .task { previewReport = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.hasPrefix("report") == true }""")
+        .navigationDestination(isPresented: $previewFavorites) { libraryPage(.favorites) }
+        .task {
+            let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+            previewReport = screen.hasPrefix("report")
+            previewFavorites = ["library-single", "library-favorites"].contains(screen)
+        }""")
 seed("Views/ExploreView.swift", '@State private var query = ""', '''@State private var query = { () -> String in
         let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
         if scene == "search-dark" { return "林夏" }
@@ -75,6 +83,10 @@ seed("Views/LoginView.swift", ".sheet(isPresented: $showServerSettings)", """.ta
         .sheet(isPresented: $showServerSettings)""")
 seed("Components/TrackRowView.swift", ".accessibilityLabel(\"更多操作\")", """.accessibilityLabel("更多操作")
             .task {
+                if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "album-single-options",
+                   track.trackId == "single" {
+                    showingOptions = true
+                }
                 if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "recommend-options",
                    recommendation, track.trackId == "1", track.title == "红色日记" {
                     showingOptions = true
@@ -179,7 +191,8 @@ if [[ "$#" == 0 ]]; then
     swiftc -swift-version 6 EnjoyMusic/Core/Models.swift ../../scripts/LyricTimelineTests.swift -o lyric-tests
     ./lyric-tests
     set -- library-light library library-empty library-large explore settings settings-dark home home-wide recommend recommend-large recommend-wide \
-        artist-tracks artist-footer album classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
+        artist-tracks artist-footer album album-dark album-single album-single-options album-single-large playlist library-single library-favorites \
+        classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
         launch launch-dark login login-dark
 fi
 for screen in "$@"; do

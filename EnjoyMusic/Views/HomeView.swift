@@ -248,11 +248,13 @@ struct HomeView: View {
             HStack {
                 ShelfHeading(title: "最近播放")
                 Spacer()
-                NavigationLink {
-                    TrackCollectionListView(title: "最近播放", tracks: recent, showDuration: false,
-                                            onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
-                } label: { SeeAllLabel() }
-                .buttonStyle(EnjoyPressStyle(compact: true))
+                if recent.count > 3 {
+                    NavigationLink {
+                        TrackCollectionListView(title: "最近播放", tracks: recent, showDuration: false,
+                                                onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                    } label: { SeeAllLabel() }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
+                }
             }.padding(.horizontal, EnjoyLayout.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {

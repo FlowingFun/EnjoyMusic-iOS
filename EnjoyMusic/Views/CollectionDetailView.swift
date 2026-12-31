@@ -85,7 +85,8 @@ struct CollectionDetailView: View {
     }
 
     @State private var hotArtistTracks: [Track] = []
-    @State private var albumMinutes = 0
+    @State private var albumDuration: Int64 = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func rankedTracks(_ page: CatalogPage) -> [Track] {
         if let hotIds = page.hotTrackIds, !hotIds.isEmpty {
@@ -125,6 +126,9 @@ struct CollectionDetailView: View {
                 detail
             }
         }
+        #if !targetEnvironment(macCatalyst)
+        .environment(\.displayedCollection, route)
+        #endif
         .task(id: heroImageURL) {
             guard usesArtworkHeader, let url = heroImageURL else {
                 decodedHeroImage = nil
@@ -239,7 +243,7 @@ struct CollectionDetailView: View {
         .sheet(isPresented: $showDescription) {
             FrostedPanel(title: displayTitle.isEmpty ? "简介" : displayTitle,
                          cover: decodedHeroImage, coverURL: heroImageURL ?? avatarFallbackURL) {
-                Text(descriptionText)
+                Text(page?.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
                     .font(EnjoyType.row)
                     .lineSpacing(6)
                     .padding(.horizontal, 4)
@@ -267,11 +271,18 @@ struct CollectionDetailView: View {
                     LinearGradient(colors: [paper.opacity(0.68), paper, paper], startPoint: .top, endPoint: .bottom)
                     #else
                     let portrait = route.kind == "artist"
-                    LinearGradient(stops: [
-                        .init(color: paper.opacity(0.06), location: 0.18),
-                        .init(color: paper.opacity(portrait ? 0.76 : 0.35), location: 0.43),
-                        .init(color: paper.opacity(portrait ? 1 : 0.93), location: 0.69)
-                    ], startPoint: .top, endPoint: .bottom)
+                    if route.kind == "album" {
+                        LinearGradient(stops: [
+                            .init(color: paper.opacity(0.70), location: 0),
+                            .init(color: paper, location: 0.46)
+                        ], startPoint: .top, endPoint: .bottom)
+                    } else {
+                        LinearGradient(stops: [
+                            .init(color: paper.opacity(0.06), location: 0.18),
+                            .init(color: paper.opacity(portrait ? 0.76 : 0.35), location: 0.43),
+                            .init(color: paper.opacity(portrait ? 1 : 0.93), location: 0.69)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
                     #endif
                 }
         } else {
@@ -285,14 +296,18 @@ struct CollectionDetailView: View {
         VStack(spacing: 16) {
             if usesArtworkHeader {
                 collectionArtwork(fullWidth: fullWidth, height: posterHeight)
-                collectionHeading(nil)
-                    .padding(.top, route.kind == "artist" ? 0 : 4)
-                HStack(spacing: 20) {
-                    Circle().frame(width: 48, height: 48)
-                    Circle().frame(width: 68, height: 68)
-                    Circle().frame(width: 48, height: 48)
+                if route.kind == "album" {
+                    albumDetails(nil)
+                } else {
+                    collectionHeading(nil)
+                        .padding(.top, route.kind == "artist" ? 0 : 4)
+                    HStack(spacing: 20) {
+                        Circle().frame(width: 48, height: 48)
+                        Circle().frame(width: 68, height: 68)
+                        Circle().frame(width: 48, height: 48)
+                    }
+                    .foregroundStyle(Color.primary.opacity(0.075))
                 }
-                .foregroundStyle(Color.primary.opacity(0.075))
             } else {
                 CoverPlaceholder().frame(width: fullWidth, height: safeTop + 130)
             }
@@ -454,7 +469,7 @@ struct CollectionDetailView: View {
                     .font(EnjoyType.section)
                     .foregroundStyle(Color.primary)
                 Spacer()
-                if page.tracks.count > 0 {
+                if page.tracks.count > 4 || page.tracks.count > hotArtistTracks.count {
                     NavigationLink(value: ArtistListRoute(artist: route, mode: .allSongs, page: page)) {
                         SeeAllLabel()
                     }
@@ -529,8 +544,9 @@ struct CollectionDetailView: View {
 
     @ViewBuilder
     private func recordTracks(_ page: CatalogPage, album: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if !page.tracks.isEmpty {
+        VStack(alignment: .leading, spacing: album ? 6 : 16) {
+            #if targetEnvironment(macCatalyst)
+            if page.tracks.count > 1 {
                 NavigationLink {
                     TrackCollectionListView(title: page.name, tracks: page.tracks, showDuration: true,
                         onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
@@ -538,23 +554,41 @@ struct CollectionDetailView: View {
                     Label("搜索与批量整理", systemImage: "text.magnifyingglass").font(.subheadline).frame(minHeight: 45)
                 }.buttonStyle(EnjoyPressStyle()).padding(.horizontal, EnjoyLayout.margin)
             }
+            #endif
             if owned != nil, page.tracks.isEmpty {
                 ContentUnavailableView("歌单为空", systemImage: "music.note",
                                        description: Text("在任意歌曲的更多菜单中选择「加入歌单」"))
             } else {
-                verticalTrackList(tracks: page.tracks, numbered: album, showCover: !album, onDark: isImmersive)
-            }
-
-            if album {
-                VStack(alignment: .leading, spacing: 3) {
-                    if let date = page.releaseDate, !date.isEmpty { Text(date) }
-                    Text("\(page.tracks.count) 首歌曲 · 约 \(albumMinutes) 分钟")
+                if album {
+                    Divider().padding(.horizontal, EnjoyLayout.margin)
                 }
-                .font(EnjoyType.metadata)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, EnjoyLayout.margin)
-                .padding(.top, 4)
+                if page.tracks.isEmpty {
+                    Text("暂无可播放的歌曲")
+                        .font(EnjoyType.metadata).foregroundStyle(.secondary)
+                        .padding(.horizontal, EnjoyLayout.margin)
+                } else {
+                    verticalTrackList(tracks: page.tracks, numbered: album && page.tracks.count > 1,
+                                      showCover: !album, onDark: isImmersive)
+                }
             }
+            #if !targetEnvironment(macCatalyst)
+            if album && hasDescription(page) {
+                DisclosureGroup("专辑简介") {
+                    Text(page.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+                        .font(EnjoyType.row).lineSpacing(5).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                }
+                .font(EnjoyType.title)
+                .tint(EnjoyTheme.secondaryInk(colorScheme))
+                .padding(.horizontal, EnjoyLayout.margin)
+                .frame(minHeight: EnjoyLayout.buttonSide)
+            }
+            #else
+            if album {
+                Text(albumMetadata(page)).font(EnjoyType.metadata).foregroundStyle(.secondary)
+                    .padding(.horizontal, EnjoyLayout.margin)
+            }
+            #endif
         }
     }
 
@@ -571,7 +605,7 @@ struct CollectionDetailView: View {
                         Text(date).font(.caption).foregroundStyle(.secondary)
                     }
                     HStack(spacing: 10) {
-                        playCircleButton(onDark: colorScheme == .dark)
+                        if !page.tracks.isEmpty { playCircleButton(onDark: colorScheme == .dark) }
                         if hasDescription(page) {
                             aboutCircleButton(onDark: colorScheme == .dark)
                         }
@@ -588,7 +622,7 @@ struct CollectionDetailView: View {
     // MARK: - Collection artwork
 
     private func sleeveSide(_ width: CGFloat) -> CGFloat {
-        route.kind == "album" ? min(width * 0.61, 288) : min(width * 0.53, 252)
+        route.kind == "album" ? min(width * 0.53, 232) : min(width * 0.53, 252)
     }
 
     @ViewBuilder private var posterPixels: some View {
@@ -614,27 +648,18 @@ struct CollectionDetailView: View {
                         .clipShape(EnjoyLayout.posterShape)
                         .overlay(alignment: .top) { PosterStatusContrast().frame(height: 74) }
                 } else if route.kind == "album" {
-                    recordSleeve(side: side)
+                    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    Color.clear.frame(width: side, height: side)
+                        .overlay { posterPixels }
+                        .clipShape(shape)
+                        .overlay(shape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5))
+                        .shadow(color: .black.opacity(0.14), radius: 12, y: 6)
                 } else {
                     playlistSleeves(side: side)
                 }
             }
             .posterZoom(enabled: true)
             .accessibilityHidden(true)
-    }
-
-    private func recordSleeve(side: CGFloat) -> some View {
-        ZStack {
-            VinylDisc()
-                .frame(width: side * 0.94, height: side * 0.94)
-                .offset(x: side * 0.29)
-            Color.clear.frame(width: side, height: side)
-                .overlay { posterPixels }
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
-        }
-        .offset(x: -side * 0.13)
-        .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
     }
 
     private var companionCovers: [URL] {
@@ -768,18 +793,122 @@ struct CollectionDetailView: View {
         #else
         VStack(spacing: 16) {
             collectionArtwork(fullWidth: fullWidth, height: posterHeight)
-            collectionHeading(page)
-                .padding(.top, route.kind == "artist" ? 0 : 4)
-
-            collectionButtons(page)
+            if route.kind == "album" {
+                albumDetails(page)
+            } else {
+                collectionHeading(page)
+                    .padding(.top, route.kind == "artist" ? 0 : 4)
+                collectionButtons(page)
+            }
         }
         #endif
     }
 
+    private func albumMetadata(_ page: CatalogPage) -> String {
+        var parts: [String] = []
+        if let date = page.releaseDate?.trimmingCharacters(in: .whitespacesAndNewlines), !date.isEmpty {
+            parts.append(date)
+        }
+        if page.tracks.count > 1 {
+            parts.append("\(page.tracks.count) 首")
+            if albumDuration > 0 {
+                let seconds = albumDuration / 1000
+                parts.append(seconds < 60 ? "\(seconds) 秒" : "\(max(1, (seconds + 30) / 60)) 分钟")
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func albumDetails(_ page: CatalogPage?) -> some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 5) {
+                Text(displayTitle)
+                    .font(.title2.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let page {
+                    if let artists = page.artists, !artists.isEmpty {
+                        albumArtists(artists, source: page.source)
+                    }
+                    let metadata = albumMetadata(page)
+                    if !metadata.isEmpty {
+                        Text(metadata).font(EnjoyType.metadata)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                    }
+                } else {
+                    Text("歌手与发行日期").redacted(reason: .placeholder).accessibilityHidden(true)
+                }
+            }
+            .multilineTextAlignment(.center)
+            if let page {
+                albumButtons(page)
+            } else {
+                Capsule().fill(.primary.opacity(0.06)).frame(height: 48).accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: 480)
+        .padding(.horizontal, EnjoyLayout.margin)
+        .frame(maxWidth: .infinity)
+    }
+
+    // Use inline links so a long list of credits can wrap naturally.
+    private func albumArtists(_ artists: [ArtistRef], source: String) -> some View {
+        var credits = AttributedString()
+        for (index, artist) in artists.enumerated() where !artist.name.isEmpty {
+            if !credits.characters.isEmpty { credits += AttributedString(" / ") }
+            var name = AttributedString(artist.name)
+            if let id = artist.id, !id.isEmpty {
+                name.link = URL(string: "enjoy-artist://credit/\(index)")
+            }
+            credits += name
+        }
+        return Text(credits).font(.body)
+            .tint(EnjoyTheme.ink(colorScheme))
+            .environment(\.openURL, OpenURLAction { url in
+                guard url.scheme == "enjoy-artist", let index = Int(url.lastPathComponent),
+                      artists.indices.contains(index), let id = artists[index].id else { return .discarded }
+                onOpenCollection(.artist(source: source, id: id, title: artists[index].name))
+                return .handled
+            })
+    }
+
+    private func albumButtons(_ page: CatalogPage) -> some View {
+        let ink = EnjoyTheme.ink(colorScheme)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10))
+                                                  : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if !page.tracks.isEmpty {
+                Button {
+                    player.play(tracks: page.tracks, startIndex: 0, openPlayer: true)
+                } label: {
+                    Label("播放", systemImage: "play.fill")
+                        .foregroundStyle(EnjoyTheme.pageBase(for: colorScheme))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(ink, in: Capsule())
+                }
+            }
+            Button {
+                toggleSaved(page)
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: isSaved ? "heart.fill" : "heart")
+                        .foregroundStyle(isSaved ? EnjoyTheme.favoriteRed : ink)
+                    Text(isSaved ? "已收藏" : "收藏")
+                }
+                .foregroundStyle(ink)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(EnjoyTheme.raised(for: colorScheme), in: Capsule())
+            }
+            .accessibilityLabel(isSaved ? "取消收藏专辑" : "收藏专辑")
+        }
+        .font(.body.weight(.medium))
+        .buttonStyle(EnjoyPressStyle(compact: true))
+    }
+
     private func collectionButtons(_ page: CatalogPage) -> some View {
         HStack(spacing: 20) {
-            aboutCircleButton(onDark: isImmersive)
-            playCircleButton(onDark: isImmersive)
+            if hasDescription(page) { aboutCircleButton(onDark: isImmersive) }
+            if !primaryPlayTracks.isEmpty { playCircleButton(onDark: isImmersive) }
             if owned != nil {
                 Button {
                     showManagement = true
@@ -799,19 +928,9 @@ struct CollectionDetailView: View {
 
     // MARK: - Shared Action Buttons & Lists
 
-    private var descriptionText: String {
-        guard let page else { return route.initialTitle }
-        if hasDescription(page), let description = page.description { return description }
-        let duration = page.tracks.reduce(Int64(0)) { $0 + max(0, $1.durationMs) }
-        var lines = [page.artists?.map(\.name).joined(separator: " / "), page.releaseDate]
-            .compactMap { $0 }.filter { !$0.isEmpty }
-        lines.append("共 \(page.trackCount ?? page.tracks.count) 首歌曲")
-        if duration > 0 { lines.append("总时长约 \(max(1, duration / 60000)) 分钟") }
-        return lines.joined(separator: "\n")
-    }
-
     private func hasDescription(_ page: CatalogPage) -> Bool {
-        !(page.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard let detail = page.description?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+        return !detail.isEmpty && detail != page.name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func aboutCircleButton(onDark: Bool) -> some View {
@@ -843,17 +962,21 @@ struct CollectionDetailView: View {
         .accessibilityLabel("播放")
     }
 
+    private func toggleSaved(_ page: CatalogPage) {
+        let item = SavedCollection(
+            kind: route.kind,
+            source: page.source,
+            id: page.id,
+            name: page.name,
+            coverUrl: page.coverUrl,
+            artist: page.artists?.map(\.name).joined(separator: " / ")
+        )
+        Task { await account.toggleSavedCollection(item) }
+    }
+
     private func favoriteCircleButton(page: CatalogPage, onDark: Bool) -> some View {
         Button {
-            let item = SavedCollection(
-                kind: route.kind,
-                source: page.source,
-                id: page.id,
-                name: page.name,
-                coverUrl: page.coverUrl,
-                artist: page.artists?.map(\.name).joined(separator: " / ")
-            )
-            Task { await account.toggleSavedCollection(item) }
+            toggleSaved(page)
         } label: {
             FavoriteHeart(isSaved: isSaved, ink: onDark ? .white : .primary)
                 .mediaDisc(48)
@@ -925,7 +1048,8 @@ struct CollectionDetailView: View {
         if route.kind == "artist" { hotArtistTracks = rankedTracks(loaded) }
         remotePage = loaded
         if route.kind == "album" {
-            albumMinutes = Int(loaded.tracks.reduce(Int64(0)) { $0 + max(0, $1.durationMs) } / 60000)
+            albumDuration = loaded.tracks.allSatisfy { $0.durationMs > 0 }
+                ? loaded.tracks.reduce(Int64(0)) { $0 + $1.durationMs } : 0
         }
     }
 
@@ -1071,49 +1195,21 @@ private struct ArtistConnections: View {
 
     var body: some View {
         let people = collaborators
-        let releases = (page.albums ?? []).filter { ($0.releaseDate ?? "").count >= 4 }
-            .sorted { ($0.releaseDate ?? "") < ($1.releaseDate ?? "") }
-        VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
-            if releases.count > 1 {
-                DisclosureGroup {
-                    ForEach(releases) { album in
-                        Button {
-                            open(.album(source: album.source ?? page.source, id: album.id,
-                                        title: album.name, cover: album.coverUrl))
-                        } label: {
-                            HStack(spacing: 16) {
-                                Text(String((album.releaseDate ?? "").prefix(4)))
-                                    .font(EnjoyType.metadata.monospacedDigit()).foregroundStyle(.secondary)
-                                Text(album.name).font(EnjoyType.row).lineLimit(2)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(EnjoyPressStyle())
+        if !people.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    ShelfHeading(title: "合作歌手")
+                    Spacer()
+                    if people.count > columns {
+                        Button(expanded ? "收起" : "查看更多") { expanded.toggle() }
+                            .font(EnjoyType.caption)
+                            .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                            .frame(minHeight: EnjoyLayout.buttonSide)
+                            .buttonStyle(EnjoyPressStyle(compact: true))
                     }
-                } label: {
-                    Text("发行时间线").font(EnjoyType.row)
-                        .frame(minHeight: EnjoyLayout.buttonSide)
                 }
-                .tint(EnjoyTheme.secondaryInk(scheme))
-                .foregroundStyle(EnjoyTheme.ink(scheme))
-            }
-            if !people.isEmpty {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        ShelfHeading(title: "合作歌手")
-                        Spacer()
-                        if people.count > columns {
-                            Button(expanded ? "收起" : "查看更多") { expanded.toggle() }
-                                .font(EnjoyType.caption)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-                                .frame(minHeight: EnjoyLayout.buttonSide)
-                                .buttonStyle(EnjoyPressStyle(compact: true))
-                        }
-                    }
-                    ArtistPortraitGrid(artists: people, all: expanded, fetchProfiles: true,
-                                       columnCount: $columns, open: open)
-                }
+                ArtistPortraitGrid(artists: people, all: expanded, fetchProfiles: true,
+                                   columnCount: $columns, open: open)
             }
         }
     }

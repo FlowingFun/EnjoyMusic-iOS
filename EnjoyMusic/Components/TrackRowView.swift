@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var displayedCollection: CollectionRoute? = nil
+}
+
 struct TrackRowView: View {
     #if targetEnvironment(macCatalyst)
     static let recommendationSide: CGFloat = 46
@@ -57,6 +61,9 @@ struct TrackRowView: View {
                         .frame(width: 26, alignment: .center)
                     }
 
+                    if !showCover && indexNumber == nil && isCurrent && (player.isPlaying || player.isLoading) {
+                        AudioWaveView(color: primaryColor, height: 14).frame(width: 20)
+                    }
                     if showCover {
                         let side: CGFloat = recommendation ? Self.recommendationSide : EnjoyLayout.coverSide
                         ZStack {
@@ -172,11 +179,17 @@ struct TrackRowView: View {
 /// Both browsing and queue sheets operate on the selected song, which may
 /// be different from the song currently playing.
 struct TrackLibraryActions: View {
+    @Environment(\.displayedCollection) private var displayedCollection
     @Environment(AccountStore.self) private var account
     let track: Track
     let onAddToPlaylist: ((Track) -> Void)?
     let onOpenCollection: ((CollectionRoute) -> Void)?
     let perform: (@escaping () -> Void) -> Void
+
+    private func alreadyViewing(_ kind: String, _ id: String) -> Bool {
+        displayedCollection?.kind == kind && displayedCollection?.source == track.catalogSource
+            && displayedCollection?.id == id
+    }
 
     var body: some View {
         let favorite = account.isFavorite(track)
@@ -187,7 +200,7 @@ struct TrackLibraryActions: View {
             TrackActionRow("加入歌单", icon: "text.badge.plus") { perform { onAddToPlaylist(track) } }
         }
         if let onOpenCollection {
-            if let albumId = track.resolvedAlbumId {
+            if let albumId = track.resolvedAlbumId, !alreadyViewing("album", albumId) {
                 TrackActionRow("查看专辑", icon: "square.stack", detail: track.album) {
                     perform {
                         onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album,
@@ -196,7 +209,7 @@ struct TrackLibraryActions: View {
                 }
             }
             ForEach(track.resolvedArtists, id: \.self) { artist in
-                if let id = artist.id, !id.isEmpty {
+                if let id = artist.id, !id.isEmpty, !alreadyViewing("artist", id) {
                     TrackActionRow("查看歌手", icon: "person", detail: artist.name) {
                         perform { onOpenCollection(.artist(source: track.catalogSource, id: id, title: artist.name)) }
                     }

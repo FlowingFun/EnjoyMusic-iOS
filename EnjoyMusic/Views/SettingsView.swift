@@ -378,7 +378,9 @@ struct SettingsView: View {
             }
             settingsRow("音质与歌词", icon: "hifispeaker", value: player.networkLabel) { panel = .sound }
             settingsRow("均衡器", icon: "slider.horizontal.3", value: player.tone.label) { panel = .equalizer }
-            settingsRow("播放诊断", icon: "waveform.path.ecg", value: "") { panel = .diagnostics }
+            if !player.diagnostics.isEmpty {
+                settingsRow("播放诊断", icon: "waveform.path.ecg", value: "") { panel = .diagnostics }
+            }
             settingsRow("歌曲衔接", icon: "waveform", value: player.transition == .blend ? "交叉淡化" : player.transition.rawValue) { panel = .transition }
             #if !targetEnvironment(macCatalyst)
             settingsRow("播放页歌词", icon: "quote.bubble", value: lyricLabel(previewLines)) { panel = .lyrics }

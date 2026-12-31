@@ -122,7 +122,7 @@ struct SimulatorGallery: App {
         }
         player.stageArtwork = player.currentCoverImage
         if screen.hasPrefix("library") && screen != "library-empty" {
-            account.favorites = GalleryProtocol.tracks
+            account.favorites = screen == "library-single" ? [GalleryProtocol.tracks[1]] : GalleryProtocol.tracks
             account.library.playlists = [UserPlaylist(id: "list", name: "山海之间", tracks: account.recent)]
             account.library.collections = ["artist", "album", "artist", "playlist"].enumerated().map { i, kind in
                 SavedCollection(kind: kind, source: "demo", id: String(i), name: "林夏",
@@ -264,6 +264,17 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     }()
 
     static let album = page(name: "风停以前", index: 0, songs: tracks)
+    static let single: CatalogPage = {
+        let title = "沿着海岸走到日落以后 · 现场 第 3 期"
+        let credits = [ArtistRef(id: "0", name: "林夏"), ArtistRef(id: "1", name: "苏泽")]
+        let song = Track(source: "demo", trackId: "single", title: "落日以后 (Live)", artist: "林夏 / 苏泽",
+                         artists: credits, album: title, albumId: "single", coverUrl: "https://gallery.invalid/2",
+                         coverUrlLarge: nil, durationMs: 291000, rank: nil, catalog: nil)
+        return CatalogPage(source: "demo", id: "single", name: title, coverUrl: song.coverUrl, bannerUrl: nil,
+                           releaseDate: "2026-05-20", description: nil, artists: credits, tracks: [song],
+                           hotTrackIds: nil, albums: nil, albumsFailed: nil, trackCount: 1,
+                           coverStyle: nil, portraitReviewed: nil)
+    }()
     // Keep more entries than the discovery preview to exercise its cutoff.
     static let charts: ChartsResponse = {
         let extra = ["回声", "夜航", "六月来信", "蓝色海岸", "远行", "晴天以后"].enumerated().map { i, title in
@@ -336,6 +347,9 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
             type = "application/json"
         case "/api/catalog/playlist/demo/0":
             data = try! JSONEncoder().encode(Self.page(name: "山海之间", index: 2, songs: Self.tracks))
+            type = "application/json"
+        case "/api/catalog/album/demo/single":
+            data = try! JSONEncoder().encode(Self.single)
             type = "application/json"
         case "/api/catalog/album/demo/0":
             data = try! JSONEncoder().encode(Self.album)
