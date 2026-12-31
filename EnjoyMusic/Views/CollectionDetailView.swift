@@ -86,7 +86,6 @@ struct CollectionDetailView: View {
 
     @State private var hotArtistTracks: [Track] = []
     @State private var albumDuration: Int64 = 0
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func rankedTracks(_ page: CatalogPage) -> [Track] {
         if let hotIds = page.hotTrackIds, !hotIds.isEmpty {
@@ -243,11 +242,16 @@ struct CollectionDetailView: View {
         .sheet(isPresented: $showDescription) {
             FrostedPanel(title: displayTitle.isEmpty ? "简介" : displayTitle,
                          cover: decodedHeroImage, coverURL: heroImageURL ?? avatarFallbackURL) {
-                Text(page?.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-                    .font(EnjoyType.row)
-                    .lineSpacing(6)
-                    .padding(.horizontal, 4)
-                    .textSelection(.enabled)
+                if let page {
+                    if route.kind == "album" {
+                        albumInformation(page)
+                    }
+                    if hasDescription(page) {
+                        Text(page.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+                            .font(EnjoyType.row).lineSpacing(6).padding(.horizontal, 4)
+                            .textSelection(.enabled)
+                    }
+                }
             }
         }
         .task {
@@ -306,13 +310,14 @@ struct CollectionDetailView: View {
                 } else {
                     collectionHeading(nil)
                         .padding(.top, route.kind == "artist" ? 0 : 4)
-                    HStack(spacing: 20) {
-                        Circle().frame(width: 48, height: 48)
-                        Circle().frame(width: 68, height: 68)
-                        Circle().frame(width: 48, height: 48)
-                    }
-                    .foregroundStyle(Color.primary.opacity(0.075))
                 }
+                HStack(spacing: 20) {
+                    Circle().frame(width: 48, height: 48)
+                    Circle().frame(width: 68, height: 68)
+                    Circle().frame(width: 48, height: 48)
+                }
+                .foregroundStyle(Color.primary.opacity(0.075))
+                .accessibilityHidden(true)
             } else {
                 CoverPlaceholder().frame(width: fullWidth, height: safeTop + 130)
             }
@@ -549,7 +554,7 @@ struct CollectionDetailView: View {
 
     @ViewBuilder
     private func recordTracks(_ page: CatalogPage, album: Bool) -> some View {
-        VStack(alignment: .leading, spacing: album ? 6 : 16) {
+        VStack(alignment: .leading, spacing: 16) {
             #if targetEnvironment(macCatalyst)
             if page.tracks.count > 1 {
                 NavigationLink {
@@ -564,9 +569,6 @@ struct CollectionDetailView: View {
                 ContentUnavailableView("歌单为空", systemImage: "music.note",
                                        description: Text("在任意歌曲的更多菜单中选择「加入歌单」"))
             } else {
-                if album {
-                    Divider().padding(.horizontal, EnjoyLayout.margin)
-                }
                 if page.tracks.isEmpty {
                     Text("暂无可播放的歌曲")
                         .font(EnjoyType.metadata).foregroundStyle(.secondary)
@@ -576,19 +578,7 @@ struct CollectionDetailView: View {
                                       showCover: !album, onDark: isImmersive)
                 }
             }
-            #if !targetEnvironment(macCatalyst)
-            if album && hasDescription(page) {
-                DisclosureGroup("专辑简介") {
-                    Text(page.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-                        .font(EnjoyType.row).lineSpacing(5).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-                }
-                .font(EnjoyType.title)
-                .tint(EnjoyTheme.secondaryInk(colorScheme))
-                .padding(.horizontal, EnjoyLayout.margin)
-                .frame(minHeight: EnjoyLayout.buttonSide)
-            }
-            #else
+            #if targetEnvironment(macCatalyst)
             if album {
                 Text(albumMetadata(page)).font(EnjoyType.metadata).foregroundStyle(.secondary)
                     .padding(.horizontal, EnjoyLayout.margin)
@@ -845,11 +835,7 @@ struct CollectionDetailView: View {
                 }
             }
             .multilineTextAlignment(.center)
-            if let page {
-                albumButtons(page)
-            } else {
-                Capsule().fill(.primary.opacity(0.06)).frame(height: 48).accessibilityHidden(true)
-            }
+            if let page { collectionButtons(page) }
         }
         .frame(maxWidth: 480)
         .padding(.horizontal, EnjoyLayout.margin)
@@ -877,42 +863,33 @@ struct CollectionDetailView: View {
             })
     }
 
-    private func albumButtons(_ page: CatalogPage) -> some View {
-        let ink = EnjoyTheme.ink(colorScheme)
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10))
-                                                  : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
+    private func albumInformation(_ page: CatalogPage) -> some View {
+        let credits = (page.artists ?? []).map(\.name).filter { !$0.isEmpty }
+        return VStack(alignment: .leading, spacing: 14) {
+            if !credits.isEmpty {
+                LabeledContent("歌手", value: credits.joined(separator: " / "))
+            }
+            if let date = page.releaseDate, !date.isEmpty {
+                LabeledContent("发行日期", value: date)
+            }
             if !page.tracks.isEmpty {
-                Button {
-                    player.play(tracks: page.tracks, startIndex: 0, openPlayer: true)
-                } label: {
-                    Label("播放", systemImage: "play.fill")
-                        .foregroundStyle(EnjoyTheme.pageBase(for: colorScheme))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(ink, in: Capsule())
-                }
+                LabeledContent("曲目", value: "\(page.tracks.count) 首")
             }
-            Button {
-                toggleSaved(page)
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: isSaved ? "heart.fill" : "heart")
-                        .foregroundStyle(isSaved ? EnjoyTheme.favoriteRed : ink)
-                    Text(isSaved ? "已收藏" : "收藏")
-                }
-                .foregroundStyle(ink)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(EnjoyTheme.raised(for: colorScheme), in: Capsule())
+            if albumDuration > 0 {
+                LabeledContent("总时长", value: Track.formatTime(ms: albumDuration))
             }
-            .accessibilityLabel(isSaved ? "取消收藏专辑" : "收藏专辑")
         }
-        .font(.body.weight(.medium))
-        .buttonStyle(EnjoyPressStyle(compact: true))
+        .font(EnjoyType.row)
+        .textSelection(.enabled)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 8)
     }
 
     private func collectionButtons(_ page: CatalogPage) -> some View {
         HStack(spacing: 20) {
-            if hasDescription(page) { aboutCircleButton(onDark: isImmersive) }
+            let hasAlbumInfo = route.kind == "album" && (!page.tracks.isEmpty || !(page.artists ?? []).isEmpty
+                                                       || !(page.releaseDate ?? "").isEmpty)
+            if hasAlbumInfo || hasDescription(page) { aboutCircleButton(onDark: isImmersive) }
             if !primaryPlayTracks.isEmpty { playCircleButton(onDark: isImmersive) }
             if owned != nil {
                 Button {
@@ -948,7 +925,7 @@ struct CollectionDetailView: View {
                 .mediaDisc(48)
         }
         .buttonStyle(EnjoyPressStyle(compact: true, hasGlass: true))
-        .accessibilityLabel("查看简介")
+        .accessibilityLabel(route.kind == "album" ? "查看专辑信息" : "查看简介")
     }
 
     private func playCircleButton(onDark: Bool) -> some View {

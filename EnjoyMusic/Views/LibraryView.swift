@@ -343,10 +343,8 @@ struct LibraryView: View {
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         return layout {
             libraryLink(.smart, "智能歌单", icon: "wand.and.stars")
-            if !stacked { Divider().frame(height: 28) }
             libraryLink(.offline, "离线音乐", icon: "arrow.down.circle")
                 .accessibilityValue(player.savingID == nil ? "\(player.downloads.count) 首" : "下载中")
-            if !stacked { Divider().frame(height: 28) }
             libraryLink(.report, "听歌统计", icon: "waveform")
         }
         .contentSurface(colorScheme, radius: 15)

@@ -26,6 +26,10 @@ seed("Views/CollectionDetailView.swift", "// Top scroll tracker", """if ProcessI
                         }""")
 seed("Views/CollectionDetailView.swift", "ArtistConnections(page: page, open: onOpenCollection)",
      "ArtistConnections(page: page, open: onOpenCollection).background(GalleryArtistScroll())")
+seed("Views/CollectionDetailView.swift", "        remotePage = loaded", """        remotePage = loaded
+        if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "album-info" {
+            showDescription = true
+        }""")
 seed("Core/AccountStore.swift", "private(set) var favorites:", "var favorites:")
 seed("Core/APIClient.swift", "config.waitsForConnectivity = true",
      "config.protocolClasses = [GalleryProtocol.self]")
@@ -192,7 +196,7 @@ if [[ "$#" == 0 ]]; then
     swiftc -swift-version 6 EnjoyMusic/Core/Models.swift ../../scripts/LyricTimelineTests.swift -o lyric-tests
     ./lyric-tests
     set -- library-light library library-empty library-large explore settings settings-dark home home-wide recommend recommend-large recommend-wide \
-        artist-tracks artist-footer album album-dark album-long album-single album-single-options album-single-large playlist library-single library-favorites library-long \
+        artist-tracks artist-footer album album-dark album-info album-long album-single album-single-options album-single-large playlist library-single library-favorites library-long \
         classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
         launch launch-dark login login-dark
 fi
