@@ -204,15 +204,18 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
               coverUrlLarge: nil, durationMs: 215000, rank: nil, catalog: nil)
     }
 
-    // A 2x2 sheet of original demo sleeves, only bundled in the disposable target.
-    static let artwork: [Data] = {
-        let atlas = UIImage(named: "Gallery")!.cgImage!
+    // Demo sleeves and fictional portraits are only bundled in the disposable target.
+    static let artwork = tiles("Gallery")
+    static let portraits = tiles("GalleryArtists")
+
+    private static func tiles(_ name: String) -> [Data] {
+        let atlas = UIImage(named: name)!.cgImage!
         let side = atlas.width / 2
         return (0..<4).map { index in
             let tile = CGRect(x: (index % 2) * side, y: (index / 2) * side, width: side, height: side)
             return UIImage(cgImage: atlas.cropping(to: tile)!).jpegData(compressionQuality: 0.95)!
         }
-    }()
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "gallery.invalid" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -317,6 +320,17 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         case "/api/charts":
             data = try! JSONEncoder().encode(Self.charts)
             type = "application/json"
+        case let path where path.hasPrefix("/api/artists/demo/") && path.hasSuffix("/profile"):
+            let id = url.deletingLastPathComponent().lastPathComponent
+            data = try! JSONEncoder().encode(["coverUrl": "https://gallery.invalid/portraits/\(id)"])
+            type = "application/json"
+        case let path where path.hasPrefix("/portraits/"):
+            guard let index = Int(url.lastPathComponent), (1...4).contains(index) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+                return
+            }
+            data = Self.portraits[index - 1]
+            type = "image/jpeg"
         case "/api/catalog/artist/demo/0":
             data = try! JSONEncoder().encode(Self.artistPage)
             type = "application/json"

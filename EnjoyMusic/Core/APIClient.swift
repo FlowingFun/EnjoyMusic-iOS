@@ -325,6 +325,15 @@ final class APIClient: @unchecked Sendable {
         try await send(path: "/api/charts", authenticated: false)
     }
 
+    func artistPortrait(source: String, id: String) async throws -> String? {
+        struct Profile: Decodable { let coverUrl: String? }
+        let segment = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        guard let source = source.addingPercentEncoding(withAllowedCharacters: segment),
+              let id = id.addingPercentEncoding(withAllowedCharacters: segment) else { throw APIError.invalidURL }
+        let profile: Profile = try await send(path: "/api/artists/\(source)/\(id)/profile", authenticated: false)
+        return profile.coverUrl
+    }
+
     func fetchCatalog(kind: String, source: String, id: String) async throws -> CatalogPage {
         let encSource = source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? source
         let encID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
@@ -421,6 +430,23 @@ actor CatalogCache {
     }
     private var pages: [Key: (page: CatalogPage, fetched: ContinuousClock.Instant)] = [:]
     private var pending: [Key: Task<CatalogPage, Error>] = [:]
+
+    private var portraits: [Key: (url: String, fetched: ContinuousClock.Instant)] = [:]
+
+    func portrait(for artist: SearchCollection) async -> String? {
+        let api = APIClient.shared
+        let key = Key(server: api.baseURL, kind: "artist", source: artist.source, id: artist.id)
+        if let cached = portraits[key], cached.fetched.duration(to: .now) < .seconds(600) {
+            return cached.url
+        }
+        guard !Task.isCancelled, let url = try? await api.artistPortrait(source: artist.source, id: artist.id),
+              !url.isEmpty, api.baseURL == key.server, !Task.isCancelled else { return nil }
+        if portraits.count >= 128, let oldest = portraits.min(by: { $0.value.fetched < $1.value.fetched }) {
+            portraits.removeValue(forKey: oldest.key)
+        }
+        portraits[key] = (url, .now)
+        return url
+    }
 
     func snapshot(for route: CollectionRoute) async -> CatalogPage? {
         let server = APIClient.shared.baseURL

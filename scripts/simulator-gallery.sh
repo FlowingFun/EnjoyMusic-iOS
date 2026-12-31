@@ -5,10 +5,12 @@ gallery="$PWD/build/gallery"
 mkdir -p "$gallery/screens"
 cp -R EnjoyMusic EnjoyMusic.xcodeproj "$gallery/"
 cp scripts/SimulatorGallery.swift "$gallery/EnjoyMusic/EnjoyMusicApp.swift"
-images="$gallery/EnjoyMusic/Assets.xcassets/Gallery.imageset"
-mkdir -p "$images"
-cp scripts/Gallery.jpg "$images/"
-echo '{"images":[{"filename":"Gallery.jpg","idiom":"universal","scale":"1x"}],"info":{"author":"xcode","version":1}}' > "$images/Contents.json"
+for asset in Gallery GalleryArtists; do
+    images="$gallery/EnjoyMusic/Assets.xcassets/$asset.imageset"
+    mkdir -p "$images"
+    cp "scripts/$asset.jpg" "$images/"
+    printf '{"images":[{"filename":"%s.jpg","idiom":"universal","scale":"1x"}],"info":{"author":"xcode","version":1}}\n' "$asset" > "$images/Contents.json"
+done
 cd "$gallery"
 # Only instrument the temporary simulator copy. Release builds never include fixtures.
 python3 - <<'GALLERY'

@@ -13,7 +13,6 @@ struct ExploreView: View {
     @State private var searchResult: CatalogSearchResponse?
     @State private var filter = 0
     @State private var artistColumns = 3
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var searchTask: Task<Void, Never>?
@@ -398,12 +397,6 @@ struct ExploreView: View {
     }
 
     private func artistResults(_ artists: [SearchCollection], all: Bool) -> some View {
-        let gap: CGFloat = 16
-        #if targetEnvironment(macCatalyst)
-        let minimum: CGFloat = 120
-        #else
-        let minimum: CGFloat = typeSize.isAccessibilitySize ? 136 : 92
-        #endif
         // A partial name still gets the first shelf. Keep an exact match at
         // its head without disturbing the ranking of the other artists.
         var ranked = artists
@@ -412,35 +405,13 @@ struct ExploreView: View {
             let match = ranked.remove(at: index)
             ranked.insert(match, at: 0)
         }
-        let visible = ranked.prefix(all ? ranked.count : artistColumns)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: artistColumns)
         return VStack(alignment: .leading, spacing: 14) {
             if !all { resultHeading("歌手", more: ranked.count > artistColumns, tab: 1) }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
-                ForEach(visible, id: \.self) { artist in
-                    Button {
-                        selectResult()
-                        onOpenCollection(.artist(source: artist.source, id: artist.id,
-                                                 title: artist.name, cover: artist.coverUrl))
-                    } label: {
-                        VStack(spacing: 9) {
-                            CoverImage(url: artist.coverUrl.flatMap(URL.init), isCircle: true)
-                                .frame(maxWidth: 146)
-                            Text(artist.name).font(EnjoyType.title)
-                                .foregroundStyle(EnjoyTheme.ink(colorScheme))
-                                .multilineTextAlignment(.center).lineLimit(2)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(EnjoyPressStyle())
-                    .accessibilityLabel("歌手，" + artist.name)
-                }
+            ArtistPortraitGrid(artists: ranked, all: all, columnCount: $artistColumns) { route in
+                selectResult()
+                onOpenCollection(route)
             }
         }
-        .onGeometryChange(for: Int.self) { bounds in
-            max(1, Int((bounds.size.width + gap) / (minimum + gap)))
-        } action: { artistColumns = $0 }
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
@@ -542,6 +513,78 @@ struct ExploreView: View {
             guard !Task.isCancelled else { return }
             if charts.isEmpty { chartsError = error.localizedDescription }
             else { account.showToast("榜单刷新失败，请稍后重试") }
+        }
+    }
+}
+
+/// Search results and collaborator credits use identical sizing and navigation.
+struct ArtistPortraitGrid: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let artists: [SearchCollection]
+    let all: Bool
+    var fetchProfiles = false
+    @Binding var columnCount: Int
+    let open: (CollectionRoute) -> Void
+
+    var body: some View {
+        let gap: CGFloat = 16
+        #if targetEnvironment(macCatalyst)
+        let minimum: CGFloat = 120
+        #else
+        let minimum: CGFloat = typeSize.isAccessibilitySize ? 136 : 92
+        #endif
+        let columns = Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: columnCount)
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+            ForEach(artists.prefix(all ? artists.count : columnCount), id: \.self) { artist in
+                ArtistPortraitButton(artist: artist, fetchProfile: fetchProfiles, open: open)
+            }
+        }
+        .onGeometryChange(for: Int.self) { bounds in
+            max(1, Int((bounds.size.width + gap) / (minimum + gap)))
+        } action: { columnCount = $0 }
+    }
+}
+
+private struct ArtistPortraitButton: View {
+    @Environment(\.colorScheme) private var scheme
+    @State private var portrait: String?
+    let artist: SearchCollection
+    let fetchProfile: Bool
+    let open: (CollectionRoute) -> Void
+
+    var body: some View {
+        let cover = artist.coverUrl ?? portrait
+        Button {
+            open(.artist(source: artist.source, id: artist.id, title: artist.name, cover: cover))
+        } label: {
+            VStack(spacing: 9) {
+                Group {
+                    if let cover, !cover.isEmpty, let url = URL(string: cover) {
+                        CoverImage(url: url, isCircle: true)
+                    } else {
+                        Circle().fill(EnjoyTheme.cardSurface(for: scheme))
+                            .aspectRatio(1, contentMode: .fit)
+                            .overlay {
+                                Image(systemName: "person.fill").enjoyIcon(.placeholder)
+                                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                            }
+                    }
+                }
+                .frame(maxWidth: 146)
+                Text(artist.name).font(EnjoyType.title)
+                    .foregroundStyle(EnjoyTheme.ink(scheme))
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .accessibilityLabel("歌手，" + artist.name)
+        .task(id: artist) {
+            guard fetchProfile, cover == nil else { return }
+            let url = await CatalogCache.shared.portrait(for: artist)
+            guard !Task.isCancelled else { return }
+            portrait = url
         }
     }
 }

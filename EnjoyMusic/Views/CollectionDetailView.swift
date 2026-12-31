@@ -1040,38 +1040,37 @@ private struct ArtistListeningSummary: View {
 
 private struct ArtistConnections: View {
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var expanded = false
+    @State private var columns = 3
     let page: CatalogPage
     let open: (CollectionRoute) -> Void
 
-    private struct Credit: Identifiable {
-        let id: CollectionRoute
-        let name: String
-        let song: String
-        var count: Int
-    }
-
-    // Credits don't carry portraits. Pair each name with a real shared song
-    // from the current catalog response without fetching more artist pages.
-    private var credits: [Credit] {
-        var result: [CollectionRoute: Credit] = [:]
+    // A song can reference a different catalog from the artist page.
+    // Resolve by source and artist ID, never by a potentially ambiguous name.
+    private var collaborators: [SearchCollection] {
+        struct Key: Hashable { let source: String; let id: String }
+        var counts: [Key: Int] = [:]
+        var names: [Key: String] = [:]
         for song in page.tracks {
             for artist in song.resolvedArtists {
                 guard let id = artist.id, !id.isEmpty, !artist.name.isEmpty,
-                      artist.name != page.name, id != page.id else { continue }
-                let route = CollectionRoute.artist(source: song.catalogSource, id: id, title: artist.name)
-                let credit = Credit(id: route, name: artist.name, song: song.title, count: 0)
-                result[route, default: credit].count += 1
+                      artist.name != page.name, song.catalogSource != page.source || id != page.id else { continue }
+                let key = Key(source: song.catalogSource, id: id)
+                counts[key, default: 0] += 1
+                names[key] = artist.name
             }
         }
-        return result.values.sorted {
-            $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count
+        return counts.sorted {
+            if $0.value != $1.value { return $0.value > $1.value }
+            return (names[$0.key] ?? "") < (names[$1.key] ?? "")
+        }.prefix(8).map { key, _ in
+            SearchCollection(source: key.source, id: key.id, name: names[key] ?? "",
+                             coverUrl: nil, artist: nil, releaseDate: nil)
         }
     }
 
     var body: some View {
-        let people = credits
+        let people = collaborators
         let releases = (page.albums ?? []).filter { ($0.releaseDate ?? "").count >= 4 }
             .sorted { ($0.releaseDate ?? "") < ($1.releaseDate ?? "") }
         VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
@@ -1100,53 +1099,23 @@ private struct ArtistConnections: View {
                 .foregroundStyle(EnjoyTheme.ink(scheme))
             }
             if !people.isEmpty {
-                VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         ShelfHeading(title: "合作歌手")
                         Spacer()
-                        if people.count > 3 {
-                            Button(expanded ? "收起" : "查看全部") { expanded.toggle() }
+                        if people.count > columns {
+                            Button(expanded ? "收起" : "查看更多") { expanded.toggle() }
                                 .font(EnjoyType.caption)
                                 .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
                                 .frame(minHeight: EnjoyLayout.buttonSide)
                                 .buttonStyle(EnjoyPressStyle(compact: true))
                         }
                     }
-                    .frame(minHeight: EnjoyLayout.buttonSide)
-                    ForEach(people.prefix(expanded ? people.count : 3)) { person in
-                        creditRow(person)
-                    }
+                    ArtistPortraitGrid(artists: people, all: expanded, fetchProfiles: true,
+                                       columnCount: $columns, open: open)
                 }
             }
         }
-    }
-
-    private func creditRow(_ person: Credit) -> some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 12))
-        return Button { open(person.id) } label: {
-            HStack(spacing: 10) {
-                layout {
-                    Text(person.name).font(EnjoyType.title)
-                        .foregroundStyle(EnjoyTheme.ink(scheme))
-                        .lineLimit(2).layoutPriority(1)
-                    Text(person.song).font(EnjoyType.metadata)
-                        .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
-                }
-                Image(systemName: "chevron.right").enjoyIcon(.small)
-                    .foregroundStyle(EnjoyTheme.faint(for: scheme))
-            }
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: EnjoyLayout.actionHeight, alignment: .leading)
-            .contentShape(Rectangle())
-            .overlay(alignment: .top) { Divider().opacity(0.55) }
-        }
-        .buttonStyle(EnjoyPressStyle())
-        .accessibilityLabel("\(person.name)，合作曲目，\(person.song)")
-        .accessibilityHint("查看歌手")
     }
 }
 #endif
