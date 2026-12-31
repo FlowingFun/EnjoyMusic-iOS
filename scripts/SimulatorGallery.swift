@@ -81,7 +81,7 @@ struct SimulatorGallery: App {
         if screen.hasPrefix("home") || screen.hasPrefix("recommend") || screen == "settings-account" {
             account.avatarImage = UIImage(data: GalleryProtocol.artwork[2])
         }
-        if screen == "explore" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
+        if screen == "explore" || screen == "explore-dark" { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
         account.recent = (screen.hasPrefix("recommend") || screen == "library-empty") ? [] : Array(GalleryProtocol.tracks.dropFirst())
         account.settings.playerAppearance = screen.hasPrefix("classic") ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
@@ -158,7 +158,7 @@ struct SimulatorGallery: App {
     }
 
     private var initialTab: MainTab {
-        if screen.hasPrefix("search-") { return .explore }
+        if screen.hasPrefix("search-") || screen.hasPrefix("explore-") { return .explore }
         if screen.hasPrefix("library") || screen.hasPrefix("report") { return .library }
         let panel = screen.components(separatedBy: "-").first ?? ""
         if ["password", "nickname", "accent", "appearance", "cache", "logout", "settings"].contains(panel) {

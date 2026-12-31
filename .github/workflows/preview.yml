@@ -66,6 +66,8 @@ jobs:
             bash scripts/simulator-gallery.sh home artist home-long home-dark artist-dark artist-pull home-large home-wide
           elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves* ]]; then
             bash scripts/simulator-gallery.sh artist album playlist immersive lyrics home five-dark album-dark playlist-pull
+          elif [[ "$GITHUB_REF_NAME" == codex/ios-chart-* ]]; then
+            bash scripts/simulator-gallery.sh explore explore-dark explore-large explore-wide immersive lyrics reopen-cover
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-library" ]]; then
             bash scripts/simulator-gallery.sh library-light library library-large
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-login" ]]; then
