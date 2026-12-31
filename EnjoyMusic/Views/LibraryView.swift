@@ -299,7 +299,7 @@ struct LibraryView: View {
                         shape.stroke(EnjoyTheme.cardSurface(for: colorScheme), lineWidth: 1.2)
                     }
                 }
-                .shadow(color: .black.opacity(stacked ? 0.12 : 0), radius: 2, y: 1)
+                .shadow(color: .black.opacity(stacked ? 0.19 : 0.10), radius: 3, y: 2)
                 .rotationEffect(.degrees(stacked && !artist ? -7 : 0))
                 .offset(x: stacked ? -4 : 0, y: stacked ? 3 : 0)
         }
@@ -327,13 +327,14 @@ struct LibraryView: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(11)
-            .frame(minHeight: 70)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 14)
+            .frame(minHeight: 78)
             .foregroundStyle(EnjoyTheme.ink(colorScheme))
-            .contentSurface(colorScheme, radius: 15)
-            .contentShape(Rectangle())
+            .background { LibraryGlass(cover: covers.first, interactive: true) }
+            .contentShape(RoundedRectangle(cornerRadius: LibraryGlass.radius, style: .continuous))
         }
-        .buttonStyle(EnjoyPressStyle())
+        .buttonStyle(EnjoyPressStyle(hasGlass: true))
         .accessibilityLabel(title)
         .accessibilityValue(count)
     }
@@ -347,7 +348,7 @@ struct LibraryView: View {
                 .accessibilityValue(player.savingID == nil ? "\(player.downloads.count) 首" : "下载中")
             libraryLink(.report, "听歌统计", icon: "waveform")
         }
-        .contentSurface(colorScheme, radius: 15)
+        .background { LibraryGlass(cover: nil, interactive: false) }
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
@@ -376,6 +377,55 @@ struct LibraryView: View {
     }
     #endif
 }
+
+#if !targetEnvironment(macCatalyst)
+/// Keep the glass live and let only the leading cover cast colour onto it.
+private struct LibraryGlass: View {
+    static let radius: CGFloat = 21
+    let cover: URL?
+    let interactive: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var light: (url: URL, colors: ArtworkStore.SleeveColors)?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        let dark = scheme == .dark
+        let solid = opaque || contrast == .increased
+        ZStack {
+            if solid {
+                shape.fill(EnjoyTheme.cardSurface(for: scheme))
+            } else {
+                Color.clear.enjoyGlass(cornerRadius: Self.radius, interactive: interactive)
+                if let light, light.url == cover {
+                    // A fixed radius keeps the light near the stack even on iPad.
+                    shape.fill(RadialGradient(
+                        colors: [light.colors.body.opacity(dark ? 0.52 : 0.33),
+                                 light.colors.edge.opacity(dark ? 0.20 : 0.13), .clear],
+                        center: .leading, startRadius: 10, endRadius: 95))
+                }
+                shape.fill(LinearGradient(colors: [.white.opacity(dark ? 0.09 : 0.28), .clear,
+                                                  .black.opacity(dark ? 0.08 : 0.032)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                shape.strokeBorder(LinearGradient(
+                    colors: [.white.opacity(dark ? 0.34 : 0.86), .white.opacity(0.06),
+                             .black.opacity(dark ? 0.26 : 0.09), .white.opacity(dark ? 0.20 : 0.64)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.85)
+            }
+        }
+        .task(id: solid ? nil : cover) {
+            guard !solid, let cover else { light = nil; return }
+            guard let image = await ArtworkStore.shared.image(cover, pixels: ArtworkSizing.tilePixels) else { return }
+            let colors = await ArtworkStore.shared.sleeveColors(image)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { light = (cover, colors) }
+        }
+        .accessibilityHidden(true)
+    }
+}
+#endif
 
 struct TrackCollectionListView: View {
     @Environment(AccountStore.self) private var account

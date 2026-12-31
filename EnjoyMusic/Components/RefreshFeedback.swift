@@ -3,8 +3,8 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The home poster starts at the physical top of the screen. Other pages
-/// already begin below the safe area and use the default inset of zero.
+/// Pages beginning below the safe area, including Home, use a zero inset.
+/// Reserve extra clearance only for content extending behind the status bar.
 struct RefreshLayout {
     let topInset: CGFloat
     let waveHeight: CGFloat = 22

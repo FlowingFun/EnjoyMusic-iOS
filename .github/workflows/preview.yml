@@ -71,7 +71,8 @@ jobs:
             "$RUNNER_TEMP/refresh"
             swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
             "$RUNNER_TEMP/swipe"
-            bash scripts/simulator-gallery.sh home home-dark home-large home-wide recommend recommend-dark \
+            bash scripts/simulator-gallery.sh library-light library library-empty library-large \
+              home home-dark home-large home-wide recommend recommend-dark \
               explore explore-dark explore-large explore-wide immersive lyrics reopen-cover
           elif [[ "$GITHUB_REF_NAME" == "codex/ios-library" ]]; then
             bash scripts/simulator-gallery.sh library-light library library-large
