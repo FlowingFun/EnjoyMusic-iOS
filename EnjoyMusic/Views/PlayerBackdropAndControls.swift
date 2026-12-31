@@ -498,12 +498,125 @@ struct PanelConfirmation: View {
 // MARK: - In-Player Frosted Glass Sheets (Queue, Quality, More Menu)
 
 struct PlayerQueueSheet: View {
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(AccountStore.self) private var account
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selection: Selection?
+
+    private struct Selection {
+        let index: Int
+        let track: Track
+    }
+
+    let onAddToPlaylist: (Track) -> Void
+    let onNavigateCollection: (CollectionRoute) -> Void
     let onClose: () -> Void
 
     var body: some View {
         PlayerFrostedSheetContainer(onClose: onClose) {
-            PlaybackQueueContent(onClose: onClose)
+            // Keep the scroll view mounted while inspecting a song. Only the
+            // selected surface participates in taps and VoiceOver navigation.
+            ZStack(alignment: .top) {
+                PlaybackQueueContent(onOptions: { index in
+                    guard player.queue.indices.contains(index) else { return }
+                    selection = Selection(index: index, track: player.queue[index])
+                }, onClose: onClose)
+                .opacity(selection == nil ? 1 : 0)
+                .allowsHitTesting(selection == nil)
+                .accessibilityHidden(selection != nil)
+
+                if let selection {
+                    options(selection)
+                        .onChange(of: player.queue) { self.selection = nil }
+                        .accessibilityAction(.escape) { self.selection = nil }
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selection?.index)
+            .overlay(alignment: .bottom) {
+                if let toast = account.toastMessage {
+                    Text(toast).font(EnjoyType.row)
+                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .enjoyGlass(cornerRadius: 24)
+                        .padding(.bottom, 12).allowsHitTesting(false)
+                }
+            }
         }
+    }
+
+    private func options(_ item: Selection) -> some View {
+        let index = item.index
+        let track = item.track
+        let current = index == player.currentIndex
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                GlassDismissButton(symbol: "chevron.left", label: "返回播放队列") { selection = nil }
+                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 9, side: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(track.title).font(EnjoyType.title).lineLimit(1)
+                    Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                GlassDismissButton(action: onClose)
+            }
+            .padding(.horizontal, 10).padding(.bottom, 12)
+            ScrollView {
+                VStack(spacing: 0) {
+                    Divider()
+                    if current {
+                        TrackActionRow(player.showsPauseControl ? "暂停播放" : "继续播放",
+                                       icon: player.showsPauseControl ? "pause" : "play") {
+                            selection = nil
+                            if player.currentIndex == index { player.togglePlayPause() }
+                        }
+                    } else {
+                        if let target = player.nextQueueTarget(for: index) {
+                            TrackActionRow(player.playMode == .one ? "移到当前歌曲之后" : "下一首播放",
+                                           icon: "text.insert") {
+                                guard player.nextQueueTarget(for: index) == target else { return }
+                                move(item, to: target, message: "已移到当前歌曲之后")
+                            }
+                        }
+                        if let last = player.queueIndices.last, last != index,
+                           last != player.nextQueueTarget(for: index) {
+                            TrackActionRow("移到队尾", icon: "text.append") {
+                                move(item, to: last, message: "已移到队尾")
+                            }
+                        }
+                    }
+                    TrackLibraryActions(track: track, onAddToPlaylist: onAddToPlaylist,
+                                        onOpenCollection: onNavigateCollection) { action in
+                        selection = nil
+                        action()
+                    }
+                    if !current {
+                        Divider()
+                        TrackActionRow("从队列移除", icon: "minus.circle", destructive: true) {
+                            selection = nil
+                            guard valid(item) else { return }
+                            player.removeFromQueue(at: index)
+                            account.showToast("已从队列移除")
+                        }
+                    }
+                }
+                .padding(.horizontal, EnjoyLayout.margin)
+                .padding(.bottom, 14)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func valid(_ item: Selection) -> Bool {
+        player.queue.indices.contains(item.index) && item.index != player.currentIndex
+            && player.queue[item.index].id == item.track.id
+    }
+
+    private func move(_ item: Selection, to target: Int, message: String) {
+        selection = nil
+        guard valid(item) else { return }
+        player.moveQueue(item.index, to: target)
+        account.showToast(message)
     }
 }
 
@@ -513,6 +626,7 @@ struct PlaybackQueueContent: View {
     @State private var dragKey = UUID().uuidString
     @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 60
     @Environment(PlaybackEngine.self) private var player
+    var onOptions: ((Int) -> Void)? = nil
     let onClose: () -> Void
 
     var body: some View {
@@ -573,6 +687,19 @@ struct PlaybackQueueContent: View {
                                     } label: {
                                         HStack(spacing: EnjoyLayout.rowGap) {
                                             CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10, side: EnjoyLayout.buttonSide)
+                                                #if !targetEnvironment(macCatalyst)
+                                                .overlay {
+                                                    if isCurrent {
+                                                        RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.48))
+                                                        if player.isPlaying || player.isLoading {
+                                                            AudioWaveView(color: .white, height: 14)
+                                                        } else {
+                                                            Image(systemName: "pause.fill").enjoyIcon(.compact)
+                                                                .foregroundStyle(.white)
+                                                        }
+                                                    }
+                                                }
+                                                #endif
                                             VStack(alignment: .leading, spacing: 3) {
                                                 Text(item.title)
                                                     .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))
@@ -589,22 +716,20 @@ struct PlaybackQueueContent: View {
                                     }
                                     .buttonStyle(EnjoyPressStyle())
                                     .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                                    .accessibilityHint("点按播放，长按拖动排序")
                                     #if targetEnvironment(macCatalyst)
                                     Text(item.formattedDuration).font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary).fixedSize()
-                                    #endif
                                     if isCurrent {
                                         if player.isPlaying || player.isLoading {
                                             AudioWaveView(color: .primary, height: 14)
                                                 .frame(width: EnjoyLayout.buttonSide)
                                         }
-                                        #if targetEnvironment(macCatalyst)
                                         if !player.isPlaying && !player.isLoading {
                                             Image(systemName: "pause.fill").font(.caption)
                                                 .frame(width: EnjoyLayout.buttonSide)
                                                 .foregroundStyle(.secondary).accessibilityHidden(true)
                                         }
-                                        #endif
                                     } else {
                                         Button {
                                             player.removeFromQueue(at: idx)
@@ -617,6 +742,15 @@ struct PlaybackQueueContent: View {
                                         }
                                         .buttonStyle(EnjoyPressStyle(compact: true))
                                     }
+                                    #else
+                                    Button { onOptions?(idx) } label: {
+                                        Image(systemName: "ellipsis").enjoyIcon()
+                                            .foregroundStyle(.primary.opacity(0.74))
+                                            .enjoyButtonTarget()
+                                    }
+                                    .buttonStyle(EnjoyPressStyle(compact: true))
+                                    .accessibilityLabel("\(item.title)，更多操作")
+                                    #endif
                                 }
                                 .padding(.leading, 10)
                                 .padding(.trailing, 4)
@@ -641,12 +775,19 @@ struct PlaybackQueueContent: View {
                     .scrollBounceBehavior(.basedOnSize)
                     #if targetEnvironment(macCatalyst)
                     .onChange(of: player.currentIndex) { proxy.scrollTo(player.currentIndex, anchor: .center) }
-                    #endif
                     .onChange(of: player.queueIndices, initial: true) {
                         if player.queue.indices.contains(player.currentIndex) {
                             proxy.scrollTo(player.currentIndex, anchor: .center)
                         }
                     }
+                    #else
+                    // Don't pull the list back to the current song after a removal.
+                    .onChange(of: player.playMode, initial: true) {
+                        if player.queue.indices.contains(player.currentIndex) {
+                            proxy.scrollTo(player.currentIndex, anchor: .center)
+                        }
+                    }
+                    #endif
                 }
             }
         }

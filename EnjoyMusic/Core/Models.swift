@@ -572,6 +572,16 @@ struct PlaybackOrder: Sendable {
         }
     }
 
+    /// moveQueue inserts at the destination's original *display* position.
+    /// Removing a row above the current song shifts that song up by one.
+    func targetAfterCurrent(moving index: Int, current: Int) -> Int? {
+        guard index != current, let source = indices.firstIndex(of: index),
+              let playing = indices.firstIndex(of: current) else { return nil }
+        let destination = source < playing ? playing : playing + 1
+        guard source != destination else { return nil }
+        return indices[destination]
+    }
+
     mutating func remove(at index: Int) {
         previous = nil
         upcoming = nil

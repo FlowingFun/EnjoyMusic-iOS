@@ -170,7 +170,17 @@ struct PlayerView: View {
         }) { selection in
             switch selection {
             case .queue:
-                PlayerQueueSheet { panel = nil }
+                PlayerQueueSheet(
+                    onAddToPlaylist: { item in
+                        pendingAction = { onAddToPlaylist(item) }
+                        panel = nil
+                    },
+                    onNavigateCollection: { route in
+                        pendingAction = { requestedExit = .collection(route) }
+                        panel = nil
+                    },
+                    onClose: { panel = nil }
+                )
             case .devices:
                 PlayerDevicesSheet()
             case .quality:

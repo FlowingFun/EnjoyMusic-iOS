@@ -86,6 +86,14 @@ seed("Components/CoverImage.swift", "let config = URLSessionConfiguration.defaul
         config.protocolClasses = [GalleryProtocol.self]""")
 seed("Views/PlayerBackdropAndControls.swift", "@State private var subPage: SubPage = .root",
      '@State private var subPage: SubPage = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "timing" ? .timing : .root')
+seed("Views/PlayerBackdropAndControls.swift", "            .overlay(alignment: .bottom) {\n                if let toast = account.toastMessage", """            .task {
+                let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
+                guard screen == "queue-actions" || screen == "queue-current" else { return }
+                let index = screen == "queue-actions" ? 2 : player.currentIndex
+                selection = Selection(index: index, track: player.queue[index])
+            }
+            .overlay(alignment: .bottom) {
+                if let toast = account.toastMessage""")
 seed("Views/PlayerView.swift", ".task(id: track?.id) {", """.task {
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
             if let scene, scene.hasPrefix("reopen-") {
@@ -127,7 +135,7 @@ seed("Views/PlayerView.swift", ".task(id: track?.id) {", """.task {
                 }
                 return
             }
-            if scene == "queue" { panel = .queue }
+            if scene?.hasPrefix("queue") == true { panel = .queue }
             if scene == "quality-dark" { panel = .quality }
             if scene == "more" || scene == "timing" { panel = .more }
             guard scene == "motion" else { return }
@@ -166,7 +174,7 @@ if [[ "$#" == 0 ]]; then
     swiftc -swift-version 6 EnjoyMusic/Core/Models.swift ../../scripts/LyricTimelineTests.swift -o lyric-tests
     ./lyric-tests
     set -- library-light library library-empty library-large explore settings settings-dark home home-wide \
-        album classic classic-dark lyrics immersive immersive-white long-title queue reopen-lyrics reopen-cover \
+        album classic classic-dark lyrics immersive immersive-white long-title queue queue-actions queue-current reopen-lyrics reopen-cover \
         launch launch-dark login login-dark
 fi
 for screen in "$@"; do

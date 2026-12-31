@@ -26,6 +26,43 @@ struct SimulatorGallery: App {
         precondition((try? corrupt.read(0, 10)) == nil)
     }
 
+    // Exercise the same indexed moves as the queue sheet, including a
+    // duplicate song and a shuffle order unrelated to the storage order.
+    private static func verifyQueueActions(_ player: PlaybackEngine) {
+        let tracks = GalleryProtocol.tracks + [GalleryProtocol.tracks[0]]
+        for mode in PlayMode.allCases {
+            for current in tracks.indices {
+                for source in tracks.indices {
+                    let order = PlaybackOrder(mode: mode, count: tracks.count, current: current, saved: [2, 4, 1, 0, 3])
+                    player.replaceQueue(tracks, startIndex: current, restored: order)
+                    player.currentTrack = tracks[current]
+                    player.currentTime = 83
+                    let target = player.nextQueueTarget(for: source)
+                    if source == current {
+                        precondition(target == nil)
+                        player.removeFromQueue(at: current)
+                        precondition(player.queue == tracks)
+                        continue
+                    }
+                    var expected = order.indices.filter { $0 != source }
+                    expected.insert(source, at: expected.firstIndex(of: current)! + 1)
+                    precondition((target == nil) == (expected == order.indices))
+                    if let target { player.moveQueue(source, to: target) }
+                    precondition(player.queueIndices.map { player.queue[$0] } == expected.map { tracks[$0] })
+                    if mode == .shuffle { precondition(player.queueIndices == expected) }
+                    precondition(player.currentIndex == (mode == .shuffle ? current : expected.firstIndex(of: current)!))
+                    let moved = player.queueIndices[expected.firstIndex(of: source)!]
+                    player.moveQueue(moved, to: player.queueIndices.last!)
+                    precondition(player.queue[player.queueIndices.last!] == tracks[source])
+                    player.removeFromQueue(at: player.queueIndices.last!)
+                    precondition(player.queueIndices.map { player.queue[$0] } == order.indices.filter { $0 != source }.map { tracks[$0] })
+                    precondition(player.queue[player.currentIndex] == tracks[current] && player.currentTime == 83)
+                }
+            }
+        }
+        player.replaceQueue([], startIndex: 0, restored: PlaybackOrder())
+    }
+
     init() {
         if screen == "timing" {
             do { try Self.verifyAudioStorage() } catch { fatalError("Local audio check failed: \(error)") }
@@ -33,6 +70,7 @@ struct SimulatorGallery: App {
         URLProtocol.registerClass(GalleryProtocol.self)
         account = AccountStore()
         player = PlaybackEngine()
+        if screen == "queue" { Self.verifyQueueActions(player) }
         account.settings.accentColor = (screen == "home" || (screen.hasPrefix("settings") && screen.hasSuffix("-dark"))) ? "blue" : "imac_purple"
         if screen.hasPrefix("login") { return }
         if screen.hasPrefix("invites") {
@@ -91,7 +129,7 @@ struct SimulatorGallery: App {
                                 coverUrl: GalleryProtocol.tracks[i].coverUrl, artist: nil)
             }
         }
-        player.isPlayerPresented = screen.hasPrefix("reopen-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "classic-dark", "immersive", "immersive-white", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more", "timing"].contains(screen)
+        player.isPlayerPresented = screen.hasPrefix("reopen-") || screen.hasPrefix("queue-") || ["five-dark", "hidden", "instrumental", "long-title", "player-large", "classic", "classic-dark", "immersive", "immersive-white", "immersive-dark", "immersive-saved", "immersive-saved-dark", "lyrics", "motion", "queue", "quality-dark", "more", "timing"].contains(screen)
     }
 
     private var previewHome: HomeResponse {
@@ -162,7 +200,7 @@ struct SimulatorGallery: App {
 final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     static let tracks = ["风停以前", "红色日记", "落日以后", "白色花园"].enumerated().map { index, title in
         Track(source: "demo", trackId: String(index), title: title, artist: "林夏",
-              artists: nil, album: "往夏天去", albumId: "0", coverUrl: "https://gallery.invalid/\(index)",
+              artists: [ArtistRef(id: "0", name: "林夏")], album: "往夏天去", albumId: "0", coverUrl: "https://gallery.invalid/\(index)",
               coverUrlLarge: nil, durationMs: 215000, rank: nil, catalog: nil)
     }
 

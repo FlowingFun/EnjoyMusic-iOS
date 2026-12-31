@@ -133,56 +133,102 @@ struct TrackRowView: View {
             VStack(spacing: 0) {
                 Divider()
                 if !isCurrent {
-                    option("下一首播放", icon: "text.insert") { player.addNext(track) }
-                    option("添加到队尾", icon: "text.append") { player.enqueue([track]) }
+                    TrackActionRow("下一首播放", icon: "text.insert") { dismissThen { player.addNext(track) } }
+                    TrackActionRow("添加到队尾", icon: "text.append") { dismissThen { player.enqueue([track]) } }
                 }
                 if recommendation {
-                    option("不感兴趣", icon: "minus.circle") {
-                        account.discovery.hidden.insert(track.id)
+                    TrackActionRow("不感兴趣", icon: "minus.circle") {
+                        dismissThen { account.discovery.hidden.insert(track.id) }
                     }
-                    option("隐藏这位歌手的推荐", icon: "person.crop.circle.badge.minus") {
-                        account.discovery.muted.insert(track.artist)
-                    }
-                }
-                let favorite = account.isFavorite(track)
-                option(favorite ? "取消收藏" : "收藏歌曲", icon: favorite ? "heart.slash" : "heart") {
-                    Task { await account.toggleFavorite(track) }
-                }
-                if let onAddToPlaylist {
-                    option("加入歌单", icon: "text.badge.plus") { onAddToPlaylist(track) }
-                }
-                if let onOpenCollection {
-                    if let albumId = track.resolvedAlbumId {
-                        option("查看专辑", icon: "square.stack", detail: track.album) {
-                            onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album, cover: track.coverUrlLarge ?? track.coverUrl))
-                        }
-                    }
-                    ForEach(track.resolvedArtists, id: \.self) { artist in
-                        if let id = artist.id, !id.isEmpty {
-                            option("查看歌手", icon: "person", detail: artist.name) {
-                                onOpenCollection(.artist(source: track.catalogSource, id: id, title: artist.name))
-                            }
-                        }
+                    TrackActionRow("隐藏这位歌手的推荐", icon: "person.crop.circle.badge.minus") {
+                        dismissThen { account.discovery.muted.insert(track.artist) }
                     }
                 }
+                TrackLibraryActions(track: track, onAddToPlaylist: onAddToPlaylist,
+                                    onOpenCollection: onOpenCollection, perform: dismissThen)
                 if let onRemoveFromPlaylist {
                     Divider()
-                    option("移出此歌单", icon: "minus.circle", destructive: true, action: onRemoveFromPlaylist)
+                    TrackActionRow("移出此歌单", icon: "minus.circle", destructive: true) {
+                        dismissThen(onRemoveFromPlaylist)
+                    }
                 }
             }
         }
     }
 
-    private func option(_ title: String, icon: String, detail: String? = nil, destructive: Bool = false,
-                        action: @escaping () -> Void) -> some View {
-        Button(role: destructive ? .destructive : nil) {
-            pendingAction = action
-            showingOptions = false
-        } label: {
+    private func dismissThen(_ action: @escaping () -> Void) {
+        pendingAction = action
+        showingOptions = false
+    }
+
+    private var subtitle: String {
+        if !recommendation && !track.album.isEmpty && showCover {
+            return "\(track.artist) · \(track.album)"
+        }
+        return track.artist
+    }
+}
+
+/// Both browsing and queue sheets operate on the selected song, which may
+/// be different from the song currently playing.
+struct TrackLibraryActions: View {
+    @Environment(AccountStore.self) private var account
+    let track: Track
+    let onAddToPlaylist: ((Track) -> Void)?
+    let onOpenCollection: ((CollectionRoute) -> Void)?
+    let perform: (@escaping () -> Void) -> Void
+
+    var body: some View {
+        let favorite = account.isFavorite(track)
+        TrackActionRow(favorite ? "取消收藏" : "收藏歌曲", icon: favorite ? "heart.slash" : "heart") {
+            perform { Task { await account.toggleFavorite(track) } }
+        }
+        if let onAddToPlaylist {
+            TrackActionRow("加入歌单", icon: "text.badge.plus") { perform { onAddToPlaylist(track) } }
+        }
+        if let onOpenCollection {
+            if let albumId = track.resolvedAlbumId {
+                TrackActionRow("查看专辑", icon: "square.stack", detail: track.album) {
+                    perform {
+                        onOpenCollection(.album(source: track.catalogSource, id: albumId, title: track.album,
+                                                cover: track.coverUrlLarge ?? track.coverUrl))
+                    }
+                }
+            }
+            ForEach(track.resolvedArtists, id: \.self) { artist in
+                if let id = artist.id, !id.isEmpty {
+                    TrackActionRow("查看歌手", icon: "person", detail: artist.name) {
+                        perform { onOpenCollection(.artist(source: track.catalogSource, id: id, title: artist.name)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct TrackActionRow: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let icon: String
+    let detail: String?
+    let destructive: Bool
+    let action: () -> Void
+
+    init(_ title: String, icon: String, detail: String? = nil, destructive: Bool = false,
+         action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.detail = detail
+        self.destructive = destructive
+        self.action = action
+    }
+
+    var body: some View {
+        Button(role: destructive ? .destructive : nil, action: action) {
             HStack(spacing: EnjoyLayout.rowGap) {
                 Image(systemName: icon).enjoyIcon(.action).frame(width: 24)
-                Text(title).font(EnjoyType.row)
-                Spacer()
+                Text(title).font(EnjoyType.row).layoutPriority(1)
+                Spacer(minLength: 0)
                 if let detail {
                     Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -192,13 +238,6 @@ struct TrackRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(EnjoyPressStyle())
-    }
-
-    private var subtitle: String {
-        if !recommendation && !track.album.isEmpty && showCover {
-            return "\(track.artist) · \(track.album)"
-        }
-        return track.artist
     }
 }
 

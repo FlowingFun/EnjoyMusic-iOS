@@ -495,6 +495,10 @@ final class PlaybackEngine {
         if !silent { accountStore?.showToast("已添加到队尾") }
     }
 
+    func nextQueueTarget(for index: Int) -> Int? {
+        order.targetAfterCurrent(moving: index, current: currentIndex)
+    }
+
     func moveQueue(_ index: Int, to target: Int) {
         guard index != target, let a = order.indices.firstIndex(of: index),
               let b = order.indices.firstIndex(of: target) else { return }
