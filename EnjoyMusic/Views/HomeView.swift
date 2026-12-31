@@ -359,10 +359,7 @@ struct HomeView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 9) {
                                 CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 20, side: side)
-                                Text(item.name)
-                                    .font(EnjoyType.caption)
-                                    .lineLimit(2, reservesSpace: true)
-                                    .multilineTextAlignment(.leading)
+                                CoverCaption(title: item.name, lines: 2, reserveLines: true)
                             }
                             .frame(width: side, alignment: .leading)
                         }

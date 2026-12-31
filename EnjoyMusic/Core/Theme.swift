@@ -174,6 +174,33 @@ struct EnjoyPageBackground: View {
     }
 }
 
+// A title and optional credit below square artwork. Keep credits out of
+// the layout when the catalog supplies no artist or year.
+struct CoverCaption: View {
+    let title: String
+    var credit: String? = nil
+    var lines = 1
+    var reserveLines = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(EnjoyType.row.weight(.medium))
+                .foregroundStyle(EnjoyTheme.ink(scheme))
+                .lineLimit(typeSize.isAccessibilitySize ? max(2, lines) : lines, reservesSpace: reserveLines)
+            if let credit, !credit.isEmpty {
+                Text(credit).font(EnjoyType.metadata)
+                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct ShelfHeading: View {
     let title: String
     @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 19

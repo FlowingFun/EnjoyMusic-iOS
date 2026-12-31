@@ -683,15 +683,9 @@ private struct PlaylistTile<Artwork: View>: View {
         let layout = large ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
         layout {
             artwork().frame(width: large ? 68 : nil)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(EnjoyType.title).lineLimit(large ? 3 : 2)
-                if let detail {
-                    Text(detail).font(EnjoyType.metadata).foregroundStyle(.secondary)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .padding(.trailing, hasMenu ? EnjoyLayout.buttonSide : 0)
-            .frame(maxWidth: .infinity, minHeight: detail == nil ? nil : EnjoyLayout.buttonSide, alignment: .leading)
+            CoverCaption(title: title, credit: detail, lines: large ? 3 : 2)
+                .padding(.trailing, hasMenu ? EnjoyLayout.buttonSide : 0)
+                .frame(minHeight: detail == nil ? nil : EnjoyLayout.buttonSide, alignment: .leading)
         }
         .foregroundStyle(.primary)
         .contentShape(Rectangle())
