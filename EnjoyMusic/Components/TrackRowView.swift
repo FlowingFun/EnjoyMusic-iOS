@@ -122,10 +122,7 @@ struct TrackRowView: View {
                 onShowOptions?()
                 showingOptions = true
             } label: {
-                Image(systemName: "ellipsis")
-                    .enjoyIcon(.action)
-                    .foregroundStyle(secondaryColor)
-                    .enjoyButtonTarget()
+                MoreActionsLabel(color: secondaryColor)
             }
             .buttonStyle(EnjoyPressStyle(compact: true))
             .accessibilityLabel("更多操作")

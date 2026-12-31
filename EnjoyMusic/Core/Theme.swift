@@ -698,6 +698,17 @@ extension View {
     }
 }
 
+struct MoreActionsLabel: View {
+    let color: Color
+
+    var body: some View {
+        Image(systemName: "ellipsis")
+            .enjoyIcon(.action)
+            .foregroundStyle(color)
+            .enjoyButtonTarget()
+    }
+}
+
 struct SeeAllLabel: View {
     var body: some View { ShelfActionLabel(title: "查看全部") }
 }

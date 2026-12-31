@@ -1245,6 +1245,7 @@ private struct RuleEditor: View {
 
 #if !targetEnvironment(macCatalyst)
 private struct SmartPlaylistGrid: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1312,8 +1313,9 @@ private struct SmartPlaylistGrid: View {
                 Button("编辑规则", systemImage: "pencil") { edit(rule) }
                 Button("删除歌单", systemImage: "trash", role: .destructive) { deleting = rule }
             } label: {
-                Image(systemName: "ellipsis").enjoyIcon(.action).foregroundStyle(.secondary).enjoyButtonTarget()
+                MoreActionsLabel(color: EnjoyTheme.secondaryInk(scheme))
             }
+            .tint(EnjoyTheme.secondaryInk(scheme))
             .accessibilityLabel(rule.name + "的更多操作")
         }
     }
