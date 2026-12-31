@@ -297,7 +297,7 @@ struct LibraryView: View {
         let saved = savedPlaylists.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
         let albums = savedAlbums.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
         let artists = savedArtists.prefix(12).compactMap { $0.coverUrl.flatMap(URL.init) }
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
             category(.songs, "歌曲", "\(songCount) 首", icon: "music.note", covers: covers)
             category(.playlists, "歌单", "\(account.library.playlists.count + savedPlaylists.count + rules.count) 个",
                      icon: "music.note.list", covers: playlists + saved)
@@ -307,20 +307,22 @@ struct LibraryView: View {
         .padding(.horizontal, EnjoyLayout.margin)
     }
 
-    // Keep every variant in the same 42 pt slot, including an empty library.
+    // Reserve the same area for a stack, a single cover and an empty category.
+    private var artworkSlot: CGFloat { 48 }
+
     private func categoryArtwork(_ destination: Destination, front: URL, back: URL?) -> some View {
         let album = destination == .albums
         let artist = destination == .artists
         let stacked = album || back != nil
-        let side: CGFloat = stacked ? (artist ? 34 : 32) : 42
+        let side: CGFloat = stacked ? (artist ? 38 : 36) : artworkSlot
         let shape = RoundedRectangle(cornerRadius: artist ? side / 2 : 7, style: .continuous)
         return ZStack {
             if album {
-                VinylDisc().frame(width: 34, height: 34).offset(x: 4, y: -2)
+                VinylDisc().frame(width: 38, height: 38).offset(x: 6, y: -1)
             } else if let back {
                 CoverImage(url: back, cornerRadius: 7, isCircle: artist, side: side, requestPixels: 150)
                     .rotationEffect(.degrees(artist ? 0 : 9))
-                    .offset(x: 4, y: -3)
+                    .offset(x: 5, y: -3)
             }
             CoverImage(url: front, cornerRadius: stacked ? 7 : 9, isCircle: artist, side: side, requestPixels: 150)
                 .overlay {
@@ -330,9 +332,9 @@ struct LibraryView: View {
                 }
                 .shadow(color: .black.opacity(stacked ? 0.19 : 0.10), radius: 3, y: 2)
                 .rotationEffect(.degrees(stacked && !artist ? -7 : 0))
-                .offset(x: stacked ? -4 : 0, y: stacked ? 3 : 0)
+                .offset(x: stacked ? -5 : 0, y: stacked ? 3 : 0)
         }
-        .frame(width: 42, height: 42)
+        .frame(width: artworkSlot, height: artworkSlot)
         .accessibilityHidden(true)
     }
 
@@ -345,12 +347,16 @@ struct LibraryView: View {
                 } else {
                     Image(systemName: icon).enjoyIcon(.category)
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                        .frame(width: 42, height: 42)
-                        .background(EnjoyTheme.raised(for: colorScheme), in: RoundedRectangle(cornerRadius: 9))
+                        .frame(width: artworkSlot, height: artworkSlot)
+                        .background(Color.primary.opacity(0.045),
+                                    in: RoundedRectangle(cornerRadius: destination == .artists ? artworkSlot / 2 : 12,
+                                                         style: .continuous))
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(EnjoyType.row.weight(.semibold))
+                    Text(title).font(.callout.weight(.semibold))
                     Text(count).font(EnjoyType.metadata.monospacedDigit())
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .minimumScaleFactor(0.82)
                         .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
                 }
                 .multilineTextAlignment(.leading)
@@ -358,7 +364,7 @@ struct LibraryView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 14)
-            .frame(minHeight: 78)
+            .frame(minHeight: 82)
             .foregroundStyle(EnjoyTheme.ink(colorScheme))
             .background { LibraryGlass(cover: covers.first) }
             .contentShape(RoundedRectangle(cornerRadius: LibraryGlass.radius, style: .continuous))
