@@ -85,7 +85,7 @@ seed("Views/LibraryView.swift", '@State private var selected: Set<String> = []',
      '@State private var selected: Set<String> = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "library-selected" ? [GalleryProtocol.tracks[0].id] : []')
 seed("Views/HomeView.swift", "@State private var position: Int? = 0",
      '@State private var position: Int? = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "recommend-page" ? 1 : 0')
-# Exercise the same binding and animation as a tap, including rapid changes during a slow request.
+# Drive the live tab binding, including rapid changes during a slow request.
 seed("Core/Theme.swift", "    }\n\n    private var options: some View {", """        .task {
             await GalleryTabSwitch.run(labels: labels, selection: $selection)
         }
@@ -289,7 +289,7 @@ fi
 for screen in "$@"; do
     echo "Capturing $screen"
     ready="$container/Documents/ready-$screen"
-    rm -f "$ready" "$container/Documents/record-motion"
+    rm -f "$ready" "$container/Documents/record-motion" "$container/Documents/switch-finished"
     if [[ "$screen" == reopen-* ]]; then
         ready="$container/Documents/restored-$screen"
         rm -f "$ready" "$container/Documents/closed-$screen"
@@ -311,10 +311,19 @@ for screen in "$@"; do
         # Wait for the recorder to warm up before triggering the panels.
         sleep 9
         touch "$container/Documents/record-motion"
-        sleep 15
+        if [[ "$screen" == *-switch ]]; then
+            # A busy simulator can take much longer than wall time to run the sequence.
+            for attempt in {1..90}; do
+                [[ -f "$container/Documents/switch-finished" ]] && break
+                sleep 1
+            done
+        else
+            sleep 15
+        fi
         kill -INT "$recorder"
         wait "$recorder" || true
         test -s "screens/$screen.mp4"
+        [[ "$screen" == motion || -f "$container/Documents/switch-finished" ]]
         run_simulator_command terminate "$udid" app.enjoymusic.ios
         continue
     fi

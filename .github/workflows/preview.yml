@@ -77,9 +77,8 @@ jobs:
             swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
             "$RUNNER_TEMP/swipe"
             if [[ "$GITHUB_REF_NAME" == "codex/ios-report-toolbar" ]]; then
-              bash scripts/simulator-gallery.sh report-switch library-playlists-switch library-songs-switch \
-                report report-empty report-error report-share report-clear library-smart-new library-selected \
-                library-offline-info invites lyrics reopen-cover
+              bash scripts/simulator-gallery.sh report report-empty report-error library-songs-switch report-switch \
+                library-playlists-switch library-selected library-offline-info library-smart-new search-artists lyrics reopen-cover
             else
               bash scripts/simulator-gallery.sh recommend-flow recommend recommend-page recommend-dark recommend-large recommend-options \
                 report-empty report report-paused report-year report-empty-paused-dark report-large report-share report-clear report-error \

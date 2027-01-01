@@ -19,8 +19,10 @@ enum GalleryTabSwitch {
             }
             for (index, value) in steps.enumerated() {
                 try await Task.sleep(for: .milliseconds(index >= 5 ? 150 : 1700))
-                withAnimation(.easeOut(duration: 0.18)) { selection.wrappedValue = value }
+                selection.wrappedValue = value
             }
+            try await Task.sleep(for: .seconds(3))
+            try Data().write(to: URL.documentsDirectory.appending(path: "switch-finished"), options: .atomic)
         } catch { return }
     }
 }

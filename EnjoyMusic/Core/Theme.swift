@@ -247,7 +247,7 @@ struct MusicTabs: View {
             ForEach(labels.indices, id: \.self) { index in
                 let active = index == selection
                 Button {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { selection = index }
+                    selection = index
                 } label: {
                     // Reserve the bold width so the neighbours never jump on selection.
                     Text(labels[index]).font(.callout.weight(.semibold)).hidden()
@@ -275,6 +275,9 @@ struct MusicTabs: View {
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
+        // Animate the tab labels and underline only. A transaction on the binding
+        // also fades navigation items and the entire incoming page.
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selection)
     }
 }
 
