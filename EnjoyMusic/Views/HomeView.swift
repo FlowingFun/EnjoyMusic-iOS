@@ -479,7 +479,8 @@ private struct PlaylistMontage: View {
         } else if let only = images.first {
             photo(only, width: width, height: height)
         } else {
-            CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 0, requestPixels: ArtworkSizing.recentPixels)
+            CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 0, side: width,
+                       requestPixels: ArtworkSizing.recentPixels)
         }
     }
 
