@@ -234,7 +234,9 @@ struct LibraryView: View {
             OfflineMusicPage()
         #else
         case .songs:
-            SongsDirectoryView(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+            TrackCollectionListView(title: "歌曲", tracks: account.favorites, showDuration: true,
+                                    onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                                    includesOffline: true)
         #endif
         case .playlists:
             PlaylistsDirectoryView(
@@ -425,34 +427,6 @@ private struct LibraryGlass: View {
 }
 #endif
 
-#if !targetEnvironment(macCatalyst)
-private struct SongsDirectoryView: View {
-    @Environment(AccountStore.self) private var account
-    @State private var songsTab = 0
-    let onAddToPlaylist: (Track) -> Void
-    let onOpenCollection: (CollectionRoute) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MusicTabs(labels: ["收藏歌曲", "离线歌曲"], selection: $songsTab)
-                .padding(.horizontal, EnjoyLayout.margin)
-            if songsTab == 0 {
-                TrackCollectionListView(title: "歌曲", tracks: account.favorites, showDuration: true,
-                                        onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
-                                        embedded: true)
-            } else {
-                OfflineMusicPage(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { EnjoyPageBackground() }
-        .navigationTitle("歌曲")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-    }
-}
-#endif
-
 struct TrackCollectionListView: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlaybackEngine.self) private var player
@@ -467,7 +441,11 @@ struct TrackCollectionListView: View {
     let showDuration: Bool
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
-    var embedded = false
+    #if !targetEnvironment(macCatalyst)
+    var includesOffline = false
+    @State private var songsTab = 0
+    @State private var showingInfo = false
+    #endif
 
     private var accentColor: Color {
         account.accentPreset.color(for: colorScheme)
@@ -508,82 +486,138 @@ struct TrackCollectionListView: View {
     }
 
     var body: some View {
-        let rows = sortedTracks(tracks, query, sort)
-        ZStack {
-            if !embedded { EnjoyPageBackground() }
-
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    #if targetEnvironment(macCatalyst)
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("搜索歌曲、歌手或专辑", text: $query).submitLabel(.search)
-                        if !query.isEmpty {
-                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(DesktopPress()).accessibilityLabel("清空搜索")
-                        }
-                        Menu {
-                            Picker("排序", selection: $sort) {
-                                Text("默认顺序").tag(0)
-                                Text("按歌名").tag(1)
-                                Text("按歌手").tag(2)
-                                Text("按专辑").tag(3)
-                            }
-                        } label: { Image(systemName: "arrow.up.arrow.down").enjoyButtonTarget() }
-                        Button(selecting ? "完成" : "多选") { selecting.toggle(); selected.removeAll() }
-                    }.padding(.horizontal, 14).enjoyGlass(cornerRadius: 22)
-                    .frame(maxWidth: 540).frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.bottom, 12)
+        VStack(alignment: .leading, spacing: 0) {
+            #if targetEnvironment(macCatalyst)
+            trackList
+            #else
+            if includesOffline {
+                MusicTabs(labels: ["收藏歌曲", "离线歌曲"], selection: $songsTab)
                     .padding(.horizontal, EnjoyLayout.margin)
-                    #endif
-                    if selecting {
-                        selectionActions(rows)
-                    }
-                    if rows.count > 1 && !selecting {
-                        HStack {
-                            Text("\(rows.count) 首")
-                                .font(EnjoyType.metadata.monospacedDigit())
-                                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
-                            Spacer()
-                            Button {
-                                player.play(tracks: rows, startIndex: 0, openPlayer: true)
-                            } label: {
-                                #if targetEnvironment(macCatalyst)
-                                Label("播放", systemImage: "play.fill")
-                                    .font(EnjoyType.title)
-                                    .foregroundStyle(accentColor)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(accentColor.opacity(0.12), in: Capsule())
-                                #else
-                                ShelfActionLabel(title: "播放全部")
-                                #endif
-                            }
-                            .buttonStyle(EnjoyPressStyle(compact: true))
+            }
+            if songsTab == 1 {
+                OfflineMusicPage(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                                 showingInfo: $showingInfo)
+            } else {
+                trackList.modifier(CollectionSearch(enabled: tracks.count > 6, query: $query))
+            }
+            #endif
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { EnjoyPageBackground() }
+        .scrollDismissesKeyboard(.immediately)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        #if !targetEnvironment(macCatalyst)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if songsTab == 1 {
+                    Button { showingInfo = true } label: { Image(systemName: "info.circle") }
+                        .accessibilityLabel("下载额度和离线说明")
+                } else if selecting {
+                    Button("完成") { selecting = false; selected.removeAll() }
+                } else if tracks.count > 1 {
+                    Menu {
+                        Button("多选", systemImage: "checkmark.circle") { selecting = true }
+                        Picker("排序", selection: $sort) {
+                            Text("默认顺序").tag(0)
+                            Text("按歌名").tag(1)
+                            Text("按歌手").tag(2)
+                            Text("按专辑").tag(3)
                         }
-                        .padding(.horizontal, EnjoyLayout.margin)
-                        .padding(.bottom, 4)
+                    } label: {
+                        Image(systemName: "ellipsis")
                     }
+                    .accessibilityLabel("排序与多选")
+                }
+            }
+        }
+        .onChange(of: songsTab) {
+            query = ""
+            selecting = false
+            selected.removeAll()
+        }
+        .onChange(of: tracks.count) { _, count in
+            if count <= 6 { query = "" }
+            if count < 2 { selecting = false; selected.removeAll() }
+        }
+        #endif
+    }
 
-                    if rows.isEmpty {
-                        if query.isEmpty {
-                            #if targetEnvironment(macCatalyst)
-                            ContentUnavailableView("暂无歌曲", systemImage: "music.note").padding(.top, 80)
-                            #else
-                            if embedded {
-                                LibraryEmptyState(title: "还没有收藏歌曲", icon: "heart",
-                                                  detail: "轻点歌曲旁的心形，收藏的歌曲会出现在这里。")
-                            } else {
-                                ContentUnavailableView("暂无歌曲", systemImage: "music.note").padding(.top, 80)
-                            }
-                            #endif
-                        } else {
-                            ContentUnavailableView.search(text: query)
+    private var trackList: some View {
+        let rows = sortedTracks(tracks, query, sort)
+        return ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                #if targetEnvironment(macCatalyst)
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("搜索歌曲、歌手或专辑", text: $query).submitLabel(.search)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(DesktopPress()).accessibilityLabel("清空搜索")
+                    }
+                    Menu {
+                        Picker("排序", selection: $sort) {
+                            Text("默认顺序").tag(0)
+                            Text("按歌名").tag(1)
+                            Text("按歌手").tag(2)
+                            Text("按专辑").tag(3)
                         }
+                    } label: { Image(systemName: "arrow.up.arrow.down").enjoyButtonTarget() }
+                    Button(selecting ? "完成" : "多选") { selecting.toggle(); selected.removeAll() }
+                }.padding(.horizontal, 14).enjoyGlass(cornerRadius: 22)
+                .frame(maxWidth: 540).frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.bottom, 12)
+                .padding(.horizontal, EnjoyLayout.margin)
+                #endif
+                if selecting {
+                    selectionActions(rows)
+                }
+                if rows.count > 1 && !selecting {
+                    HStack {
+                        Text("\(rows.count) 首")
+                            .font(EnjoyType.metadata.monospacedDigit())
+                            .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+                        Spacer()
+                        Button {
+                            player.play(tracks: rows, startIndex: 0, openPlayer: true)
+                        } label: {
+                            #if targetEnvironment(macCatalyst)
+                            Label("播放", systemImage: "play.fill")
+                                .font(EnjoyType.title)
+                                .foregroundStyle(accentColor)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(accentColor.opacity(0.12), in: Capsule())
+                            #else
+                            ShelfActionLabel(title: "播放全部")
+                            #endif
+                        }
+                        .buttonStyle(EnjoyPressStyle(compact: true))
+                    }
+                    .padding(.horizontal, EnjoyLayout.margin)
+                    .padding(.bottom, 4)
+                }
+
+                if rows.isEmpty {
+                    if query.isEmpty {
+                        #if targetEnvironment(macCatalyst)
+                        ContentUnavailableView("暂无歌曲", systemImage: "music.note").padding(.top, 80)
+                        #else
+                        if includesOffline {
+                            LibraryEmptyState(title: "还没有收藏歌曲", icon: "heart",
+                                              detail: "轻点歌曲旁的心形，收藏的歌曲会出现在这里。")
+                        } else {
+                            ContentUnavailableView("暂无歌曲", systemImage: "music.note").padding(.top, 80)
+                        }
+                        #endif
                     } else {
-                        ForEach(rows.indices, id: \.self) { idx in
-                            let track = rows[idx]
-                            HStack(spacing: 6) {
+                        ContentUnavailableView.search(text: query)
+                    }
+                } else {
+                    ForEach(rows.indices, id: \.self) { idx in
+                        let track = rows[idx]
+                        HStack(spacing: 6) {
                             if selecting {
                                 Button {
                                     toggleSelection(track)
@@ -604,46 +638,14 @@ struct TrackCollectionListView: View {
                                 onAddToPlaylist: onAddToPlaylist,
                                 onOpenCollection: onOpenCollection
                             )
-                            }
                         }
-                        .padding(.horizontal, EnjoyLayout.margin)
                     }
-                }
-                .padding(.top, 8)
-                .playerClearance()
-            }
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        #if !targetEnvironment(macCatalyst)
-        .modifier(CollectionSearch(enabled: tracks.count > 6, query: $query))
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if selecting {
-                    Button("完成") { selecting = false; selected.removeAll() }
-                } else if tracks.count > 1 {
-                    Menu {
-                        Button("多选", systemImage: "checkmark.circle") { selecting = true }
-                        Picker("排序", selection: $sort) {
-                            Text("默认顺序").tag(0)
-                            Text("按歌名").tag(1)
-                            Text("按歌手").tag(2)
-                            Text("按专辑").tag(3)
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .accessibilityLabel("排序与多选")
+                    .padding(.horizontal, EnjoyLayout.margin)
                 }
             }
+            .padding(.top, 8)
+            .playerClearance()
         }
-        .onChange(of: tracks.count) { _, count in
-            if count <= 6 { query = "" }
-            if count < 2 { selecting = false; selected.removeAll() }
-        }
-        #endif
     }
 
     private func toggleSelection(_ track: Track) {
@@ -728,6 +730,7 @@ private struct PlaylistsDirectoryView: View {
     var onOpenCollection: (CollectionRoute) -> Void
 
     @State private var tab = 0
+    @State private var editingRule: ListeningRule?
     @State private var showCreate = false
     @State private var newName = ""
 
@@ -755,7 +758,8 @@ private struct PlaylistsDirectoryView: View {
             MusicTabs(labels: ["我的歌单", "收藏的歌单", "智能歌单"], selection: $tab)
                 .padding(.horizontal, EnjoyLayout.margin)
             if tab == 2 {
-                RuleDirectory(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection, rules: $rules)
+                RuleDirectory(onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                              rules: $rules, editing: $editingRule)
             } else {
                 playlistLists
             }
@@ -768,10 +772,17 @@ private struct PlaylistsDirectoryView: View {
         .toolbar(.visible, for: .navigationBar)
         #if !targetEnvironment(macCatalyst)
         .toolbar {
-            if tab == 0 {
+            if tab != 1 {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { newName = ""; showCreate = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("新建歌单")
+                    Button {
+                        if tab == 2 {
+                            editingRule = ListeningRule()
+                        } else {
+                            newName = ""
+                            showCreate = true
+                        }
+                    } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(tab == 2 ? "新建智能歌单" : "新建歌单")
                 }
             }
         }
@@ -1029,7 +1040,7 @@ private struct OfflineMusicPage: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
     @State private var removing: Track?
-    @State private var showingInfo = false
+    @Binding var showingInfo: Bool
 
     var body: some View {
         let downloads = player.downloads
@@ -1078,12 +1089,6 @@ private struct OfflineMusicPage: View {
             .padding(.horizontal, EnjoyLayout.margin)
             .padding(.top, 8)
             .playerClearance()
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showingInfo = true } label: { Image(systemName: "info.circle") }
-                    .accessibilityLabel("下载额度和离线说明")
-            }
         }
         .task { await player.refreshDownloads(); await player.verifyAccess() }
         .sheet(isPresented: $showingInfo) {
@@ -1170,7 +1175,11 @@ private struct RuleDirectory: View {
     var onAddToPlaylist: (Track) -> Void
     var onOpenCollection: (CollectionRoute) -> Void
     @Binding var rules: [ListeningRule]
+    #if targetEnvironment(macCatalyst)
     @State private var editing: ListeningRule?
+    #else
+    @Binding var editing: ListeningRule?
+    #endif
     private var key: String { "smart.rules." + account.preferencesKey }
 
     var body: some View {
@@ -1300,12 +1309,6 @@ private struct SmartPlaylistGrid: View {
                 .padding(.top, 16)
                 .padding(.horizontal, EnjoyLayout.margin)
                 .playerClearance()
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { edit(ListeningRule()) } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("新建智能歌单")
             }
         }
         .sheet(item: $deleting) { rule in

@@ -712,7 +712,7 @@ struct InviteManagementView: View {
     var body: some View {
         WaveRefreshScrollView(showsIndicators: true, onRefresh: { await refresh() }) {
             LazyVStack(alignment: .leading, spacing: 16) {
-                Text("每个邀请码可使用一次，7 天内有效。")
+                Text(generating ? "正在生成邀请码…" : "每个邀请码可使用一次，7 天内有效。")
                     .font(EnjoyType.metadata).foregroundStyle(muted)
 
                 if let errorMessage {
@@ -752,12 +752,8 @@ struct InviteManagementView: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if generating {
-                    ProgressView().accessibilityLabel("正在生成邀请码")
-                } else {
-                    Button("生成邀请码", systemImage: "plus") { Task { await generate() } }
-                        .disabled(busy)
-                }
+                Button("生成邀请码", systemImage: "plus") { Task { await generate() } }
+                    .disabled(busy)
             }
         }
         .task { await refresh() }
@@ -787,24 +783,20 @@ struct InviteManagementView: View {
             HStack(spacing: 10) {
                 Text("编号 " + reference(item)).font(.footnote.monospaced()).foregroundStyle(muted)
                 Spacer(minLength: 0)
-                Text(status.label)
+                Text(revoking == item.id ? "正在撤销…" : status.label)
                     .font(EnjoyType.metadata.weight(.medium))
                     .foregroundStyle(active ? accent : muted)
                 if active {
-                    if revoking == item.id {
-                        ProgressView().enjoyButtonTarget()
-                    } else {
-                        Menu {
-                            Button("撤销邀请码", systemImage: "trash", role: .destructive) {
-                                guard item.state(at: Date()) == .active else { return }
-                                pending = item
-                            }
-                        } label: {
-                            MoreActionsLabel(color: muted)
+                    Menu {
+                        Button("撤销邀请码", systemImage: "trash", role: .destructive) {
+                            guard item.state(at: Date()) == .active else { return }
+                            pending = item
                         }
-                        .accessibilityLabel("邀请码 " + reference(item) + " 的操作")
-                        .disabled(busy)
+                    } label: {
+                        MoreActionsLabel(color: muted)
                     }
+                    .accessibilityLabel("邀请码 " + reference(item) + " 的操作")
+                    .disabled(busy)
                 }
             }
             if let code {

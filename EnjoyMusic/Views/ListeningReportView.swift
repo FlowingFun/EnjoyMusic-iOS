@@ -6,7 +6,11 @@ struct ListeningReportView: View {
     @State private var periodIndex = 2
     private var period: String { periods[periodIndex].id }
     @State private var group = 0 // 0: tracks, 1: artists, 2: albums
-    @State private var report: ListeningReportResponse?
+    @State private var loaded: (period: String, report: ListeningReportResponse)?
+    private var report: ListeningReportResponse? {
+        guard let loaded, loaded.period == period else { return nil }
+        return loaded.report
+    }
     @State private var errorMessage: String?
     @State private var retry = 0
     @State private var showClearConfirm = false
@@ -64,11 +68,7 @@ struct ListeningReportView: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if updating {
-                    ProgressView().accessibilityLabel("正在更新听歌统计")
-                } else if let report {
-                    actions(report)
-                }
+                actions
             }
         }
         .task(id: "\(period)-\(retry)") { await load() }
@@ -101,20 +101,33 @@ struct ListeningReportView: View {
         }
     }
 
-    private func actions(_ r: ListeningReportResponse) -> some View {
+    // Keep the navigation item mounted when the selected period has no response yet.
+    private var actions: some View {
         Menu {
-            if r.hasActivity {
-                Button("分享听歌卡片", systemImage: "square.and.arrow.up") { makeCard(r) }
-            }
-            Button(r.config.enabled ? "暂停记录" : "恢复记录",
-                   systemImage: r.config.enabled ? "pause.circle" : "play.circle") {
-                Task { await mutate(action: r.config.enabled ? "pause" : "resume") }
-            }
-            if r.hasActivity {
-                Divider()
-                Button("清空全部统计", systemImage: "trash", role: .destructive) {
-                    showClearConfirm = true
+            if updating {
+                Text("正在更新听歌统计…")
+            } else if let report {
+                if report.hasActivity {
+                    Button("分享听歌卡片", systemImage: "square.and.arrow.up") {
+                        guard let current = self.report, current.hasActivity else { return }
+                        makeCard(current)
+                    }
                 }
+                Button(report.config.enabled ? "暂停记录" : "恢复记录",
+                       systemImage: report.config.enabled ? "pause.circle" : "play.circle") {
+                    Task { await mutate(action: report.config.enabled ? "pause" : "resume") }
+                }
+                if report.hasActivity {
+                    Divider()
+                    Button("清空全部统计", systemImage: "trash", role: .destructive) {
+                        guard self.report?.hasActivity == true else { return }
+                        showClearConfirm = true
+                    }
+                }
+            } else if errorMessage != nil {
+                Button("重试", systemImage: "arrow.clockwise") { retry += 1 }
+            } else {
+                Text("正在加载听歌统计…")
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -373,15 +386,16 @@ struct ListeningReportView: View {
     private func load() async {
         card = nil
         group = 0
-        report = nil
+        let requestedPeriod = period
+        loaded = nil
         errorMessage = nil
         do {
-            let res = try await APIClient.shared.fetchListeningReport(period: period)
-            try Task.checkCancellation()
-            report = res
+            let res = try await APIClient.shared.fetchListeningReport(period: requestedPeriod)
+            guard !Task.isCancelled, period == requestedPeriod else { return }
+            loaded = (requestedPeriod, res)
             account.listeningConfig = res.config
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, period == requestedPeriod else { return }
             errorMessage = error.localizedDescription
         }
     }
