@@ -181,6 +181,15 @@ struct SimulatorGallery: App {
     }
 
     private var previewHome: HomeResponse {
+        if screen.hasPrefix("recommend-lists") {
+            let names = ["雨后的城市", "午夜电台 · 慢一点", "公路旅行的背景音乐", "那些年反复听的华语现场", "夏日来信", "低音与鼓点", "岛屿漫游", "安静的下午"]
+            let items = names.enumerated().map { index, name in
+                PlaylistSummary(source: "demo", id: String(10 + index), name: name,
+                                coverUrl: GalleryProtocol.tracks[index % 4].coverUrl)
+            }
+            let songs = screen == "recommend-lists-flow" ? Array(GalleryProtocol.tracks.prefix(2)) : []
+            return HomeResponse(tracks: songs, featuredAlbums: [], playlists: items)
+        }
         if screen == "recommend-pair" {
             return HomeResponse(tracks: Array(GalleryProtocol.tracks.prefix(2)), featuredAlbums: [],
                                 playlists: GalleryProtocol.recommendations.playlists)
@@ -418,6 +427,12 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
             type = "image/jpeg"
         case "/api/catalog/artist/demo/0":
             data = try! JSONEncoder().encode(Self.artistPage)
+            type = "application/json"
+        case let path where path.hasPrefix("/api/catalog/playlist/demo/1") && (10...17).contains(Int(url.lastPathComponent) ?? 0):
+            let index = (Int(url.lastPathComponent) ?? 10) - 10
+            let order = [[2,2,0,3], [1,3,2], [0,2,1], [3,0,1], [2,1], [0,0], [1,2,3], []]
+            let songs = order[index].map { Self.tracks[$0] }
+            data = try! JSONEncoder().encode(Self.page(name: "歌单", index: index % 4, songs: songs))
             type = "application/json"
         case "/api/catalog/playlist/demo/0":
             data = try! JSONEncoder().encode(Self.page(name: "山海之间", index: 2, songs: Self.tracks))

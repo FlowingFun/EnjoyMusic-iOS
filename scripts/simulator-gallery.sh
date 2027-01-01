@@ -84,7 +84,7 @@ seed("Views/LibraryView.swift", "@State private var selecting = false",
 seed("Views/LibraryView.swift", '@State private var selected: Set<String> = []',
      '@State private var selected: Set<String> = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "library-selected" ? [GalleryProtocol.tracks[0].id] : []')
 seed("Views/HomeView.swift", "@State private var position: Int? = 0",
-     '@State private var position: Int? = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "recommend-page" ? 1 : 0')
+     '@State private var position: Int? = ["recommend-page", "recommend-lists-page"].contains(ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? "") ? 1 : 0')
 # Drive the live tab binding, including rapid changes during a slow request.
 seed("Core/Theme.swift", "    }\n\n    private var options: some View {", """        .task {
             await GalleryTabSwitch.run(labels: labels, selection: $selection)
@@ -328,7 +328,7 @@ for screen in "$@"; do
         continue
     fi
     # Allow the production artwork loader to finish on cold simulator launches.
-    if [[ "$screen" == login* || "$screen" == *-wide || "$screen" == timing || "$screen" == settings* || "$screen" == explore* ]]; then
+    if [[ "$screen" == recommend-lists* || "$screen" == login* || "$screen" == *-wide || "$screen" == timing || "$screen" == settings* || "$screen" == explore* ]]; then
         sleep 12
     else
         sleep 5
