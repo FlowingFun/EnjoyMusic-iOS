@@ -32,7 +32,7 @@ jobs:
           swiftc -swift-version 6 -O EnjoyMusic/Core/{Models,ArtworkSizing}.swift scripts/ScrollBenchmark.swift -o "$RUNNER_TEMP/scroll"
           "$RUNNER_TEMP/scroll"
       - name: Build unsigned preview without server configuration
-        run: bash scripts/build-ipa.sh 1.1.74 "$GITHUB_RUN_NUMBER"
+        run: bash scripts/build-ipa.sh 1.1.75 "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         with:
           name: EnjoyMusic-preview-${{ github.run_number }}

@@ -6,7 +6,7 @@ on:
       version:
         description: "App marketing version (e.g. 1.0.0)"
         required: true
-        default: "1.1.74"
+        default: "1.1.75"
       mac_only:
         description: "Publish a standalone Mac release and leave the iOS release unchanged"
         type: boolean
@@ -20,7 +20,7 @@ on:
       - main
 
 concurrency:
-  group: build-${{ inputs.mac_only && 'mac' || 'ipa' }}-${{ github.event.inputs.version || '1.1.74' }}
+  group: build-${{ inputs.mac_only && 'mac' || 'ipa' }}-${{ github.event.inputs.version || '1.1.75' }}
   cancel-in-progress: true
 
 jobs:
@@ -59,7 +59,7 @@ jobs:
         env:
           ENJOYMUSIC_API_BASE_URL: ${{ secrets.ENJOYMUSIC_API_BASE_URL }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.74' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.75' }}"
           BUILD_NUM="${{ github.event.inputs.build_number }}"
           if [ -z "$BUILD_NUM" ]; then
             BUILD_NUM="${GITHUB_RUN_NUMBER}"
@@ -80,7 +80,7 @@ jobs:
       - name: Upload EnjoyMusic.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.74' }}-b${{ github.run_number }}
+          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.75' }}-b${{ github.run_number }}
           path: build/EnjoyMusic.ipa
           retention-days: 14
           if-no-files-found: error
@@ -89,7 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.74' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.75' }}"
           TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/EnjoyMusic.ipa --clobber
@@ -110,7 +110,7 @@ jobs:
           persist-credentials: false
       - name: Package universal Mac Catalyst app
         env:
-          VERSION: ${{ github.event.inputs.version || '1.1.74' }}
+          VERSION: ${{ github.event.inputs.version || '1.1.75' }}
           BUILD_NUM: ${{ github.event.inputs.build_number || github.run_number }}
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
@@ -134,7 +134,7 @@ jobs:
         if: ${{ !inputs.mac_only }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ github.event.inputs.version || '1.1.74' }}
+          VERSION: ${{ github.event.inputs.version || '1.1.75' }}
         run: |
           for attempt in {1..90}; do
             if gh release view "v$VERSION" >/dev/null 2>&1; then
