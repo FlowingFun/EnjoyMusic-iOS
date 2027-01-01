@@ -13,7 +13,7 @@ concurrency:
 jobs:
   preview:
     if: ${{ !startsWith(github.ref_name, 'codex/ios-shelves') }}
-    runs-on: ${{ (startsWith(github.ref_name, 'codex/ios-chart-') || startsWith(github.ref_name, 'codex/ios-polish-')) && 'macos-26-intel' || 'macos-15' }}
+    runs-on: ${{ (startsWith(github.ref_name, 'codex/ios-chart-') || github.ref_name == 'codex/ios-report-actions' || startsWith(github.ref_name, 'codex/ios-polish-')) && 'macos-26-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,7 +41,7 @@ jobs:
           if-no-files-found: error
 
   gallery:
-    runs-on: ${{ github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || startsWith(github.ref_name, 'codex/ios-chart-') || startsWith(github.ref_name, 'codex/ios-polish-')) && 'macos-26-intel' || 'macos-15' }}
+    runs-on: ${{ github.ref_name == 'codex/ios-shelves-settings' && 'macos-15' || (startsWith(github.ref_name, 'codex/ios-shelves') || startsWith(github.ref_name, 'codex/ios-chart-') || github.ref_name == 'codex/ios-report-actions' || startsWith(github.ref_name, 'codex/ios-polish-')) && 'macos-26-intel' || 'macos-15' }}
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
@@ -71,6 +71,13 @@ jobs:
             bash scripts/simulator-gallery.sh home artist home-long home-dark artist-dark artist-pull home-large home-wide
           elif [[ "$GITHUB_REF_NAME" == codex/ios-shelves* ]]; then
             bash scripts/simulator-gallery.sh artist album playlist immersive lyrics home five-dark album-dark playlist-pull
+          elif [[ "$GITHUB_REF_NAME" == "codex/ios-report-actions" ]]; then
+            swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
+            "$RUNNER_TEMP/refresh"
+            swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
+            "$RUNNER_TEMP/swipe"
+            bash scripts/simulator-gallery.sh report-empty report report-paused report-year report-empty-paused-dark report-large \
+              report-share report-clear report-error settings-bottom settings-account invites library-selected recommend lyrics reopen-cover
           elif [[ "$GITHUB_REF_NAME" == codex/ios-polish-* ]]; then
             swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
             "$RUNNER_TEMP/refresh"

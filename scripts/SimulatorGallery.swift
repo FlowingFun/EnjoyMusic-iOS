@@ -71,7 +71,7 @@ struct SimulatorGallery: App {
         account = AccountStore()
         player = PlaybackEngine()
         if screen == "queue" { Self.verifyQueueActions(player) }
-        account.settings.accentColor = (screen == "home" || (screen.hasPrefix("settings") && screen.hasSuffix("-dark"))) ? "blue" : "imac_purple"
+        account.settings.accentColor = (screen == "home" || screen.hasPrefix("report") || (screen.hasPrefix("settings") && screen.hasSuffix("-dark"))) ? "blue" : "imac_purple"
         if screen.hasPrefix("login") { return }
         if screen.hasPrefix("invites") {
             KeychainStore.saveInviteCodes(["A3kveX": "Demo_Invite_For_Previews"], scope: "gallery")
@@ -314,13 +314,20 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
         let type: String
         switch url.path {
         case "/api/account/listening":
+            let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
+            if scene == "report-error" {
+                client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+                return
+            }
+            let empty = scene.hasPrefix("report-empty")
             let ranks = Self.tracks.map { track in
                 ListeningRank(name: track.title, artist: track.artist, ms: 900000, plays: 5, completed: 4, skipped: 1)
             }
             data = try! JSONEncoder().encode(ListeningReportResponse(
-                config: ListeningConfig(revision: 1, enabled: true),
-                totals: ListeningTotals(ms: 3600000, plays: 20, completed: 16, skipped: 4),
-                days: 4, tracks: ranks, artists: [], albums: [], months: []))
+                config: ListeningConfig(revision: 1, enabled: !scene.contains("-paused")),
+                totals: empty ? ListeningTotals(ms: 0, plays: 0, completed: 0, skipped: 0)
+                              : ListeningTotals(ms: 3600000, plays: 20, completed: 16, skipped: 4),
+                days: empty ? 0 : 4, tracks: empty ? [] : ranks, artists: [], albums: [], months: []))
             type = "application/json"
         case "/api/account/invites":
             let now = Int64(Date().timeIntervalSince1970)

@@ -74,11 +74,24 @@ seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)'
             if screen.hasPrefix("library-smart") || screen == "library-playlists" || screen == "library-saved" {
                 previewDestination = .playlists
             }
-            if screen.hasPrefix("library-offline") || ["library-single", "library-favorites", "library-long"].contains(screen) {
+            if screen.hasPrefix("library-offline") || ["library-single", "library-favorites", "library-long", "library-selected"].contains(screen) {
                 previewDestination = .songs
             }
             previewReport = screen.hasPrefix("report")
         }""")
+seed("Views/LibraryView.swift", "@State private var selecting = false",
+     '@State private var selecting = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "library-selected"')
+seed("Views/LibraryView.swift", '@State private var selected: Set<String> = []',
+     '@State private var selected: Set<String> = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "library-selected" ? [GalleryProtocol.tracks[0].id] : []')
+seed("Views/ListeningReportView.swift", "@State private var periodIndex = 2",
+     '@State private var periodIndex = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "report-year" ? 3 : 2')
+seed("Views/ListeningReportView.swift", "            report = res", """            report = res
+            let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
+            if scene == "report-share" || scene == "report-clear" {
+                try? await Task.sleep(for: .milliseconds(700))
+                if scene == "report-share" { makeCard(res) }
+                if scene == "report-clear" { showClearConfirm = true }
+            }""")
 seed("Views/LibraryView.swift", "@State private var songsTab = 0",
      '@State private var songsTab = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]?.hasPrefix("library-offline") == true ? 1 : 0')
 seed("Views/LibraryView.swift", "@State private var tab = 0", """@State private var tab = { () -> Int in
