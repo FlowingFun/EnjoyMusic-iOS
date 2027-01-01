@@ -19,15 +19,12 @@ extension View {
     }
 
     func artistOverlay(_ track: Track, text: String? = nil, font: Font = EnjoyType.metadata,
-                       color: Color, lines: Int = 1, viewport: CGFloat? = nil, open: ((CollectionRoute) -> Void)?) -> some View {
+                       color: Color, lines: Int = 1, open: ((CollectionRoute) -> Void)?) -> some View {
         overlayPreferenceValue(CreditBounds.self) { anchor in
             if let anchor {
                 GeometryReader { proxy in
                     let rect = proxy[anchor]
-                    let x = proxy.frame(in: .scrollView(axis: .horizontal)).midX
-                    let alpha = viewport.map { Double(min(1, max(0, ($0 - x) / 24))) } ?? 1
                     ArtistCredit(track: track, text: text ?? track.artist, color: color, open: open)
-                        .opacity(alpha)
                         .font(font).lineLimit(lines)
                         .frame(width: rect.width, height: rect.height, alignment: .leading)
                         .position(x: rect.midX, y: rect.midY)

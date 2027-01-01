@@ -345,7 +345,7 @@ struct HomeView: View {
                 #else
                 RecommendationShelf(count: tracks.count, firstID: tracks.first?.id, width: width,
                                     rows: width >= 700 && !typeSize.isAccessibilitySize ? 1 : 2) { index, side in
-                    SongSleeve(track: tracks[index], width: side, viewport: width, play: {
+                    SongSleeve(track: tracks[index], width: side, play: {
                         player.play(tracks: tracks, startIndex: index, openPlayer: true)
                     }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                 }
@@ -385,7 +385,7 @@ struct HomeView: View {
             }
             #else
             RecommendationShelf(count: playlists.count, firstID: playlists.first?.id, width: width, rows: 2) { index, side in
-                PlaylistSleeveStack(item: playlists[index], width: side, viewport: width, open: onOpenCollection)
+                PlaylistSleeveStack(item: playlists[index], width: side, open: onOpenCollection)
                     .id(playlists[index])
             }
             #endif
@@ -409,27 +409,21 @@ struct HomeView: View {
 
 #if !targetEnvironment(macCatalyst)
 private struct PlaylistSleeveStack: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
-    @State private var images: [UIImage] = []
+    @State private var selection: PlaylistArtwork?
     let item: PlaylistSummary
     let width: CGFloat
-    let viewport: CGFloat
     let open: (CollectionRoute) -> Void
 
     private var route: CollectionRoute {
-        .playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl)
+        .playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl, artwork: selection)
     }
 
     var body: some View {
         Button { open(route) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 artwork.accessibilityHidden(true)
-                CoverCaption(title: item.name, lines: 2)
-                    .visualEffect { content, proxy in
-                        let x = proxy.frame(in: .scrollView(axis: .horizontal)).midX
-                        return content.opacity(Double(min(1, max(0, (viewport - x) / 24))))
-                    }
+                CoverCaption(title: item.name, lines: 2, reserveLines: true)
             }
             .frame(width: width, alignment: .leading)
             .contentShape(Rectangle())
@@ -446,67 +440,42 @@ private struct PlaylistSleeveStack: View {
             return true
         } action: { visible = $0 }
         .task(id: visible) {
-            guard visible else { return }
-            // Let a fast swipe pass without starting catalog requests.
+            guard visible, selection == nil else { return }
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
-            let page = try? await CatalogCache.shared.page(for: route)
-            if let page {
-                await display(page.tracks)
-            } else if !Task.isCancelled, images.isEmpty, let saved = await CatalogCache.shared.snapshot(for: route) {
-                await display(saved.tracks)
+            var page = try? await CatalogCache.shared.page(for: route)
+            if page == nil, !Task.isCancelled {
+                page = await CatalogCache.shared.snapshot(for: route)
             }
+            guard let page, !Task.isCancelled else { return }
+            selection = PlaylistArtwork(cover: route.initialCover ?? page.coverUrl.flatMap(URL.init),
+                                        tracks: page.tracks)
         }
     }
 
     private var artwork: some View {
         let side = width * 0.78
-        let radius = side * 0.085
+        let covers = selection?.companions ?? []
         return ZStack(alignment: .leading) {
-            // Keep the front sleeve aligned with the single covers above.
-            // The two rear edges step down in height without cropping the lead artwork.
-            if images.count >= 3 {
-                sleeve(images[2], side: side * 0.8)
-                    .offset(x: width - side * 0.8)
+            ForEach(covers.indices.reversed(), id: \.self) { index in
+                let size = side * (index == 0 ? 0.9 : 0.8)
+                let end: CGFloat = index == 1 ? 1 : (covers.count == 2 ? 0.89 : 0.96)
+                sleeve(covers[index], side: size)
+                    .offset(x: width * end - size)
             }
-            if images.count >= 2 {
-                sleeve(images[1], side: side * 0.9)
-                    .offset(x: width * (images.count == 2 ? 0.96 : 0.89) - side * 0.9)
-            }
-            if let front = images.first {
-                sleeve(front, side: side)
-            } else {
-                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: radius, side: side,
-                           requestPixels: ArtworkSizing.recentPixels)
-                    .shadow(color: .black.opacity(0.15), radius: 3, x: 1, y: 2)
-            }
+            sleeve(selection?.front ?? route.initialCover, side: side)
         }
         .frame(width: width, height: side, alignment: .leading)
     }
 
-    private func sleeve(_ image: UIImage, side: CGFloat) -> some View {
-        Image(uiImage: image).resizable().scaledToFill()
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: side * 0.085, style: .continuous))
+    private func sleeve(_ url: URL?, side: CGFloat) -> some View {
+        CoverImage(url: url, cornerRadius: side * 0.085, side: side,
+                   requestPixels: ArtworkSizing.recentPixels)
             .overlay {
                 RoundedRectangle(cornerRadius: side * 0.085, style: .continuous)
                     .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
             }
             .shadow(color: .black.opacity(0.18), radius: 3, x: 1, y: 2)
-    }
-
-    private func display(_ tracks: [Track]) async {
-        var seen = Set<URL>()
-        var photos: [UIImage] = []
-        for track in tracks {
-            guard !Task.isCancelled else { return }
-            guard let url = track.thumbnailCoverURL, seen.insert(url).inserted else { continue }
-            let pixels = photos.isEmpty ? ArtworkSizing.recentPixels : ArtworkSizing.tilePixels
-            if let image = await ArtworkStore.shared.image(url, album: track.artworkAlbum, pixels: pixels) { photos.append(image) }
-            if photos.count == 3 || seen.count == 5 { break }
-        }
-        guard !Task.isCancelled, !photos.isEmpty else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { images = photos }
     }
 }
 
@@ -537,7 +506,7 @@ private struct RecommendationShelf<Tile: View>: View {
                             }
                         }
                     }
-                    .frame(width: CGFloat(grid.columns) * (grid.itemWidth + grid.gap) - grid.gap, alignment: .leading)
+                    .frame(width: CGFloat(grid.usedColumns(page: page)) * (grid.itemWidth + grid.gap) - grid.gap, alignment: .leading)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("第 \(page + 1) 组，共 \(grid.pages) 组")
                     .id(page)
@@ -565,7 +534,6 @@ private struct SongSleeve: View {
 
     let track: Track
     let width: CGFloat
-    let viewport: CGFloat
     let play: () -> Void
     let onAddToPlaylist: (Track) -> Void
     let onOpenCollection: (CollectionRoute) -> Void
@@ -581,11 +549,6 @@ private struct SongSleeve: View {
                              titleColor: current ? account.accentPreset.color(for: scheme) : nil)
                     .padding(.trailing, EnjoyLayout.buttonSide - 8)
                     .frame(minHeight: EnjoyLayout.buttonSide)
-                    // The preview at the edge shows only artwork, never half a title.
-                    .visualEffect { content, proxy in
-                        let x = proxy.frame(in: .scrollView(axis: .horizontal)).midX
-                        return content.opacity(Double(min(1, max(0, (viewport - x) / 24))))
-                    }
             }
             .frame(width: width, alignment: .leading)
             .contentShape(Rectangle())
@@ -593,7 +556,7 @@ private struct SongSleeve: View {
         .buttonStyle(EnjoyPressStyle())
         .accessibilityLabel(track.title + "，" + track.artist)
         .accessibilityHint("播放歌曲")
-        .artistOverlay(track, color: EnjoyTheme.secondaryInk(scheme), lines: large ? 2 : 1, viewport: viewport, open: onOpenCollection)
+        .artistOverlay(track, color: EnjoyTheme.secondaryInk(scheme), lines: large ? 2 : 1, open: onOpenCollection)
         .overlay(alignment: large ? .trailing : .bottomTrailing) {
             TrackOptionsButton(track: track, color: EnjoyTheme.secondaryInk(scheme), recommendation: true,
                                onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)

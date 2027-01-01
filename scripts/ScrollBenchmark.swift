@@ -49,6 +49,18 @@ enum ScrollBenchmark {
     }
 
     static func main() throws {
+        func track(_ small: String, _ big: String) -> Track {
+            Track(source: "demo", trackId: small, title: "", artist: "", artists: nil, album: "",
+                  albumId: nil, coverUrl: small, coverUrlLarge: big, durationMs: 0, rank: nil, catalog: nil)
+        }
+        let tracks = [track("a", "A"), track("b", "B"), track("c", "B"), track("d", "D")]
+        let art = PlaylistArtwork(cover: URL(string: "A"), tracks: tracks)
+        precondition(art.companions.map(\.absoluteString) == ["b", "d"])
+        precondition(PlaylistArtwork(cover: nil, tracks: tracks) == art)
+        let route = CollectionRoute.playlist(source: "demo", id: "1", title: nil, artwork: art)
+        precondition(route.playlistArtwork == art)
+        let pair = ArtworkSizing.RecommendationGrid(width: 390, count: 10, margin: 20, largeType: false, rows: 2)
+        precondition(pair.indices(page: 2, row: 0) == 8..<9 && pair.indices(page: 2, row: 1) == 9..<10)
         let widths: [CGFloat] = [320, 375, 390, 402, 430, 768, 1024]
         for width in widths {
             for largeType in [false, true] {

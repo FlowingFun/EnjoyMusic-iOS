@@ -72,13 +72,20 @@ struct CollectionDetailView: View {
         route.kind == "artist" && (page?.bannerUrl ?? "").isEmpty && (page?.portraitReviewed == true)
     }
 
+    private var playlistArtwork: PlaylistArtwork {
+        if let pinned = route.playlistArtwork { return pinned }
+        let cover = page?.coverUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) }
+        return PlaylistArtwork(cover: cover ?? route.initialCover, tracks: page?.tracks ?? [])
+    }
+
     private var heroImageURL: URL? {
+        if route.kind == "playlist" { return playlistArtwork.front }
         if route.kind == "artist" {
             if let banner = page?.bannerUrl, !banner.isEmpty { return URL(string: banner) }
             if isAvatarOnlyArtist { return nil }
         }
         if let raw = page?.coverUrl, !raw.isEmpty, let url = URL(string: raw) { return url }
-        return route.initialCover ?? (route.kind == "playlist" ? page?.tracks.first?.resolvedCoverURL : nil)
+        return route.initialCover
     }
 
     private var avatarFallbackURL: URL? {
@@ -656,23 +663,8 @@ struct CollectionDetailView: View {
         .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
     }
 
-    private var companionCovers: [URL] {
-        guard let tracks = page?.tracks, let front = heroImageURL else { return [] }
-        var used: Set<URL> = [front]
-        var result: [URL] = []
-        for track in tracks.prefix(40) {
-            guard let thumb = track.thumbnailCoverURL else { continue }
-            let large = track.resolvedCoverURL ?? thumb
-            let duplicate = used.contains(thumb) || used.contains(large)
-            used.formUnion([thumb, large])
-            if !duplicate { result.append(thumb) }
-            if result.count == 2 { break }
-        }
-        return result
-    }
-
     private func playlistSleeves(side: CGFloat) -> some View {
-        let covers = companionCovers
+        let covers = playlistArtwork.companions
         return ZStack {
             ForEach(covers.indices, id: \.self) { index in
                 let direction: CGFloat = index == 0 ? -1 : 1

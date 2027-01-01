@@ -45,7 +45,13 @@ enum ArtworkSizing {
             trailing = pages > 1 ? min(42, width * 0.10) + gap : margin
         }
 
+        func usedColumns(page: Int) -> Int {
+            let rows = capacity / columns
+            return min(columns, (max(0, count - page * capacity) + rows - 1) / rows)
+        }
+
         func indices(page: Int, row: Int) -> Range<Int> {
+            let columns = usedColumns(page: page)
             let start = min(count, page * capacity + row * columns)
             return start..<min(count, start + columns)
         }
