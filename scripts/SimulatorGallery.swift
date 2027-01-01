@@ -83,6 +83,10 @@ struct SimulatorGallery: App {
         }
         if ["explore", "explore-dark", "explore-edit", "explore-large"].contains(screen) { account.searchHistory = ["林夏", "风停以前", "落日以后"] }
         account.recent = (screen.hasPrefix("recommend") || screen == "library-empty") ? [] : Array(GalleryProtocol.tracks.dropFirst())
+        if screen == "recommend-flow" {
+            account.recent = Array(GalleryProtocol.charts.charts[0].tracks.prefix(5))
+            account.settings.accentColor = "blue"
+        }
         account.settings.playerAppearance = screen.hasPrefix("classic") ? "classic" : "immersive"
         if screen.contains("-saved") { account.favorites = [GalleryProtocol.tracks[0]] }
         // The theme picker should look identical over two different tracks.
@@ -152,6 +156,15 @@ struct SimulatorGallery: App {
     }
 
     private var previewHome: HomeResponse {
+        if screen == "recommend-pair" {
+            return HomeResponse(tracks: Array(GalleryProtocol.tracks.prefix(2)), featuredAlbums: [],
+                                playlists: GalleryProtocol.recommendations.playlists)
+        }
+        if screen == "recommend-large" {
+            let long = GalleryProtocol.single.tracks[0]
+            return HomeResponse(tracks: [long] + GalleryProtocol.tracks, featuredAlbums: [],
+                                playlists: GalleryProtocol.recommendations.playlists)
+        }
         if screen == "recommend-options" {
             return HomeResponse(tracks: GalleryProtocol.tracks, featuredAlbums: [], playlists: [])
         }
@@ -247,7 +260,7 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
     }()
 
     static let recommendations = HomeResponse(
-        tracks: tracks + Array(tracks.reversed()),
+        tracks: tracks + Array(charts.charts[0].tracks.suffix(4)),
         featuredAlbums: [],
         playlists: tracks.map { PlaylistSummary(source: "demo", id: $0.trackId, name: $0.title, coverUrl: $0.coverUrl) }
     )

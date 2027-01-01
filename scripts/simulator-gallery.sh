@@ -83,6 +83,8 @@ seed("Views/LibraryView.swift", "@State private var selecting = false",
      '@State private var selecting = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "library-selected"')
 seed("Views/LibraryView.swift", '@State private var selected: Set<String> = []',
      '@State private var selected: Set<String> = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "library-selected" ? [GalleryProtocol.tracks[0].id] : []')
+seed("Views/HomeView.swift", "@State private var position: Int? = 0",
+     '@State private var position: Int? = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "recommend-page" ? 1 : 0')
 seed("Views/ListeningReportView.swift", "@State private var periodIndex = 2",
      '@State private var periodIndex = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "report-year" ? 3 : 2')
 seed("Views/ListeningReportView.swift", "            report = res", """            report = res
