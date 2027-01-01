@@ -53,6 +53,7 @@ struct CollectionDetailView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var showDescription = false
+    @State private var pendingArtist: CollectionRoute?
     @State private var showManagement = false
     @State private var chooseArtwork = false
     @State private var pendingManagement: (() -> Void)?
@@ -240,7 +241,12 @@ struct CollectionDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showDescription) {
+        .sheet(isPresented: $showDescription, onDismiss: {
+            if let artist = pendingArtist {
+                pendingArtist = nil
+                onOpenCollection(artist)
+            }
+        }) {
             FrostedPanel(title: displayTitle.isEmpty ? "简介" : displayTitle,
                          cover: decodedHeroImage, coverURL: heroImageURL ?? avatarFallbackURL) {
                 if let page {
@@ -851,16 +857,26 @@ struct CollectionDetailView: View {
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == "enjoy-artist", let index = Int(url.lastPathComponent),
                       artists.indices.contains(index), let id = artists[index].id else { return .discarded }
-                onOpenCollection(.artist(source: source, id: id, title: artists[index].name))
+                let destination = CollectionRoute.artist(source: source, id: id, title: artists[index].name)
+                if showDescription {
+                    pendingArtist = destination
+                    showDescription = false
+                } else {
+                    onOpenCollection(destination)
+                }
                 return .handled
             })
     }
 
     private func albumInformation(_ page: CatalogPage) -> some View {
-        let credits = (page.artists ?? []).map(\.name).filter { !$0.isEmpty }
+        let credits = (page.artists ?? []).filter { !$0.name.isEmpty }
         return VStack(alignment: .leading, spacing: 14) {
             if !credits.isEmpty {
-                LabeledContent("歌手", value: credits.joined(separator: " / "))
+                LabeledContent("歌手") {
+                    albumArtists(credits, source: page.source)
+                        .textSelection(.disabled)
+                        .multilineTextAlignment(.trailing)
+                }
             }
             if let date = page.releaseDate, !date.isEmpty {
                 LabeledContent("发行日期", value: date)

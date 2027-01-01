@@ -1094,7 +1094,12 @@ struct PlayerMoreSheet: View {
     private var infoContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             infoRow(label: "歌曲", value: track.title)
-            infoRow(label: "歌手", value: track.artist)
+            infoRow(label: "歌手") {
+                ArtistCredit(track: track, text: track.artist, color: .primary) { route in
+                    onClose()
+                    onNavigateCollection(route)
+                }
+            }
             infoRow(label: "专辑", value: track.album.isEmpty ? "—" : track.album)
             infoRow(label: "时长", value: track.formattedDuration)
             if let profile = player.profile {
@@ -1159,12 +1164,16 @@ struct PlayerMoreSheet: View {
     }
 
     private func infoRow(label: String, value: String) -> some View {
+        infoRow(label: label) { Text(value) }
+    }
+
+    private func infoRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text(label)
                 .font(EnjoyType.metadata)
                 .foregroundStyle(.primary.opacity(0.74))
                 .frame(width: 40, alignment: .leading)
-            Text(value)
+            content()
                 .font(EnjoyType.row)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
