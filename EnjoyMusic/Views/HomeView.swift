@@ -341,8 +341,12 @@ struct HomeView: View {
                 TrackPages(tracks: tracks, width: width, recommendation: true,
                            onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                 #else
-                RecommendedSongs(tracks: tracks, width: width, onAddToPlaylist: onAddToPlaylist,
-                                 onOpenCollection: onOpenCollection)
+                RecommendationShelf(count: tracks.count, firstID: tracks.first?.id, width: width,
+                                    rows: width >= 700 && !typeSize.isAccessibilitySize ? 1 : 2) { index, side in
+                    SongSleeve(track: tracks[index], width: side, viewport: width, play: {
+                        player.play(tracks: tracks, startIndex: index, openPlayer: true)
+                    }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                }
                 #endif
             }
         }
@@ -351,12 +355,10 @@ struct HomeView: View {
     private func playlistsSection(_ playlists: [PlaylistSummary], width: CGFloat) -> some View {
         #if targetEnvironment(macCatalyst)
         let side: CGFloat = 158
-        #else
-        let side = ArtworkSizing.shelfSide(width: width, count: playlists.count, margin: EnjoyLayout.margin,
-                                           gap: 16, columns: max(2, Int(width / 174)))
         #endif
         return VStack(alignment: .leading, spacing: 12) {
             ShelfHeading(title: "推荐歌单").padding(.horizontal, EnjoyLayout.margin)
+            #if targetEnvironment(macCatalyst)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(playlists) { item in
@@ -377,15 +379,13 @@ struct HomeView: View {
                         .buttonStyle(EnjoyPressStyle())
                     }
                 }
-                #if targetEnvironment(macCatalyst)
                 .padding(.horizontal, EnjoyLayout.margin)
-                #else
-                .scrollTargetLayout()
-                #endif
             }
-            #if !targetEnvironment(macCatalyst)
-            .contentMargins(.horizontal, EnjoyLayout.margin, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
+            #else
+            RecommendationShelf(count: playlists.count, firstID: playlists.first?.id, width: width, rows: 2) { index, side in
+                PlaylistMontage(item: playlists[index], width: side, viewport: width, open: onOpenCollection)
+                    .id(playlists[index])
+            }
             #endif
         }
     }
@@ -406,19 +406,115 @@ struct HomeView: View {
 }
 
 #if !targetEnvironment(macCatalyst)
-private struct RecommendedSongs: View {
-    @Environment(PlaybackEngine.self) private var player
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var position: Int? = 0
-
-    let tracks: [Track]
+private struct PlaylistMontage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+    @State private var images: [UIImage] = []
+    let item: PlaylistSummary
     let width: CGFloat
-    let onAddToPlaylist: (Track) -> Void
-    let onOpenCollection: (CollectionRoute) -> Void
+    let viewport: CGFloat
+    let open: (CollectionRoute) -> Void
+
+    private var route: CollectionRoute {
+        .playlist(source: item.source, id: item.id, title: item.name, cover: item.coverUrl)
+    }
 
     var body: some View {
-        let grid = ArtworkSizing.RecommendationGrid(width: width, count: tracks.count,
-                                                   margin: EnjoyLayout.margin, largeType: typeSize.isAccessibilitySize)
+        Button { open(route) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                artwork
+                    .frame(width: width, height: width * 2 / 3)
+                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .accessibilityHidden(true)
+                CoverCaption(title: item.name, lines: 2, reserveLines: true)
+                    .visualEffect { content, proxy in
+                        let x = proxy.frame(in: .scrollView(axis: .horizontal)).midX
+                        return content.opacity(Double(min(1, max(0, (viewport - x) / 24))))
+                    }
+            }
+            .frame(width: width, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .accessibilityLabel(item.name)
+        .accessibilityHint("打开歌单")
+        .onGeometryChange(for: Bool.self) { proxy in
+            let tile = proxy.frame(in: .local)
+            for axis in [Axis.vertical, .horizontal] {
+                if let bounds = proxy.bounds(of: .scrollView(axis: axis)),
+                   !bounds.intersects(tile) { return false }
+            }
+            return true
+        } action: { visible = $0 }
+        .task(id: visible) {
+            guard visible else { return }
+            // Let a fast swipe pass without starting catalog requests.
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            let page = try? await CatalogCache.shared.page(for: route)
+            if let page {
+                await display(page.tracks)
+            } else if !Task.isCancelled, images.isEmpty, let saved = await CatalogCache.shared.snapshot(for: route) {
+                await display(saved.tracks)
+            }
+        }
+    }
+
+    @ViewBuilder private var artwork: some View {
+        let height = width * 2 / 3
+        if images.count == 3 {
+            let small = max(0, (height - 2) / 2)
+            HStack(spacing: 2) {
+                photo(images[0], width: max(0, width - small - 2), height: height)
+                VStack(spacing: 2) {
+                    photo(images[1], width: small, height: small)
+                    photo(images[2], width: small, height: small)
+                }
+            }
+        } else if images.count == 2 {
+            HStack(spacing: 2) {
+                photo(images[0], width: max(0, (width - 2) / 2), height: height)
+                photo(images[1], width: max(0, (width - 2) / 2), height: height)
+            }
+        } else if let only = images.first {
+            photo(only, width: width, height: height)
+        } else {
+            CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 0, requestPixels: ArtworkSizing.recentPixels)
+        }
+    }
+
+    private func photo(_ image: UIImage, width: CGFloat, height: CGFloat) -> some View {
+        Image(uiImage: image).resizable().scaledToFill()
+            .frame(width: width, height: height).clipped()
+    }
+
+    private func display(_ tracks: [Track]) async {
+        var seen = Set<URL>()
+        var photos: [UIImage] = []
+        for track in tracks {
+            guard !Task.isCancelled else { return }
+            guard let url = track.thumbnailCoverURL, seen.insert(url).inserted else { continue }
+            let pixels = photos.isEmpty ? ArtworkSizing.recentPixels : ArtworkSizing.tilePixels
+            if let image = await ArtworkStore.shared.image(url, pixels: pixels) { photos.append(image) }
+            if photos.count == 3 || seen.count == 5 { break }
+        }
+        guard !Task.isCancelled, !photos.isEmpty else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { images = photos }
+    }
+}
+
+private struct RecommendationShelf<Tile: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var position: Int? = 0
+    let count: Int
+    let firstID: String?
+    let width: CGFloat
+    let rows: Int
+    @ViewBuilder let tile: (Int, CGFloat) -> Tile
+
+    var body: some View {
+        let grid = ArtworkSizing.RecommendationGrid(width: width, count: count,
+                                                   margin: EnjoyLayout.margin, largeType: typeSize.isAccessibilitySize, rows: rows)
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: grid.pageGap) {
                 ForEach(0..<grid.pages, id: \.self) { page in
@@ -428,9 +524,7 @@ private struct RecommendedSongs: View {
                             if !indices.isEmpty {
                                 HStack(alignment: .top, spacing: grid.gap) {
                                     ForEach(indices, id: \.self) { index in
-                                        SongSleeve(track: tracks[index], width: grid.itemWidth, viewport: width, play: {
-                                            player.play(tracks: tracks, startIndex: index, openPlayer: true)
-                                        }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                                        tile(index, grid.itemWidth)
                                     }
                                 }
                             }
@@ -449,7 +543,7 @@ private struct RecommendedSongs: View {
         .scrollPosition(id: $position, anchor: .leading)
         .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
         .scrollDisabled(grid.pages <= 1)
-        .onChange(of: tracks.first?.id) { position = 0 }
+        .onChange(of: firstID) { position = 0 }
         .onChange(of: grid.pages) {
             if (position ?? 0) >= grid.pages { position = max(0, grid.pages - 1) }
         }

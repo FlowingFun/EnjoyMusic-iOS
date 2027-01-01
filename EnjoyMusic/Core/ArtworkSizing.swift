@@ -32,12 +32,12 @@ enum ArtworkSizing {
         let trailing: CGFloat
         private let count: Int
 
-        init(width: CGFloat, count: Int, margin: CGFloat, largeType: Bool) {
+        init(width: CGFloat, count: Int, margin: CGFloat, largeType: Bool, rows: Int) {
             self.count = count
             // A full margin between pages keeps the previous disc off the left edge.
             pageGap = max(margin, gap)
             columns = largeType ? max(1, Int(width / 340)) : max(2, Int(width / 174))
-            capacity = columns * (width >= 700 && !largeType ? 1 : 2)
+            capacity = columns * max(1, rows)
             pages = (count + capacity - 1) / capacity
             // Align the columns with the playlist shelf below.
             itemWidth = ArtworkSizing.shelfSide(width: width, count: pages > 1 ? columns + 1 : columns,
