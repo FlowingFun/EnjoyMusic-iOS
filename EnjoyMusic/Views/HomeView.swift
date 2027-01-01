@@ -286,7 +286,7 @@ struct HomeView: View {
     }
 
     private func recommendedTracksSection(_ tracks: [Track], width: CGFloat) -> some View {
-        VStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 #if targetEnvironment(macCatalyst)
                 ShelfHeading(title: "为你推荐")
@@ -337,8 +337,13 @@ struct HomeView: View {
             .padding(.horizontal, EnjoyLayout.margin)
 
             if !tracks.isEmpty {
+                #if targetEnvironment(macCatalyst)
                 TrackPages(tracks: tracks, width: width, recommendation: true,
                            onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                #else
+                RecommendedSongs(tracks: tracks, width: width, onAddToPlaylist: onAddToPlaylist,
+                                 onOpenCollection: onOpenCollection)
+                #endif
             }
         }
     }
@@ -399,6 +404,124 @@ struct HomeView: View {
         }
     }
 }
+
+#if !targetEnvironment(macCatalyst)
+private struct RecommendedSongs: View {
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var position: Int? = 0
+
+    let tracks: [Track]
+    let width: CGFloat
+    let onAddToPlaylist: (Track) -> Void
+    let onOpenCollection: (CollectionRoute) -> Void
+
+    var body: some View {
+        let grid = ArtworkSizing.RecommendationGrid(width: width, count: tracks.count,
+                                                   margin: EnjoyLayout.margin, largeType: typeSize.isAccessibilitySize)
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: grid.gap) {
+                ForEach(0..<grid.pages, id: \.self) { page in
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(0..<(grid.capacity / grid.columns), id: \.self) { row in
+                            let indices = grid.indices(page: page, row: row)
+                            if !indices.isEmpty {
+                                HStack(alignment: .top, spacing: grid.gap) {
+                                    ForEach(indices, id: \.self) { index in
+                                        SongSleeve(track: tracks[index], width: grid.itemWidth, viewport: width, play: {
+                                            player.play(tracks: tracks, startIndex: index, openPlayer: true)
+                                        }, onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .frame(width: CGFloat(grid.columns) * (grid.itemWidth + grid.gap) - grid.gap, alignment: .leading)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("第 \(page + 1) 组，共 \(grid.pages) 组")
+                    .id(page)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .safeAreaPadding(.leading, EnjoyLayout.margin)
+        .safeAreaPadding(.trailing, grid.trailing)
+        .scrollPosition(id: $position, anchor: .leading)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+        .scrollDisabled(grid.pages <= 1)
+        .onChange(of: tracks.first?.id) { position = 0 }
+        .onChange(of: grid.pages) {
+            if (position ?? 0) >= grid.pages { position = max(0, grid.pages - 1) }
+        }
+    }
+}
+
+private struct SongSleeve: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    let track: Track
+    let width: CGFloat
+    let viewport: CGFloat
+    let play: () -> Void
+    let onAddToPlaylist: (Track) -> Void
+    let onOpenCollection: (CollectionRoute) -> Void
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let current = track.matches(player.currentTrack)
+        let layout = large ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+        Button(action: play) {
+            layout {
+                artwork(width: large ? min(100, width * 0.3) : width, current: current)
+                CoverCaption(title: track.title, credit: track.artist,
+                             titleColor: current ? account.accentPreset.color(for: scheme) : nil)
+                    .padding(.trailing, EnjoyLayout.buttonSide - 8)
+                    .frame(minHeight: EnjoyLayout.buttonSide)
+                    // The preview at the edge shows only artwork, never half a title.
+                    .visualEffect { content, proxy in
+                        let x = proxy.frame(in: .scrollView(axis: .horizontal)).midX
+                        return content.opacity(Double(min(1, max(0, (viewport - x) / 24))))
+                    }
+            }
+            .frame(width: width, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle())
+        .accessibilityLabel(track.title + "，" + track.artist)
+        .accessibilityHint("播放歌曲")
+        .overlay(alignment: large ? .trailing : .bottomTrailing) {
+            TrackOptionsButton(track: track, color: EnjoyTheme.secondaryInk(scheme), recommendation: true,
+                               onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
+                .offset(x: 8)
+        }
+    }
+
+    private func artwork(width: CGFloat, current: Bool) -> some View {
+        let side = width * 0.82
+        return ZStack(alignment: .leading) {
+            VinylDisc()
+                .frame(width: side * 0.94, height: side * 0.94)
+                .offset(x: width - side * 0.94)
+                .accessibilityHidden(true)
+            CoverImage(url: track.thumbnailCoverURL, cornerRadius: side * 0.085, side: side)
+                .shadow(color: .black.opacity(0.13), radius: 3, x: 1, y: 2)
+                .overlay(alignment: .bottomLeading) {
+                    if current && (player.isPlaying || player.isLoading) {
+                        AudioWaveView(color: .white, height: 12)
+                            .frame(width: 28, height: 28)
+                            .background(.black.opacity(0.58), in: Circle())
+                            .padding(7)
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
+        .frame(width: width, alignment: .leading)
+    }
+}
+#endif
 
 private struct LandscapeAlbumCard: View {
     static func width(in viewport: CGFloat, height: CGFloat) -> CGFloat {

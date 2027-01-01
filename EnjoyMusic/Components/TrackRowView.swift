@@ -31,9 +31,6 @@ struct TrackRowView: View {
 
     var onShowOptions: (() -> Void)? = nil
 
-    @State private var showingOptions = false
-    @State private var pendingAction: (() -> Void)?
-
     private var isCurrent: Bool {
         track.matches(player.currentTrack)
     }
@@ -119,23 +116,10 @@ struct TrackRowView: View {
             }
             .buttonStyle(EnjoyPressStyle())
 
-            Button {
-                onShowOptions?()
-                showingOptions = true
-            } label: {
-                MoreActionsLabel(color: secondaryColor)
-            }
-            .buttonStyle(EnjoyPressStyle(compact: true))
-            .accessibilityLabel("更多操作")
-            .accessibilityValue(track.title + "，" + track.artist)
-            .sheet(isPresented: $showingOptions, onDismiss: {
-                // Let the first sheet finish closing before opening a second one or navigating.
-                let action = pendingAction
-                pendingAction = nil
-                action?()
-            }) {
-                optionsSheet
-            }
+            TrackOptionsButton(track: track, color: secondaryColor, recommendation: recommendation,
+                               onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
+                               onRemoveFromPlaylist: onRemoveFromPlaylist, onDeleteDownload: onDeleteDownload,
+                               onShowOptions: onShowOptions)
         }
         .padding(.vertical, recommendation ? 8 : 6)
         #if targetEnvironment(macCatalyst)
@@ -153,10 +137,63 @@ struct TrackRowView: View {
         #endif
     }
 
+    private func fileSize(_ entry: OfflineLibrary.Entry) -> String {
+        ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file)
+    }
+
+    private func downloadDetail(_ entry: OfflineLibrary.Entry) -> String {
+        track.formattedDuration + " · " + fileSize(entry)
+    }
+
+    private var subtitle: String {
+        if download != nil { return track.artist.isEmpty ? "未知歌手" : track.artist }
+        if !recommendation && !track.album.isEmpty && showCover {
+            return "\(track.artist) · \(track.album)"
+        }
+        return track.artist
+    }
+}
+
+/// Keep the sheet and its deferred navigation with the button that presented it.
+struct TrackOptionsButton: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlaybackEngine.self) private var player
+    let track: Track
+    let color: Color
+    let recommendation: Bool
+    let onAddToPlaylist: ((Track) -> Void)?
+    let onOpenCollection: ((CollectionRoute) -> Void)?
+    var onRemoveFromPlaylist: (() -> Void)? = nil
+    var onDeleteDownload: (() -> Void)? = nil
+    var onShowOptions: (() -> Void)? = nil
+
+    @State private var showingOptions = false
+    @State private var pendingAction: (() -> Void)?
+
+    var body: some View {
+        Button {
+            onShowOptions?()
+            showingOptions = true
+        } label: {
+            MoreActionsLabel(color: color)
+        }
+        .buttonStyle(EnjoyPressStyle(compact: true))
+        .accessibilityLabel("更多操作")
+        .accessibilityValue(track.title + "，" + track.artist)
+        .sheet(isPresented: $showingOptions, onDismiss: {
+            // Let the first sheet finish closing before opening a second one or navigating.
+            let action = pendingAction
+            pendingAction = nil
+            action?()
+        }) {
+            optionsSheet
+        }
+    }
+
     private var optionsSheet: some View {
         FrostedPanel(title: track.title, subtitle: track.artist, thumbnailURL: track.thumbnailCoverURL) {
             VStack(spacing: 0) {
-                if !isCurrent {
+                if !track.matches(player.currentTrack) {
                     TrackActionRow("下一首播放", icon: "text.insert") { dismissThen { player.addNext(track) } }
                     TrackActionRow("添加到队尾", icon: "text.append") { dismissThen { player.enqueue([track]) } }
                 }
@@ -188,22 +225,6 @@ struct TrackRowView: View {
     private func dismissThen(_ action: @escaping () -> Void) {
         pendingAction = action
         showingOptions = false
-    }
-
-    private func fileSize(_ entry: OfflineLibrary.Entry) -> String {
-        ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file)
-    }
-
-    private func downloadDetail(_ entry: OfflineLibrary.Entry) -> String {
-        track.formattedDuration + " · " + fileSize(entry)
-    }
-
-    private var subtitle: String {
-        if download != nil { return track.artist.isEmpty ? "未知歌手" : track.artist }
-        if !recommendation && !track.album.isEmpty && showCover {
-            return "\(track.artist) · \(track.album)"
-        }
-        return track.artist
     }
 }
 
@@ -299,7 +320,7 @@ struct TrackActionRow: View {
     }
 }
 
-/// A four-song page with the same margins and snapping on Home and artist profiles.
+/// Paged artist tracks on iOS and the desktop song grid.
 struct TrackPages: View {
     @Environment(PlaybackEngine.self) private var player
     @Environment(\.dynamicTypeSize) private var typeSize

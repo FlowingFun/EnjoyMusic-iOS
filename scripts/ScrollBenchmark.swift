@@ -51,6 +51,20 @@ enum ScrollBenchmark {
     static func main() throws {
         let widths: [CGFloat] = [320, 375, 390, 402, 430, 768, 1024]
         for width in widths {
+            for largeType in [false, true] {
+                for count in 0...31 {
+                    let grid = ArtworkSizing.RecommendationGrid(width: width, count: count, margin: 20, largeType: largeType)
+                    let rows = grid.capacity / grid.columns
+                    let order = (0..<grid.pages).flatMap { page in
+                        (0..<rows).flatMap { grid.indices(page: page, row: $0) }
+                    }
+                    precondition(order == Array(0..<count))
+                    let edge = 20 + CGFloat(grid.columns) * grid.itemWidth + CGFloat(grid.columns - 1) * grid.gap
+                    precondition(abs(width - edge - grid.trailing) < 0.001)
+                    precondition(grid.itemWidth >= (largeType ? 250 : 116))
+                    precondition(grid.pages > 1 ? grid.trailing - grid.gap >= 32 : grid.trailing == 20)
+                }
+            }
             for (slots, gap) in [(max(3, Int(width / 120)), CGFloat(12)), (max(2, Int(width / 174)), CGFloat(16))] {
                 for count in [slots, slots + 1] {
                     let side = ArtworkSizing.shelfSide(width: width, count: count, margin: 20, gap: gap, columns: slots)

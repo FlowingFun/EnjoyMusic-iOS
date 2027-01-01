@@ -21,6 +21,33 @@ enum ArtworkSizing {
         return max(1, (width - margin - end - gap * CGFloat(slots - 1)) / CGFloat(slots))
     }
 
+    /// Rows read left to right, matching the order of the playback queue.
+    struct RecommendationGrid {
+        let gap: CGFloat = 16
+        let columns: Int
+        let capacity: Int
+        let pages: Int
+        let itemWidth: CGFloat
+        let trailing: CGFloat
+        private let count: Int
+
+        init(width: CGFloat, count: Int, margin: CGFloat, largeType: Bool) {
+            self.count = count
+            columns = largeType ? max(1, Int(width / 340)) : max(2, Int(width / 174))
+            capacity = columns * (width >= 700 && !largeType ? 1 : 2)
+            pages = (count + capacity - 1) / capacity
+            // Match the playlist shelf below, including the next cover at the right edge.
+            itemWidth = ArtworkSizing.shelfSide(width: width, count: pages > 1 ? columns + 1 : columns,
+                                                margin: margin, gap: gap, columns: columns)
+            trailing = pages > 1 ? min(42, width * 0.10) + gap : margin
+        }
+
+        func indices(page: Int, row: Int) -> Range<Int> {
+            let start = min(count, page * capacity + row * columns)
+            return start..<min(count, start + columns)
+        }
+    }
+
     static func pixels(for points: CGFloat, scale: CGFloat) -> Int {
         switch points * scale {
         case ...150: tilePixels
