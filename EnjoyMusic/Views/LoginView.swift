@@ -61,7 +61,7 @@ struct LoginView: View {
                             HStack(spacing: 12) {
                                 Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
                                     .frame(width: 35, height: 35).foregroundStyle(accent)
-                                Text("轻柠音乐").font(.system(size: 28, weight: .semibold))
+                                Text("听屿").font(.system(size: 28, weight: .semibold))
                             }
                             Text("听见自己").font(.system(size: 16)).tracking(3).foregroundStyle(.secondary).padding(.leading, 47)
                         }
@@ -224,7 +224,7 @@ struct LoginView: View {
                 } else {
                     BrandMark(side: 25).accessibilityHidden(true)
                 }
-                Text(isRegistering ? "注册并登录轻柠音乐" : "登录轻柠音乐")
+                Text(isRegistering ? "注册并登录听屿" : "登录听屿")
                     .font(EnjoyType.section)
             }
             .foregroundStyle(.white)

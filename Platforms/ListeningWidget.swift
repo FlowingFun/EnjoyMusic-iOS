@@ -29,7 +29,7 @@ private struct ListeningButtons: View {
     }
     var body: some View {
         VStack(spacing: 8) {
-            Label("轻柠音乐", systemImage: "music.note").font(.headline)
+            Label("听屿", systemImage: "music.note").font(.headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack {
                 action("每日推荐", icon: "sun.max.fill", station: .daily)
@@ -52,7 +52,7 @@ private struct ListeningButtons: View {
 struct ListeningWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Listening", provider: ListeningProvider()) { _ in ListeningButtons() }
-            .configurationDisplayName("轻柠音乐")
+            .configurationDisplayName("听屿")
             .description("一键播放每日推荐、私人漫游或你的收藏。")
             .supportedFamilies([.systemSmall, .systemMedium])
     }

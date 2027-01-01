@@ -311,7 +311,7 @@ struct ListeningReportView: View {
 
     private func reportCard(_ r: ListeningReportResponse) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("轻柠音乐", systemImage: "music.note").font(.headline)
+            Label("听屿", systemImage: "music.note").font(.headline)
             Text(periodIndex == 3 ? String(year) + " 年度听歌报告" : periods[periodIndex].label + "听歌报告")
                 .font(.title.bold())
             Text(Self.duration(r.totals.ms)).font(.largeTitle.bold()).minimumScaleFactor(0.65).lineLimit(1)

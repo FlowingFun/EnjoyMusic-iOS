@@ -32,7 +32,7 @@ final class MusicSession {
     }
 
     func start(_ mode: String, onStarted: (@MainActor () -> Void)? = nil) {
-        guard account.isSignedIn else { account.showToast("请先登录轻柠音乐"); return }
+        guard account.isSignedIn else { account.showToast("请先登录听屿"); return }
         switch mode {
         case "favorites", "recent":
             let tracks = mode == "favorites" ? account.favorites : account.recent
@@ -161,7 +161,7 @@ struct RecommendationIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let session = MusicSession.shared
         await session.prepare()
-        guard session.account.isSignedIn else { return .result(dialog: "请先登录轻柠音乐") }
+        guard session.account.isSignedIn else { return .result(dialog: "请先登录听屿") }
         session.start("daily")
         return .result(dialog: "正在获取每日推荐")
     }

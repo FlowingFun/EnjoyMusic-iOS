@@ -6,7 +6,7 @@ on:
       version:
         description: "App marketing version (e.g. 1.0.0)"
         required: true
-        default: "1.1.76"
+        default: "1.1.77"
       mac_only:
         description: "Publish a standalone Mac release and leave the iOS release unchanged"
         type: boolean
@@ -20,7 +20,7 @@ on:
       - main
 
 concurrency:
-  group: build-${{ inputs.mac_only && 'mac' || 'ipa' }}-${{ github.event.inputs.version || '1.1.76' }}
+  group: build-${{ inputs.mac_only && 'mac' || 'ipa' }}-${{ github.event.inputs.version || '1.1.77' }}
   cancel-in-progress: true
 
 jobs:
@@ -59,7 +59,7 @@ jobs:
         env:
           ENJOYMUSIC_API_BASE_URL: ${{ secrets.ENJOYMUSIC_API_BASE_URL }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.76' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.77' }}"
           BUILD_NUM="${{ github.event.inputs.build_number }}"
           if [ -z "$BUILD_NUM" ]; then
             BUILD_NUM="${GITHUB_RUN_NUMBER}"
@@ -80,7 +80,7 @@ jobs:
       - name: Upload EnjoyMusic.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.76' }}-b${{ github.run_number }}
+          name: EnjoyMusic-iOS-${{ github.event.inputs.version || '1.1.77' }}-b${{ github.run_number }}
           path: build/EnjoyMusic.ipa
           retention-days: 14
           if-no-files-found: error
@@ -89,7 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ github.event.inputs.version || '1.1.76' }}"
+          VERSION="${{ github.event.inputs.version || '1.1.77' }}"
           TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/EnjoyMusic.ipa --clobber
@@ -110,7 +110,7 @@ jobs:
           persist-credentials: false
       - name: Package universal Mac Catalyst app
         env:
-          VERSION: ${{ github.event.inputs.version || '1.1.76' }}
+          VERSION: ${{ github.event.inputs.version || '1.1.77' }}
           BUILD_NUM: ${{ github.event.inputs.build_number || github.run_number }}
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
@@ -128,13 +128,13 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           gh release create "mac-v$VERSION" build/EnjoyMusic-Mac.dmg \
-            --target "$GITHUB_SHA" --latest=false --title "轻柠音乐 Mac $VERSION" \
+            --target "$GITHUB_SHA" --latest=false --title "听屿 Mac $VERSION" \
             --notes "Mac Catalyst 通用安装包，支持 Apple 芯片和 Intel。包含悬浮玻璃侧栏、方形专辑封面和桌面播放条。沿用本机的服务器设置，首次使用请在登录页配置服务器。采用临时签名，未经 Apple 公证。"
       - name: Add DMG to the same release as the IPA
         if: ${{ !inputs.mac_only }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ github.event.inputs.version || '1.1.76' }}
+          VERSION: ${{ github.event.inputs.version || '1.1.77' }}
         run: |
           for attempt in {1..90}; do
             if gh release view "v$VERSION" >/dev/null 2>&1; then

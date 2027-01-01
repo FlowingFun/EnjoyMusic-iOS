@@ -10,7 +10,7 @@ final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate {
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
         controller = interfaceController
-        let root = CPListTemplate(title: "轻柠音乐", sections: [])
+        let root = CPListTemplate(title: "听屿", sections: [])
         root.emptyViewTitleVariants = ["正在恢复音乐库"]
         interfaceController.setRootTemplate(root, animated: false, completion: nil)
         boot?.cancel()

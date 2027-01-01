@@ -342,7 +342,7 @@ struct LaunchBrandView: UIViewControllerRepresentable {
         let screen = UIStoryboard(name: "LaunchScreen", bundle: .main)
         let controller = screen.instantiateInitialViewController() ?? UIViewController()
         controller.view.isAccessibilityElement = true
-        controller.view.accessibilityLabel = "轻柠音乐，听见自己"
+        controller.view.accessibilityLabel = "听屿，听见自己"
         return controller
     }
 

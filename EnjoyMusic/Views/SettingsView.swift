@@ -206,7 +206,7 @@ struct SettingsView: View {
                 }
             }
         case .logout:
-            PanelConfirmation(title: "退出登录？", message: "下次使用轻柠音乐时需要重新登录。", confirm: "退出登录") {
+            PanelConfirmation(title: "退出登录？", message: "下次使用听屿时需要重新登录。", confirm: "退出登录") {
                 Task { await account.logout() }
             }
         }
@@ -500,7 +500,7 @@ struct SettingsView: View {
             if let update = availableUpdate {
                 settingsRow("下载 v\(update.version)", icon: "arrow.down.circle") { openURL(update.sourcePageURL) }
             }
-            settingsRow("轻柠音乐分发页", icon: "safari") {
+            settingsRow("听屿分发页", icon: "safari") {
                 if let url = URL(string: "\(APIClient.shared.baseURL)/ios/") { openURL(url) }
             }
         }

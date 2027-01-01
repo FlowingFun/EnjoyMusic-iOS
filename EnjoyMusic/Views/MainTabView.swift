@@ -490,7 +490,7 @@ private struct MacSidebar: View {
                 Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
                     .frame(width: 26, height: 26).foregroundStyle(accent)
                     .padding(.trailing, 6)
-                Text("轻柠音乐").font(.system(size: 17, weight: .semibold)).fixedSize()
+                Text("听屿").font(.system(size: 17, weight: .semibold)).fixedSize()
                 Spacer(minLength: 0)
             }
             if !compact || !canExpand { searchButton }

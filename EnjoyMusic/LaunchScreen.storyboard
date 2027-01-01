@@ -22,7 +22,7 @@
                                     <constraint firstAttribute="height" constant="80" id="NB5-r2-5jW"/>
                                 </constraints>
                             </imageView>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="轻柠音乐" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="brd-mN-8Bv">
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="听屿" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="brd-mN-8Bv">
                                 <rect key="frame" x="106.5" y="447" width="180" height="30"/>
                                 <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="22"/>
                                 <color key="textColor" name="LaunchInk"/>
