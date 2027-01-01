@@ -48,7 +48,7 @@ enum ScrollBenchmark {
         print("Caption sample, tint, local highlights and white text contrast passed")
     }
 
-    static func main() throws {
+    static func checkPlaylistArtwork() {
         func track(_ small: String, _ big: String) -> Track {
             Track(source: "demo", trackId: small, title: "", artist: "", artists: nil, album: "",
                   albumId: nil, coverUrl: small, coverUrlLarge: big, durationMs: 0, rank: nil, catalog: nil)
@@ -61,6 +61,10 @@ enum ScrollBenchmark {
         precondition(route.playlistArtwork == art)
         let pair = ArtworkSizing.RecommendationGrid(width: 390, count: 10, margin: 20, largeType: false, rows: 2)
         precondition(pair.indices(page: 2, row: 0) == 8..<9 && pair.indices(page: 2, row: 1) == 9..<10)
+    }
+
+    static func main() throws {
+        checkPlaylistArtwork()
         let widths: [CGFloat] = [320, 375, 390, 402, 430, 768, 1024]
         for width in widths {
             for largeType in [false, true] {
