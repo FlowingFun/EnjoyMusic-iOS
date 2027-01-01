@@ -2,6 +2,29 @@
 // production backend, microphone, audio streams or account writes.
 import SwiftUI
 
+@MainActor
+enum GalleryTabSwitch {
+    static func run(labels: [String], selection: Binding<Int>) async {
+        let steps: [Int]
+        switch (ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? "", labels.first ?? "") {
+        case ("report-switch", "今日"): steps = [0, 1, 3, 4, 0, 1, 2]
+        case ("library-playlists-switch", "我的歌单"): steps = [2, 0, 2, 1, 0, 2, 0]
+        case ("library-songs-switch", "收藏歌曲"): steps = [1, 0, 1, 0]
+        default: return
+        }
+        let marker = URL.documentsDirectory.appending(path: "record-motion")
+        do {
+            while !FileManager.default.fileExists(atPath: marker.path) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            for (index, value) in steps.enumerated() {
+                try await Task.sleep(for: .milliseconds(index >= 5 ? 150 : 1700))
+                withAnimation(.easeOut(duration: 0.18)) { selection.wrappedValue = value }
+            }
+        } catch { return }
+    }
+}
+
 @main
 struct SimulatorGallery: App {
     let account: AccountStore
@@ -99,7 +122,7 @@ struct SimulatorGallery: App {
         if ["library-history", "library-history-large", "home-history"].contains(screen) {
             account.recent = GalleryProtocol.charts.charts[0].tracks
         }
-        if screen.hasPrefix("library-offline") || screen == "library-history" {
+        if screen.hasPrefix("library-offline") || screen == "library-songs-switch" || screen == "library-history" {
             player.access = AudioAccess(id: 1, name: "小满", limit: 30, original: false, used: 4, bytes: 0)
             if screen != "library-offline-empty" {
                 player.downloads = GalleryProtocol.charts.charts[0].tracks.enumerated().map { index, track in
@@ -334,7 +357,8 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
                 client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
                 return
             }
-            let empty = scene.hasPrefix("report-empty")
+            let period = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "period" }?.value
+            let empty = scene.hasPrefix("report-empty") || (scene == "report-switch" && period == "today")
             let minutes: [Int64] = [22, 17, 13, 8]
             let ranks = Self.tracks.enumerated().map { index, track in
                 let plays = 8 - index * 2

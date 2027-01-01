@@ -76,9 +76,15 @@ jobs:
             "$RUNNER_TEMP/refresh"
             swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
             "$RUNNER_TEMP/swipe"
-            bash scripts/simulator-gallery.sh recommend-flow recommend recommend-page recommend-dark recommend-large recommend-options \
-              report-empty report report-paused report-year report-empty-paused-dark report-large report-share report-clear report-error \
-              settings-account settings-bottom invites library-selected lyrics reopen-cover
+            if [[ "$GITHUB_REF_NAME" == "codex/ios-report-toolbar" ]]; then
+              bash scripts/simulator-gallery.sh report-switch library-playlists-switch library-songs-switch \
+                report report-empty report-error report-share report-clear library-smart-new library-selected \
+                library-offline-info invites lyrics reopen-cover
+            else
+              bash scripts/simulator-gallery.sh recommend-flow recommend recommend-page recommend-dark recommend-large recommend-options \
+                report-empty report report-paused report-year report-empty-paused-dark report-large report-share report-clear report-error \
+                settings-account settings-bottom invites library-selected lyrics reopen-cover
+            fi
           elif [[ "$GITHUB_REF_NAME" == codex/ios-polish-* ]]; then
             swiftc -swift-version 6 EnjoyMusic/Components/RefreshFeedback.swift scripts/RefreshFeedbackTests.swift -o "$RUNNER_TEMP/refresh"
             "$RUNNER_TEMP/refresh"

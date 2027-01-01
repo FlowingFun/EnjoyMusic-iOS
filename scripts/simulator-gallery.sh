@@ -71,10 +71,10 @@ seed("Views/LibraryView.swift", '        .toolbar(.hidden, for: .navigationBar)'
         .navigationDestination(item: $previewDestination) { libraryPage($0) }
         .task {
             let screen = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] ?? ""
-            if screen.hasPrefix("library-smart") || screen == "library-playlists" || screen == "library-saved" {
+            if screen.hasPrefix("library-smart") || screen.hasPrefix("library-playlists") || screen == "library-saved" {
                 previewDestination = .playlists
             }
-            if screen.hasPrefix("library-offline") || ["library-single", "library-favorites", "library-long", "library-selected"].contains(screen) {
+            if screen.hasPrefix("library-offline") || ["library-songs-switch", "library-single", "library-favorites", "library-long", "library-selected"].contains(screen) {
                 previewDestination = .songs
             }
             previewReport = screen.hasPrefix("report")
@@ -85,6 +85,18 @@ seed("Views/LibraryView.swift", '@State private var selected: Set<String> = []',
      '@State private var selected: Set<String> = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "library-selected" ? [GalleryProtocol.tracks[0].id] : []')
 seed("Views/HomeView.swift", "@State private var position: Int? = 0",
      '@State private var position: Int? = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "recommend-page" ? 1 : 0')
+# Exercise the same binding and animation as a tap, including rapid changes during a slow request.
+seed("Core/Theme.swift", "    }\n\n    private var options: some View {", """        .task {
+            await GalleryTabSwitch.run(labels: labels, selection: $selection)
+        }
+    }
+
+    private var options: some View {""")
+seed("Views/ListeningReportView.swift", "            let res = try await APIClient.shared.fetchListeningReport(period: requestedPeriod)", """            if ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "report-switch" {
+                try await Task.sleep(for: .milliseconds(700))
+                if requestedPeriod == "week" { throw APIError.network(URLError(.notConnectedToInternet)) }
+            }
+            let res = try await APIClient.shared.fetchListeningReport(period: requestedPeriod)""")
 seed("Views/ListeningReportView.swift", "@State private var periodIndex = 2",
      '@State private var periodIndex = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "report-year" ? 3 : 2')
 seed("Views/ListeningReportView.swift", "            errorMessage = error.localizedDescription\n        }", """            errorMessage = error.localizedDescription
@@ -92,7 +104,7 @@ seed("Views/ListeningReportView.swift", "            errorMessage = error.locali
         if let name = ProcessInfo.processInfo.environment["GALLERY_SCREEN"], name.hasPrefix("report") {
             try? Data().write(to: URL.documentsDirectory.appending(path: "ready-" + name), options: .atomic)
         }""")
-seed("Views/ListeningReportView.swift", "            report = res", """            report = res
+seed("Views/ListeningReportView.swift", "            loaded = (requestedPeriod, res)", """            loaded = (requestedPeriod, res)
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
             if scene == "report-share" || scene == "report-clear" {
                 try? await Task.sleep(for: .milliseconds(700))
@@ -293,8 +305,8 @@ for screen in "$@"; do
         sleep 1
     done
     [[ -f "$ready" ]] || { echo "View did not appear: $screen"; exit 1; }
-    if [[ "$screen" == motion ]]; then
-        xcrun simctl io "$udid" recordVideo --codec=h264 "screens/motion.mp4" &
+    if [[ "$screen" == motion || "$screen" == *-switch ]]; then
+        xcrun simctl io "$udid" recordVideo --codec=h264 "screens/$screen.mp4" &
         recorder=$!
         # Wait for the recorder to warm up before triggering the panels.
         sleep 9
@@ -302,6 +314,7 @@ for screen in "$@"; do
         sleep 15
         kill -INT "$recorder"
         wait "$recorder" || true
+        test -s "screens/$screen.mp4"
         run_simulator_command terminate "$udid" app.enjoymusic.ios
         continue
     fi
