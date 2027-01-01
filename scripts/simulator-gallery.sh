@@ -87,6 +87,11 @@ seed("Views/HomeView.swift", "@State private var position: Int? = 0",
      '@State private var position: Int? = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "recommend-page" ? 1 : 0')
 seed("Views/ListeningReportView.swift", "@State private var periodIndex = 2",
      '@State private var periodIndex = ProcessInfo.processInfo.environment["GALLERY_SCREEN"] == "report-year" ? 3 : 2')
+seed("Views/ListeningReportView.swift", "            errorMessage = error.localizedDescription\n        }", """            errorMessage = error.localizedDescription
+        }
+        if let name = ProcessInfo.processInfo.environment["GALLERY_SCREEN"], name.hasPrefix("report") {
+            try? Data().write(to: URL.documentsDirectory.appending(path: "ready-" + name), options: .atomic)
+        }""")
 seed("Views/ListeningReportView.swift", "            report = res", """            report = res
             let scene = ProcessInfo.processInfo.environment["GALLERY_SCREEN"]
             if scene == "report-share" || scene == "report-clear" {

@@ -218,6 +218,8 @@ struct SimulatorGallery: App {
                     if screen.hasSuffix("-wide"), let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
                         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
                     }
+                    // The report signals from its own load task once the request finishes.
+                    if screen.hasPrefix("report") { return }
                     // Wait for the first render pass before signalling the shell.
                     if screen.hasPrefix("settings") {
                         try? await Task.sleep(for: .seconds(2))
@@ -333,8 +335,11 @@ final class GalleryProtocol: URLProtocol, @unchecked Sendable {
                 return
             }
             let empty = scene.hasPrefix("report-empty")
-            let ranks = Self.tracks.map { track in
-                ListeningRank(name: track.title, artist: track.artist, ms: 900000, plays: 5, completed: 4, skipped: 1)
+            let minutes: [Int64] = [22, 17, 13, 8]
+            let ranks = Self.tracks.enumerated().map { index, track in
+                let plays = 8 - index * 2
+                return ListeningRank(name: track.title, artist: track.artist, ms: minutes[index] * 60_000,
+                                     plays: plays, completed: plays - 1, skipped: 1)
             }
             data = try! JSONEncoder().encode(ListeningReportResponse(
                 config: ListeningConfig(revision: 1, enabled: !scene.contains("-paused")),
