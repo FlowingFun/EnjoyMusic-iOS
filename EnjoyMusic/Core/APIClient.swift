@@ -17,7 +17,18 @@ enum APIError: LocalizedError {
         case .invalidURL: return "接口地址无效"
         case .http(_, let message, _): return message
         case .decoding: return "数据解析失败"
-        case .network(let err): return err.localizedDescription
+        case .network(let err):
+            let failure = err as NSError
+            guard failure.domain == NSURLErrorDomain else { return err.localizedDescription }
+            switch failure.code {
+            case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
+                return "网络已断开，连接后请重试。"
+            case NSURLErrorTimedOut:
+                return "连接超时，请稍后重试。"
+            case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed:
+                return "暂时无法连接服务器，请稍后重试。"
+            default: return err.localizedDescription
+            }
         }
     }
 }

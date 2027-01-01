@@ -243,25 +243,24 @@ struct ListeningReportView: View {
                                     .lineLimit(1)
                             }
                         }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(Self.duration(item.ms))
-                                .font(EnjoyType.counter)
-                            Text("\(item.plays) 次")
-                                .font(.caption2)
-                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(Self.duration(item.ms)).font(EnjoyType.counter)
+                            HStack(spacing: 7) {
+                                ProgressView(value: Double(max(0, item.ms)), total: Double(peak))
+                                    .progressViewStyle(.linear)
+                                    .tint(account.accentPreset.color(for: scheme).opacity(0.72))
+                                    .frame(width: 44)
+                                    .accessibilityHidden(true)
+                                Text("\(item.plays) 次")
+                                    .font(.caption)
+                                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                            }
                         }
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .padding(.vertical, 10)
-                    GeometryReader { proxy in
-                        Capsule().fill(Color.secondary.opacity(0.11))
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(account.accentPreset.swatchColor.opacity(0.8))
-                                    .frame(width: proxy.size.width * CGFloat(max(0, item.ms)) / CGFloat(peak))
-                            }
-                    }
-                    .frame(height: 3).padding(.leading, 42).padding(.bottom, 6)
-                    .accessibilityHidden(true)
+                    .accessibilityElement(children: .combine)
                 }
             }
             .padding(.horizontal, EnjoyLayout.margin)
@@ -364,6 +363,7 @@ struct ListeningReportView: View {
         }
         let hours = totalMinutes / 60
         let mins = totalMinutes % 60
+        if hours > 0 && mins == 0 { return "\(hours) 小时" }
         if hours > 0 {
             return "\(hours) 小时 \(mins) 分钟"
         }

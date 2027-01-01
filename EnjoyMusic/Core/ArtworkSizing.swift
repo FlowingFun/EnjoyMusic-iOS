@@ -24,6 +24,7 @@ enum ArtworkSizing {
     /// Rows read left to right, matching the order of the playback queue.
     struct RecommendationGrid {
         let gap: CGFloat = 16
+        let pageGap: CGFloat
         let columns: Int
         let capacity: Int
         let pages: Int
@@ -33,10 +34,12 @@ enum ArtworkSizing {
 
         init(width: CGFloat, count: Int, margin: CGFloat, largeType: Bool) {
             self.count = count
+            // A full margin between pages keeps the previous disc off the left edge.
+            pageGap = max(margin, gap)
             columns = largeType ? max(1, Int(width / 340)) : max(2, Int(width / 174))
             capacity = columns * (width >= 700 && !largeType ? 1 : 2)
             pages = (count + capacity - 1) / capacity
-            // Match the playlist shelf below, including the next cover at the right edge.
+            // Align the columns with the playlist shelf below.
             itemWidth = ArtworkSizing.shelfSide(width: width, count: pages > 1 ? columns + 1 : columns,
                                                 margin: margin, gap: gap, columns: columns)
             trailing = pages > 1 ? min(42, width * 0.10) + gap : margin

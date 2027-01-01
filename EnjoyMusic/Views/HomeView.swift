@@ -420,7 +420,7 @@ private struct RecommendedSongs: View {
         let grid = ArtworkSizing.RecommendationGrid(width: width, count: tracks.count,
                                                    margin: EnjoyLayout.margin, largeType: typeSize.isAccessibilitySize)
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: grid.gap) {
+            LazyHStack(alignment: .top, spacing: grid.pageGap) {
                 ForEach(0..<grid.pages, id: \.self) { page in
                     VStack(alignment: .leading, spacing: 18) {
                         ForEach(0..<(grid.capacity / grid.columns), id: \.self) { row in
