@@ -53,6 +53,17 @@ struct MainTabView: View {
     @State private var exploreRoutes = NavigationPath()
     @State private var libraryRoutes = NavigationPath()
     @State private var playlistPickerTrack: Track?
+    private func openCollection(_ route: CollectionRoute) {
+        switch selectedTab {
+        case .home: homeRoutes.append(route)
+        case .explore: exploreRoutes.append(route)
+        case .library: libraryRoutes.append(route)
+        case .settings:
+            selectedTab = .home
+            homeRoutes.append(route)
+        }
+    }
+
     var body: some View {
         ZStack {
             tabs
@@ -68,14 +79,7 @@ struct MainTabView: View {
                         // PlayerView has already finished the exit on the chosen axis.
                         player.isPlayerPresented = false
                         guard let route else { return }
-                        switch selectedTab {
-                        case .home: homeRoutes.append(route)
-                        case .explore: exploreRoutes.append(route)
-                        case .library: libraryRoutes.append(route)
-                        case .settings:
-                            selectedTab = .home
-                            homeRoutes.append(route)
-                        }
+                        openCollection(route)
                     },
                     showFullLyrics: $showFullLyrics
                 )
@@ -244,7 +248,7 @@ struct MainTabView: View {
                     // Reserve the bar's actual height on every navigation stack.
                     .safeAreaInset(edge: .bottom, spacing: 8) {
                         if player.currentTrack != nil {
-                            FloatingMiniPlayer()
+                            FloatingMiniPlayer(onOpenCollection: openCollection)
                                 .frame(maxWidth: 500)
                                 .padding(.horizontal, 18)
                                 .padding(.bottom, 6)

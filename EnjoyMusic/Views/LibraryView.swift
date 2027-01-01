@@ -636,7 +636,7 @@ struct TrackCollectionListView: View {
                                     } else { player.play(tracks: rows, startIndex: idx, openPlayer: true) }
                                 },
                                 onAddToPlaylist: onAddToPlaylist,
-                                onOpenCollection: onOpenCollection
+                                onOpenCollection: selecting ? nil : onOpenCollection
                             )
                         }
                     }

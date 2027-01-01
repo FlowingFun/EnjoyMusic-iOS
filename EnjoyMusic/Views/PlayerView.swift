@@ -471,7 +471,8 @@ struct PlayerView: View {
     }
 
     private func lyricsHeader(_ track: Track, sharedPoster: Bool) -> some View {
-        HStack(alignment: .top, spacing: EnjoyLayout.rowGap) {
+        let subtitle = [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
+        return HStack(alignment: .top, spacing: EnjoyLayout.rowGap) {
             Button(action: closeFullLyrics) {
                 HStack(alignment: .top, spacing: EnjoyLayout.rowGap) {
                     if sharedPoster {
@@ -493,7 +494,7 @@ struct PlayerView: View {
                         )
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
-                        Text([track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text(subtitle).artistSlot()
                             .font(EnjoyType.metadata)
                             .foregroundStyle(mutedInkColor)
                             .lineLimit(1)
@@ -508,6 +509,9 @@ struct PlayerView: View {
             proxy.frame(in: .named("playerStage"))
         } action: { artworkFrame = $0 }
             .accessibilityLabel("返回大封面")
+            .artistOverlay(track, text: subtitle, color: mutedInkColor) { route in
+                if canTap { requestedExit = .collection(route) }
+            }
 
             actionButtons(track)
                 .frame(minHeight: EnjoyLayout.coverSide)
@@ -526,14 +530,9 @@ struct PlayerView: View {
                 if !artist.isEmpty || !album.isEmpty {
                     HStack(spacing: 6) {
                         if !artist.isEmpty {
-                            if let ref = track.resolvedArtists.first(where: { !($0.id ?? "").isEmpty }),
-                               let id = ref.id {
-                                Button(artist) {
-                                    guard canTap else { return }
-                                    requestedExit = .collection(.artist(source: track.catalogSource, id: id, title: ref.name))
-                                }
-                                .accessibilityHint("查看歌手")
-                            } else { Text(artist) }
+                            ArtistCredit(track: track, text: artist, color: mutedInkColor) { route in
+                                if canTap { requestedExit = .collection(route) }
+                            }
                         }
                         if !artist.isEmpty && !album.isEmpty {
                             Text("·").fixedSize().accessibilityHidden(true)

@@ -15,6 +15,8 @@ struct FloatingMiniPlayer: View {
 
     @State private var thumbnail: (url: URL, image: UIImage)?
 
+    let onOpenCollection: (CollectionRoute) -> Void
+
     var body: some View {
         if let track = player.currentTrack {
             let favorite = account.isFavorite(track)
@@ -40,9 +42,12 @@ struct FloatingMiniPlayer: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(track.title).font(EnjoyType.row.weight(.medium))
                             if typeSize <= .xLarge {
-                                Text(player.statusMessage ?? track.artist)
-                                    .font(.caption)
-                                    .foregroundStyle(EnjoyTheme.ink(scheme).opacity(0.82))
+                                Group {
+                                    if let message = player.statusMessage { Text(message) }
+                                    else { Text(track.artist).artistSlot() }
+                                }
+                                .font(.caption)
+                                .foregroundStyle(EnjoyTheme.ink(scheme).opacity(0.82))
                             }
                         }
                         .lineLimit(1)
@@ -55,6 +60,9 @@ struct FloatingMiniPlayer: View {
                 .accessibilityLabel("\(track.title)，\(player.statusMessage ?? track.artist)")
                 .accessibilityHint("打开播放页")
                 .buttonStyle(EnjoyPressStyle())
+                .artistOverlay(track, font: .caption, color: EnjoyTheme.ink(scheme).opacity(0.82)) { route in
+                    if canTap { onOpenCollection(route) }
+                }
 
                 Button {
                     guard canTap else { return }

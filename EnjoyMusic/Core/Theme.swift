@@ -181,6 +181,7 @@ struct CoverCaption: View {
     var credit: String? = nil
     var lines = 1
     var reserveLines = false
+    var artistSlotEnabled = false
     var titleColor: Color? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -192,9 +193,13 @@ struct CoverCaption: View {
                 .foregroundStyle(titleColor ?? EnjoyTheme.ink(scheme))
                 .lineLimit(typeSize.isAccessibilitySize ? max(2, lines) : lines, reservesSpace: reserveLines)
             if let credit, !credit.isEmpty {
-                Text(credit).font(EnjoyType.metadata)
-                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                Group {
+                    if artistSlotEnabled { Text(credit).artistSlot() }
+                    else { Text(credit) }
+                }
+                .font(EnjoyType.metadata)
+                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
             }
         }
         .multilineTextAlignment(.leading)

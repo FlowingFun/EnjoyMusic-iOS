@@ -557,7 +557,7 @@ struct PlayerQueueSheet: View {
                 PlaybackQueueContent(onOptions: { index in
                     guard player.queue.indices.contains(index) else { return }
                     selection = Selection(index: index, track: player.queue[index])
-                }, onClose: onClose)
+                }, onOpenCollection: onNavigateCollection, onClose: onClose)
                 .opacity(selection == nil ? 1 : 0)
                 .allowsHitTesting(selection == nil)
                 .accessibilityHidden(selection != nil)
@@ -590,11 +590,11 @@ struct PlayerQueueSheet: View {
                 CoverImage(url: track.thumbnailCoverURL, cornerRadius: 9, side: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(track.title).font(EnjoyType.title).lineLimit(1)
-                    Text(track.artist).font(EnjoyType.metadata).foregroundStyle(.secondary).lineLimit(1)
+                    ArtistCredit(track: track, text: track.artist, color: .secondary, open: onNavigateCollection)
+                        .font(EnjoyType.metadata).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
+                .accessibilityElement(children: .contain)
                 GlassDismissButton(action: onClose)
             }
             .padding(.horizontal, 10).padding(.bottom, 12)
@@ -664,6 +664,7 @@ struct PlaybackQueueContent: View {
     @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 60
     @Environment(PlaybackEngine.self) private var player
     var onOptions: ((Int) -> Void)? = nil
+    var onOpenCollection: ((CollectionRoute) -> Void)? = nil
     let onClose: () -> Void
 
     var body: some View {
@@ -742,7 +743,7 @@ struct PlaybackQueueContent: View {
                                                     .font(EnjoyType.title.weight(isCurrent ? .semibold : .medium))
                                                     .foregroundStyle(.primary)
                                                     .lineLimit(1)
-                                                Text(item.artist)
+                                                Text(item.artist).artistSlot()
                                                     .font(EnjoyType.metadata)
                                                     .foregroundStyle(.primary.opacity(0.74))
                                                     .lineLimit(1)
@@ -754,6 +755,7 @@ struct PlaybackQueueContent: View {
                                     .buttonStyle(EnjoyPressStyle())
                                     .accessibilityAddTraits(isCurrent ? .isSelected : [])
                                     .accessibilityHint("点按播放，长按拖动排序")
+                                    .artistOverlay(item, color: .primary.opacity(0.74), open: onOpenCollection)
                                     #if targetEnvironment(macCatalyst)
                                     Text(item.formattedDuration).font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary).fixedSize()

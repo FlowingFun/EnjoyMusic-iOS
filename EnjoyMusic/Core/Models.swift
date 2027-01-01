@@ -137,6 +137,50 @@ struct Track: Codable, Identifiable, Equatable, Hashable, Sendable {
         return []
     }
 
+    // Match only the artist portion. A name in an album title is not a credit.
+    func creditLinks(in text: String, excluding current: CollectionRoute?) -> AttributedString? {
+        let credit = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !credit.isEmpty, text.hasPrefix(credit) || text.hasPrefix(artist) else { return nil }
+        var result = AttributedString()
+        var linked = false
+        let refs = resolvedArtists
+        guard !refs.isEmpty else { return nil }
+        var remaining = credit[...]
+        let separators = CharacterSet(charactersIn: "/、，,;&；／＆").union(.whitespacesAndNewlines)
+        while !remaining.isEmpty {
+            let prefix = remaining.prefix { $0.unicodeScalars.allSatisfy(separators.contains) }
+            result += AttributedString(String(prefix))
+            remaining = remaining.dropFirst(prefix.count)
+            guard !remaining.isEmpty else { break }
+            // Longest exact name first, including band names containing separators.
+            let match = refs.indices.filter { i in
+                let name = refs[i].name
+                guard !name.isEmpty, remaining.hasPrefix(name) else { return false }
+                let tail = remaining.dropFirst(name.count)
+                return tail.first?.unicodeScalars.allSatisfy(separators.contains) ?? true
+            }.max { refs[$0].name.count < refs[$1].name.count }
+            if let i = match {
+                let ref = refs[i]
+                var name = AttributedString(ref.name)
+                if let id = ref.id, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   !(current?.kind == "artist" && current?.source == catalogSource && current?.id == id) {
+                    name.link = URL(string: "enjoy-artist://credit/\(i)")
+                    linked = true
+                }
+                result += name
+                remaining = remaining.dropFirst(ref.name.count)
+            } else {
+                let unknown = remaining.prefix { !$0.unicodeScalars.allSatisfy(separators.contains) }
+                result += AttributedString(String(unknown))
+                remaining = remaining.dropFirst(unknown.count)
+            }
+        }
+        guard linked else { return nil }
+        let length = text.hasPrefix(artist) ? artist.count : credit.count
+        result += AttributedString(String(text.dropFirst(length)))
+        return result
+    }
+
     var formattedDuration: String {
         Track.formatTime(ms: durationMs)
     }

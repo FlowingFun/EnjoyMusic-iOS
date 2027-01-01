@@ -251,13 +251,15 @@ struct HomeView: View {
                                 Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
                                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 #else
-                                CoverCaption(title: track.title, credit: track.artist,
+                                CoverCaption(title: track.title, credit: track.artist, artistSlotEnabled: true,
                                              titleColor: track.matches(player.currentTrack) ? account.accentPreset.color(for: colorScheme) : nil)
                                 #endif
                             }
                             .frame(width: side, alignment: .leading)
                         }
                         .buttonStyle(EnjoyPressStyle())
+                        .artistOverlay(track, color: EnjoyTheme.secondaryInk(colorScheme),
+                                       lines: typeSize.isAccessibilitySize ? 2 : 1, open: onOpenCollection)
                     }
                 }
                 #if !targetEnvironment(macCatalyst)
@@ -575,7 +577,7 @@ private struct SongSleeve: View {
         Button(action: play) {
             layout {
                 artwork(width: large ? min(100, width * 0.3) : width, current: current)
-                CoverCaption(title: track.title, credit: track.artist,
+                CoverCaption(title: track.title, credit: track.artist, artistSlotEnabled: true,
                              titleColor: current ? account.accentPreset.color(for: scheme) : nil)
                     .padding(.trailing, EnjoyLayout.buttonSide - 8)
                     .frame(minHeight: EnjoyLayout.buttonSide)
@@ -591,6 +593,7 @@ private struct SongSleeve: View {
         .buttonStyle(EnjoyPressStyle())
         .accessibilityLabel(track.title + "，" + track.artist)
         .accessibilityHint("播放歌曲")
+        .artistOverlay(track, color: EnjoyTheme.secondaryInk(scheme), lines: large ? 2 : 1, viewport: viewport, open: onOpenCollection)
         .overlay(alignment: large ? .trailing : .bottomTrailing) {
             TrackOptionsButton(track: track, color: EnjoyTheme.secondaryInk(scheme), recommendation: true,
                                onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)

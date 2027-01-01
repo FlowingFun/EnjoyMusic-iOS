@@ -146,6 +146,19 @@ enum ScrollBenchmark {
             precondition(ArtworkSizing.sources(url, pixels: 150) == [url])
         }
 
+        let duet = Track(source: "demo", trackId: "1", title: "歌曲", artist: "甲 / 乙 / 未知",
+                         artists: [ArtistRef(id: "2", name: "乙"), ArtistRef(id: "1", name: "甲")],
+                         album: "甲", albumId: nil, coverUrl: nil, coverUrlLarge: nil,
+                         durationMs: 0, rank: nil, catalog: nil)
+        let caption = duet.artist + " · " + duet.album
+        let credits = duet.creditLinks(in: caption, excluding: nil)!
+        precondition(String(credits.characters) == caption)
+        precondition(credits.runs.compactMap { $0.link?.lastPathComponent } == ["1", "0"])
+        let current = CollectionRoute.artist(source: "demo", id: "1", title: "甲")
+        let other = duet.creditLinks(in: caption, excluding: current)!
+        precondition(other.runs.compactMap { $0.link?.lastPathComponent } == ["0"])
+        precondition(duet.creditLinks(in: "其他歌手", excluding: nil) == nil)
+
         let tracks = (0..<1_000).map { i in
             Track(source: i < 500 ? "local" : "other", trackId: "song-\(i % 500)", title: "歌曲",
                   artist: "歌手", artists: nil, album: "", albumId: nil, coverUrl: nil, coverUrlLarge: nil,

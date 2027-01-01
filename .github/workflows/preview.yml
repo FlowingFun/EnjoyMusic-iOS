@@ -76,7 +76,9 @@ jobs:
             "$RUNNER_TEMP/refresh"
             swiftc -swift-version 6 EnjoyMusic/Views/PlayerSwipe.swift scripts/PlayerSwipeTests.swift -o "$RUNNER_TEMP/swipe"
             "$RUNNER_TEMP/swipe"
-            if [[ "$GITHUB_REF_NAME" == "codex/ios-report-playlist-art" ]]; then
+            if [[ "$GITHUB_REF_NAME" == "codex/ios-report-artist-links" ]]; then
+              bash scripts/simulator-gallery.sh recommend-lists-flow recommend album-single playlist artist-tracks queue queue-actions classic lyrics reopen-cover
+            elif [[ "$GITHUB_REF_NAME" == "codex/ios-report-playlist-art" ]]; then
               bash scripts/simulator-gallery.sh recommend-lists recommend-lists-dark recommend-lists-flow recommend-lists-page \
                 recommend-lists-large recommend-lists-wide recommend recommend-page playlist lyrics reopen-cover
             elif [[ "$GITHUB_REF_NAME" == "codex/ios-report-toolbar" ]]; then

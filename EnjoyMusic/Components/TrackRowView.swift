@@ -4,6 +4,63 @@ extension EnvironmentValues {
     @Entry var displayedCollection: CollectionRoute? = nil
 }
 
+// The row is a playback button. Lay out the credit in its usual place, then
+// host its links as a sibling so following a name never triggers playback.
+private struct CreditBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+extension View {
+    func artistSlot() -> some View {
+        hidden().anchorPreference(key: CreditBounds.self, value: .bounds) { $0 }
+    }
+
+    func artistOverlay(_ track: Track, text: String? = nil, font: Font = EnjoyType.metadata,
+                       color: Color, lines: Int = 1, viewport: CGFloat? = nil, open: ((CollectionRoute) -> Void)?) -> some View {
+        overlayPreferenceValue(CreditBounds.self) { anchor in
+            if let anchor {
+                GeometryReader { proxy in
+                    let rect = proxy[anchor]
+                    let x = proxy.frame(in: .scrollView(axis: .horizontal)).midX
+                    let alpha = viewport.map { Double(min(1, max(0, ($0 - x) / 24))) } ?? 1
+                    ArtistCredit(track: track, text: text ?? track.artist, color: color, open: open)
+                        .opacity(alpha)
+                        .font(font).lineLimit(lines)
+                        .frame(width: rect.width, height: rect.height, alignment: .leading)
+                        .position(x: rect.midX, y: rect.midY)
+                }
+            }
+        }
+    }
+}
+
+struct ArtistCredit: View {
+    @Environment(\.displayedCollection) private var displayed
+    let track: Track
+    let text: String
+    let color: Color
+    let open: ((CollectionRoute) -> Void)?
+
+    var body: some View {
+        let artists = track.resolvedArtists
+        let links = track.creditLinks(in: text, excluding: displayed)
+        if let open, let links {
+            Text(links).foregroundStyle(color).tint(color)
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url.scheme == "enjoy-artist", let index = Int(url.lastPathComponent),
+                          artists.indices.contains(index), let id = artists[index].id else { return .discarded }
+                    open(.artist(source: track.catalogSource, id: id, title: artists[index].name))
+                    return .handled
+                })
+        } else {
+            Text(text).foregroundStyle(color).allowsHitTesting(false)
+        }
+    }
+}
+
 struct TrackRowView: View {
     #if targetEnvironment(macCatalyst)
     static let recommendationSide: CGFloat = 46
@@ -87,7 +144,7 @@ struct TrackRowView: View {
                             .font(EnjoyType.title)
                             .foregroundStyle(primaryColor)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                        Text(subtitle)
+                        Text(subtitle).artistSlot()
                             .font(EnjoyType.metadata)
                             .foregroundStyle(secondaryColor)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
@@ -115,6 +172,8 @@ struct TrackRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(EnjoyPressStyle())
+            .artistOverlay(track, text: subtitle, color: secondaryColor,
+                           lines: typeSize.isAccessibilitySize ? 2 : 1, open: onOpenCollection)
 
             TrackOptionsButton(track: track, color: secondaryColor, recommendation: recommendation,
                                onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection,
