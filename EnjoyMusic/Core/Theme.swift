@@ -287,19 +287,27 @@ struct MusicTabs: View {
 }
 
 struct VinylDisc: View {
+    var lifted = false
+
     var body: some View {
-        let glint = Color(white: 0.29)
-        let charcoal = Color(white: 0.075)
+        let glint = Color(white: lifted ? 0.48 : 0.29)
+        let charcoal = Color(white: lifted ? 0.19 : 0.075)
+        let shade = lifted ? Color(white: 0.13) : .black
         return Circle()
-            .fill(AngularGradient(colors: [charcoal, glint, charcoal, .black, charcoal, glint, charcoal, .black, charcoal],
+            .fill(AngularGradient(colors: [charcoal, glint, charcoal, shade, charcoal, glint, charcoal, shade, charcoal],
                                   center: .center))
             .overlay {
                 Canvas { context, size in
                     let rect = CGRect(origin: .zero, size: size)
                     for inset in stride(from: CGFloat(2), to: size.width * 0.34, by: 2) {
                         context.stroke(Path(ellipseIn: rect.insetBy(dx: inset, dy: inset)),
-                                       with: .color(.white.opacity(0.12)), lineWidth: 0.5)
+                                       with: .color(.white.opacity(lifted ? 0.19 : 0.12)), lineWidth: 0.5)
                     }
+                }
+            }
+            .overlay {
+                if lifted {
+                    Circle().strokeBorder(.white.opacity(0.32), lineWidth: 0.75)
                 }
             }
     }

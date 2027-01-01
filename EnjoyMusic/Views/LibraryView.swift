@@ -999,7 +999,7 @@ private struct OfflineMusicPage: View {
                 }
                 ForEach(player.downloads, id: \.track.id) { entry in
                     HStack(spacing: 14) {
-                        CoverImage(url: entry.track.thumbnailCoverURL, cornerRadius: 8, side: 48)
+                        CoverImage(url: entry.track.thumbnailCoverURL, album: entry.track.artworkAlbum, cornerRadius: 8, side: 48)
                         Button {
                             guard player.canReadDownloads else {
                                 player.reportAccessIssue()
@@ -1200,7 +1200,7 @@ private struct RuleDirectory: View {
                                                         onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
                             } label: {
                                 HStack {
-                                    CoverImage(url: rows.first?.thumbnailCoverURL, cornerRadius: 9, side: 54)
+                                    CoverImage(url: rows.first?.thumbnailCoverURL, album: rows.first?.artworkAlbum, cornerRadius: 9, side: 54)
                                     Text(rule.name).font(.headline)
                                     Spacer()
                                     Text("\(rows.count) 首").foregroundStyle(.secondary)

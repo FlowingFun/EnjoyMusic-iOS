@@ -128,7 +128,7 @@ struct TrackRowView: View {
                                 DownloadArtwork(entry: download, side: side)
                                     .id(account.preferencesKey + track.id)
                             } else {
-                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: EnjoyLayout.coverRadius, side: side)
+                                CoverImage(url: track.thumbnailCoverURL, album: track.artworkAlbum, cornerRadius: EnjoyLayout.coverRadius, side: side)
                             }
                             if isCurrent && (player.isPlaying || player.isLoading) && indexNumber == nil {
                                 RoundedRectangle(cornerRadius: EnjoyLayout.coverRadius, style: .continuous)
@@ -458,7 +458,7 @@ private struct DownloadArtwork: View {
                 if let local {
                     Image(uiImage: local).resizable().scaledToFill()
                 } else if checked {
-                    CoverImage(url: entry.track.thumbnailCoverURL, cornerRadius: 0, side: side)
+                    CoverImage(url: entry.track.thumbnailCoverURL, album: entry.track.artworkAlbum, cornerRadius: 0, side: side)
                 } else {
                     CoverPlaceholder()
                 }

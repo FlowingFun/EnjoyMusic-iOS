@@ -1213,7 +1213,7 @@ private struct PlaylistArtPicker: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 10)], spacing: 10) {
             ForEach(covers) { track in
                 Button { select(track.id) } label: {
-                    CoverImage(url: track.thumbnailCoverURL, cornerRadius: 12)
+                    CoverImage(url: track.thumbnailCoverURL, album: track.artworkAlbum, cornerRadius: 12)
                         .aspectRatio(1, contentMode: .fit)
                         .overlay {
                             if list.coverSong?.thumbnailCoverURL == track.thumbnailCoverURL {

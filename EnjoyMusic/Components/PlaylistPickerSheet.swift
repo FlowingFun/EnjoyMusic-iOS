@@ -30,7 +30,7 @@ struct PlaylistPickerSheet: View {
                             }
                         } label: {
                             HStack(spacing: 12) {
-                                CoverImage(url: list.tracks.first?.thumbnailCoverURL, cornerRadius: 10, side: 45)
+                                CoverImage(url: list.tracks.first?.thumbnailCoverURL, album: list.tracks.first?.artworkAlbum, cornerRadius: 10, side: 45)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(list.name).font(EnjoyType.row).lineLimit(2)
                                     Text("\(list.tracks.count) 首").font(EnjoyType.metadata).foregroundStyle(.secondary)

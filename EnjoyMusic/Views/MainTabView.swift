@@ -655,7 +655,7 @@ private struct MacTransport: View {
                 HStack(spacing: 3) {
                     Button { expand(false) } label: {
                         HStack(spacing: 11) {
-                            CoverImage(url: track.thumbnailCoverURL, cornerRadius: 8, side: wide ? 50 : 42)
+                            CoverImage(url: track.thumbnailCoverURL, album: track.artworkAlbum, cornerRadius: 8, side: wide ? 50 : 42)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(track.title).font(.system(size: 15, weight: .medium))
                                 Text(player.statusMessage ?? track.artist).font(.system(size: 13)).foregroundStyle(.secondary)

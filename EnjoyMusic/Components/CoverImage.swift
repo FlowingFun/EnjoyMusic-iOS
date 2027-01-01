@@ -152,6 +152,18 @@ actor ArtworkStore {
         return await task.value
     }
 
+    // Only look up a release after the track artwork is absent or undecodable.
+    // CatalogCache coalesces requests from rows on the same album.
+    func image(_ url: URL?, album: CollectionRoute?, pixels: Int = ArtworkSizing.posterPixels) async -> UIImage? {
+        if let url, let image = await image(url, pixels: pixels) { return image }
+        guard !Task.isCancelled, let album, album.kind == "album" else { return nil }
+        let page = try? await CatalogCache.shared.page(for: album)
+        guard !Task.isCancelled, let page, page.source == album.source, page.id == album.id,
+              let raw = page.coverUrl, let fallback = URL(string: raw), fallback.scheme == "https",
+              fallback != url else { return nil }
+        return await image(fallback, pixels: pixels)
+    }
+
     func image(_ url: URL, pixels: Int = ArtworkSizing.posterPixels) async -> UIImage? {
         guard !Task.isCancelled else { return nil }
         if let hit = cachedImage(url, pixels: pixels) { return hit }
@@ -183,6 +195,7 @@ struct CoverImage: View {
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let url: URL?
+    var album: CollectionRoute? = nil
     var cornerRadius: CGFloat = 11
     var isCircle = false
     var side: CGFloat? = nil
@@ -191,6 +204,7 @@ struct CoverImage: View {
 
     private struct Request: Hashable {
         let url: URL?
+        let album: CollectionRoute?
         let pixels: Int
     }
 
@@ -225,7 +239,7 @@ struct CoverImage: View {
 
     @ViewBuilder
     private func bitmap(_ width: CGFloat) -> some View {
-        let request = Request(url: width > 0 ? url : nil, pixels: requestPixels ?? ArtworkSizing.pixels(for: width, scale: scale))
+        let request = Request(url: width > 0 ? url : nil, album: width > 0 ? album : nil, pixels: requestPixels ?? ArtworkSizing.pixels(for: width, scale: scale))
         if let loaded, loaded.request == request {
             Image(uiImage: loaded.image).resizable().scaledToFill()
         } else if let url = request.url, let hit = ArtworkStore.shared.cachedImage(url, pixels: request.pixels) {
@@ -240,8 +254,7 @@ struct CoverImage: View {
                 }
             }
             .task(id: request) {
-                guard let url = request.url,
-                      let image = await ArtworkStore.shared.image(url, pixels: request.pixels),
+                guard let image = await ArtworkStore.shared.image(request.url, album: request.album, pixels: request.pixels),
                       !Task.isCancelled else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                     loaded = (request, image)

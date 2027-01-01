@@ -131,6 +131,11 @@ struct Track: Codable, Identifiable, Equatable, Hashable, Sendable {
         return candidate
     }
 
+    var artworkAlbum: CollectionRoute? {
+        guard let id = resolvedAlbumId, !catalogSource.isEmpty else { return nil }
+        return .album(source: catalogSource, id: id, title: nil)
+    }
+
     var resolvedArtists: [ArtistRef] {
         if let list = catalog?.artists, !list.isEmpty { return list }
         if let list = artists, !list.isEmpty { return list }

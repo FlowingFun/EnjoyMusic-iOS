@@ -587,7 +587,7 @@ struct PlayerQueueSheet: View {
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 GlassDismissButton(symbol: "chevron.left", label: "返回播放队列") { selection = nil }
-                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 9, side: 42)
+                CoverImage(url: track.thumbnailCoverURL, album: track.artworkAlbum, cornerRadius: 9, side: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(track.title).font(EnjoyType.title).lineLimit(1)
                     ArtistCredit(track: track, text: track.artist, color: .secondary, open: onNavigateCollection)
@@ -724,7 +724,7 @@ struct PlaybackQueueContent: View {
                                         player.playFromQueue(index: idx)
                                     } label: {
                                         HStack(spacing: EnjoyLayout.rowGap) {
-                                            CoverImage(url: item.thumbnailCoverURL, cornerRadius: 10, side: EnjoyLayout.buttonSide)
+                                            CoverImage(url: item.thumbnailCoverURL, album: item.artworkAlbum, cornerRadius: 10, side: EnjoyLayout.buttonSide)
                                                 #if !targetEnvironment(macCatalyst)
                                                 .overlay {
                                                     if isCurrent {
@@ -1304,7 +1304,7 @@ struct PlayerDevicesSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 12) {
-                        CoverImage(url: player.currentTrack?.thumbnailCoverURL, cornerRadius: 11, side: 45)
+                        CoverImage(url: player.currentTrack?.thumbnailCoverURL, album: player.currentTrack?.artworkAlbum, cornerRadius: 11, side: 45)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("本机").font(.headline)

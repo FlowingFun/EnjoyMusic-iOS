@@ -190,6 +190,16 @@ struct SimulatorGallery: App {
             let songs = screen == "recommend-lists-flow" ? Array(GalleryProtocol.tracks.prefix(2)) : []
             return HomeResponse(tracks: songs, featuredAlbums: [], playlists: items)
         }
+        if screen == "recommend-recovery-dark" {
+            let songs = GalleryProtocol.tracks.enumerated().map { i, song in
+                guard i == 0 else { return song }
+                return Track(source: song.source, trackId: song.trackId, title: song.title, artist: song.artist,
+                             artists: song.artists, album: song.album, albumId: song.albumId,
+                             coverUrl: "https://gallery.invalid/missing", coverUrlLarge: nil,
+                             durationMs: song.durationMs, rank: song.rank, catalog: song.catalog)
+            }
+            return HomeResponse(tracks: songs, featuredAlbums: [], playlists: GalleryProtocol.recommendations.playlists)
+        }
         if screen == "recommend-pair" {
             return HomeResponse(tracks: Array(GalleryProtocol.tracks.prefix(2)), featuredAlbums: [],
                                 playlists: GalleryProtocol.recommendations.playlists)

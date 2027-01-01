@@ -245,7 +245,7 @@ struct HomeView: View {
                         let track = recent[index]
                         Button { player.play(tracks: recent, startIndex: index, openPlayer: true) } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                CoverImage(url: track.thumbnailCoverURL, cornerRadius: 14, side: side,
+                                CoverImage(url: track.thumbnailCoverURL, album: track.artworkAlbum, cornerRadius: 14, side: side,
                                            requestPixels: ArtworkSizing.recentPixels).padding(.bottom, 4)
                                 #if targetEnvironment(macCatalyst)
                                 Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
@@ -502,7 +502,7 @@ private struct PlaylistSleeveStack: View {
             guard !Task.isCancelled else { return }
             guard let url = track.thumbnailCoverURL, seen.insert(url).inserted else { continue }
             let pixels = photos.isEmpty ? ArtworkSizing.recentPixels : ArtworkSizing.tilePixels
-            if let image = await ArtworkStore.shared.image(url, pixels: pixels) { photos.append(image) }
+            if let image = await ArtworkStore.shared.image(url, album: track.artworkAlbum, pixels: pixels) { photos.append(image) }
             if photos.count == 3 || seen.count == 5 { break }
         }
         guard !Task.isCancelled, !photos.isEmpty else { return }
@@ -604,11 +604,11 @@ private struct SongSleeve: View {
     private func artwork(width: CGFloat, current: Bool) -> some View {
         let side = width * 0.82
         return ZStack(alignment: .leading) {
-            VinylDisc()
+            VinylDisc(lifted: scheme == .dark)
                 .frame(width: side * 0.94, height: side * 0.94)
                 .offset(x: width - side * 0.94)
                 .accessibilityHidden(true)
-            CoverImage(url: track.thumbnailCoverURL, cornerRadius: side * 0.085, side: side)
+            CoverImage(url: track.thumbnailCoverURL, album: track.artworkAlbum, cornerRadius: side * 0.085, side: side)
                 .shadow(color: .black.opacity(0.13), radius: 3, x: 1, y: 2)
                 .overlay(alignment: .bottomLeading) {
                     if current && (player.isPlaying || player.isLoading) {

@@ -1332,8 +1332,7 @@ final class PlaybackEngine {
         // Run independently of lyrics. Keep the previous stage until a decoded
         // replacement, or a definitive failure of both artwork sources.
         let artwork = Task { @MainActor [weak self] in
-            guard let url = initialURL else { return }
-            await self?.loadArtworkForNowPlaying(url: url, trackId: track.id, generation: generation)
+            await self?.loadArtworkForNowPlaying(url: initialURL, trackId: track.id, generation: generation)
         }
 
         let (detail, loadedLyrics) = await (detailTask, lyricsTask)
@@ -1544,10 +1543,10 @@ final class PlaybackEngine {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    private func loadArtworkForNowPlaying(url: URL, trackId: String, generation: Int) async {
+    private func loadArtworkForNowPlaying(url: URL?, trackId: String, generation: Int) async {
         guard generation == metadataGeneration, currentTrack?.id == trackId else { return }
         requestedArtworkURL = url
-        guard let image = await ArtworkStore.shared.image(url),
+        guard let image = await ArtworkStore.shared.image(url, album: currentTrack?.artworkAlbum),
               generation == metadataGeneration, currentTrack?.id == trackId, requestedArtworkURL == url else { return }
         stageArtwork = image
         currentCoverImage = image
