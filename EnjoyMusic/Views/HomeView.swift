@@ -383,7 +383,7 @@ struct HomeView: View {
             }
             #else
             RecommendationShelf(count: playlists.count, firstID: playlists.first?.id, width: width, rows: 2) { index, side in
-                PlaylistMontage(item: playlists[index], width: side, viewport: width, open: onOpenCollection)
+                PlaylistSleeveStack(item: playlists[index], width: side, viewport: width, open: onOpenCollection)
                     .id(playlists[index])
             }
             #endif
@@ -406,7 +406,7 @@ struct HomeView: View {
 }
 
 #if !targetEnvironment(macCatalyst)
-private struct PlaylistMontage: View {
+private struct PlaylistSleeveStack: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
     @State private var images: [UIImage] = []
@@ -422,11 +422,8 @@ private struct PlaylistMontage: View {
     var body: some View {
         Button { open(route) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                artwork
-                    .frame(width: width, height: width * 2 / 3)
-                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .accessibilityHidden(true)
-                CoverCaption(title: item.name, lines: 2, reserveLines: true)
+                artwork.accessibilityHidden(true)
+                CoverCaption(title: item.name, lines: 2)
                     .visualEffect { content, proxy in
                         let x = proxy.frame(in: .scrollView(axis: .horizontal)).midX
                         return content.opacity(Double(min(1, max(0, (viewport - x) / 24))))
@@ -460,33 +457,40 @@ private struct PlaylistMontage: View {
         }
     }
 
-    @ViewBuilder private var artwork: some View {
-        let height = width * 2 / 3
-        if images.count == 3 {
-            let small = max(0, (height - 2) / 2)
-            HStack(spacing: 2) {
-                photo(images[0], width: max(0, width - small - 2), height: height)
-                VStack(spacing: 2) {
-                    photo(images[1], width: small, height: small)
-                    photo(images[2], width: small, height: small)
-                }
+    private var artwork: some View {
+        let side = width * 0.78
+        let radius = side * 0.085
+        return ZStack(alignment: .leading) {
+            // Keep the front sleeve aligned with the single covers above.
+            // The two rear edges step down in height without cropping the lead artwork.
+            if images.count >= 3 {
+                sleeve(images[2], side: side * 0.8)
+                    .offset(x: width - side * 0.8)
             }
-        } else if images.count == 2 {
-            HStack(spacing: 2) {
-                photo(images[0], width: max(0, (width - 2) / 2), height: height)
-                photo(images[1], width: max(0, (width - 2) / 2), height: height)
+            if images.count >= 2 {
+                sleeve(images[1], side: side * 0.9)
+                    .offset(x: width * (images.count == 2 ? 0.96 : 0.89) - side * 0.9)
             }
-        } else if let only = images.first {
-            photo(only, width: width, height: height)
-        } else {
-            CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: 0, side: width,
-                       requestPixels: ArtworkSizing.recentPixels)
+            if let front = images.first {
+                sleeve(front, side: side)
+            } else {
+                CoverImage(url: item.coverUrl.flatMap(URL.init), cornerRadius: radius, side: side,
+                           requestPixels: ArtworkSizing.recentPixels)
+                    .shadow(color: .black.opacity(0.15), radius: 3, x: 1, y: 2)
+            }
         }
+        .frame(width: width, height: side, alignment: .leading)
     }
 
-    private func photo(_ image: UIImage, width: CGFloat, height: CGFloat) -> some View {
+    private func sleeve(_ image: UIImage, side: CGFloat) -> some View {
         Image(uiImage: image).resizable().scaledToFill()
-            .frame(width: width, height: height).clipped()
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * 0.085, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: side * 0.085, style: .continuous)
+                    .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(0.18), radius: 3, x: 1, y: 2)
     }
 
     private func display(_ tracks: [Track]) async {
