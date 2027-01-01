@@ -522,19 +522,16 @@ struct EnjoyPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     var compact = false
     var hasGlass = false
-    var pill = false
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = enabled && configuration.isPressed
-        let radius: CGFloat = compact || pill ? 999 : 16
+        let radius: CGFloat = compact ? 999 : 16
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return configuration.label
-            .padding(.horizontal, pill ? 16 : 0)
-            .frame(minHeight: pill ? EnjoyLayout.buttonSide : nil)
             .background {
                 // Resting list rows stay cheap. Only the tracked control needs
                 // refraction, and a permanent glass label already provides it.
-                if pill || (pressed && !hasGlass) {
+                if pressed && !hasGlass {
                     Color.clear
                         .enjoyGlass(cornerRadius: radius, interactive: true)
                         .allowsHitTesting(false)
@@ -543,7 +540,7 @@ struct EnjoyPressStyle: ButtonStyle {
             }
             .overlay {
                 // The rim also reads on opaque artwork where a backdrop is hidden.
-                if pressed && !hasGlass && !pill {
+                if pressed && !hasGlass {
                     shape.fill(.primary.opacity(opaque ? 0.15 : 0.055))
                         .overlay {
                             shape.strokeBorder(
@@ -695,6 +692,25 @@ extension View {
             .fixedSize()
             .modifier(EnjoyGlassCircle(overArtwork: overArtwork))
             .contentShape(Circle())
+    }
+}
+
+struct RetryButton: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(AccountStore.self) private var account
+    var overArtwork = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("重试", systemImage: "arrow.clockwise")
+                .font(EnjoyType.row.weight(.medium))
+                .foregroundStyle(overArtwork ? Color.white : account.accentPreset.color(for: scheme))
+                .padding(.horizontal, 6)
+                .frame(minHeight: EnjoyLayout.buttonSide)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(EnjoyPressStyle(compact: true))
     }
 }
 

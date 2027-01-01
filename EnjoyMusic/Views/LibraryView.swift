@@ -473,9 +473,42 @@ struct TrackCollectionListView: View {
         account.accentPreset.color(for: colorScheme)
     }
 
+    private func selectionActions(_ rows: [Track]) -> some View {
+        let chosen = rows.filter { selected.contains($0.id) }
+        return HStack(spacing: 12) {
+            let allSelected = !rows.isEmpty && chosen.count == rows.count
+            Button {
+                let ids = rows.map(\.id)
+                if allSelected { selected.subtract(ids) }
+                else { selected.formUnion(ids) }
+            } label: {
+                ShelfActionLabel(title: allSelected ? "取消全选" : "全选")
+            }
+            .disabled(rows.isEmpty)
+            Spacer(minLength: 0)
+            Text("已选 \(chosen.count) 首")
+                .font(EnjoyType.metadata.monospacedDigit())
+                .foregroundStyle(EnjoyTheme.secondaryInk(colorScheme))
+            Menu {
+                Button("添加到队尾", systemImage: "text.append") { player.enqueue(chosen) }
+                Menu("加入歌单", systemImage: "music.note.list") {
+                    ForEach(account.library.playlists) { list in
+                        Button(list.name) { Task { await account.addMany(chosen, playlist: list.id) } }
+                    }
+                }
+                .disabled(account.library.playlists.isEmpty)
+            } label: {
+                MoreActionsLabel(color: EnjoyTheme.secondaryInk(colorScheme))
+            }
+            .accessibilityLabel("所选歌曲的操作")
+            .disabled(chosen.isEmpty)
+        }
+        .buttonStyle(EnjoyPressStyle(compact: true))
+        .padding(.horizontal, EnjoyLayout.margin)
+    }
+
     var body: some View {
         let rows = sortedTracks(tracks, query, sort)
-        let chosen = rows.filter { selected.contains($0.id) }
         ZStack {
             if !embedded { EnjoyPageBackground() }
 
@@ -504,16 +537,7 @@ struct TrackCollectionListView: View {
                     .padding(.horizontal, EnjoyLayout.margin)
                     #endif
                     if selecting {
-                        HStack {
-                            Button("全选") { selected = Set(rows.map(\.id)) }
-                            Spacer()
-                            Button("队尾 · \(chosen.count)") { player.enqueue(chosen) }.disabled(chosen.isEmpty)
-                            Menu("加入歌单") {
-                                ForEach(account.library.playlists) { list in
-                                    Button(list.name) { Task { await account.addMany(chosen, playlist: list.id) } }
-                                }
-                            }.disabled(chosen.isEmpty || account.library.playlists.isEmpty)
-                        }.frame(minHeight: 45).padding(.horizontal, EnjoyLayout.margin)
+                        selectionActions(rows)
                     }
                     if rows.count > 1 && !selecting {
                         HStack {

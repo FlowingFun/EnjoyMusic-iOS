@@ -328,13 +328,7 @@ struct CollectionDetailView: View {
                 .foregroundStyle(isImmersive ? Color.white.opacity(0.72) : Color.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
-            Button("重试") { Task { await load() } }
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 20)
-                .frame(height: 40)
-                .background(isImmersive ? Color.white.opacity(0.18) : account.accentPreset.color(for: colorScheme).opacity(0.16), in: Capsule())
-                .foregroundStyle(isImmersive ? .white : account.accentPreset.color(for: colorScheme))
-                .buttonStyle(EnjoyPressStyle())
+            RetryButton(overArtwork: isImmersive) { Task { await load() } }
         }
         .frame(width: fullWidth)
         .padding(.top, safeTop + 140)

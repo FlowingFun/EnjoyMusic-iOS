@@ -89,8 +89,7 @@ struct HomeView: View {
                             } description: {
                                 Text(errorMessage)
                             } actions: {
-                                Button("重试") { Task { await load() } }
-                                    .buttonStyle(EnjoyPressStyle(pill: true))
+                                RetryButton { Task { await load() } }
                             }
                             .padding(.top, 80)
                         } else if let home = page {
@@ -302,7 +301,12 @@ struct HomeView: View {
                     .accessibilityHint("长按调整推荐偏好")
                 #endif
                 Spacer()
-                if !tracks.isEmpty {
+                if tracks.isEmpty {
+                    Button { account.discovery = DiscoveryFilters() } label: {
+                        ShelfActionLabel(title: "恢复所有推荐")
+                    }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
+                } else {
                     Button {
                         player.play(tracks: tracks, startIndex: 0, openPlayer: true)
                     } label: {
@@ -332,10 +336,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, EnjoyLayout.margin)
 
-            if tracks.isEmpty {
-                Button("恢复所有推荐") { account.discovery = DiscoveryFilters() }
-                    .buttonStyle(EnjoyPressStyle(compact: true))
-            } else {
+            if !tracks.isEmpty {
                 TrackPages(tracks: tracks, width: width, recommendation: true,
                            onAddToPlaylist: onAddToPlaylist, onOpenCollection: onOpenCollection)
             }

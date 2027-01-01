@@ -27,6 +27,7 @@ struct SettingsView: View {
 
     @State private var cacheLimitMB = 50
     @State private var cacheUsedBytes: Int64 = 0
+    @State private var clearingCache = false
 
     @State private var availableUpdate: AvailableUpdate?
     @State private var updateStatus = ""
@@ -94,7 +95,6 @@ struct SettingsView: View {
                 case 4: updatesSection
                 default:
                     accountSection(showRecord: false)
-                    logoutSection.frame(maxWidth: 226)
                 }
             }
         }
@@ -107,7 +107,6 @@ struct SettingsView: View {
             playbackSection
             cacheSection
             updatesSection
-            logoutSection
         }
         .frame(maxWidth: 620)
         #endif
@@ -226,14 +225,10 @@ struct SettingsView: View {
                 NavigationLink {
                     InviteManagementView(scope: account.api.baseURL + "/" + String(user.id))
                 } label: {
-                    Label("邀请码", systemImage: "ticket")
-                        .font(EnjoyType.caption.weight(.medium))
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .enjoyGlass(cornerRadius: 20, interactive: true)
-                        .frame(minHeight: EnjoyLayout.buttonSide)
+                    ShelfActionLabel(title: "邀请码")
                 }
                 .accessibilityLabel("邀请码管理")
-                .buttonStyle(EnjoyPressStyle(hasGlass: true))
+                .buttonStyle(EnjoyPressStyle(compact: true))
                 .padding(.top, 8).padding(.trailing, EnjoyLayout.margin)
                 .layoutPriority(1)
             }
@@ -305,6 +300,17 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    Button(role: .destructive) { panel = .logout } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "rectangle.portrait.and.arrow.right").enjoyIcon(.action)
+                                .frame(width: 24).accessibilityHidden(true)
+                            Text("退出登录").font(.callout)
+                        }
+                        .foregroundStyle(EnjoyTheme.destructiveInk(colorScheme))
+                        .frame(maxWidth: .infinity, minHeight: EnjoyLayout.actionHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(EnjoyPressStyle())
                 }
                 .transition(.opacity)
             }
@@ -452,17 +458,22 @@ struct SettingsView: View {
                 Text("已使用 \(used)").font(.system(size: valueSize)).foregroundStyle(secondaryInk)
                     .padding(.leading, typeSize.isAccessibilitySize ? 0 : 34)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("清除缓存") {
-                    Task {
-                        await AudioCacheManager.shared.clearAll()
-                        cacheUsedBytes = await AudioCacheManager.shared.totalBytes()
-                        account.showToast("已清除本地音频缓存")
+                if cacheUsedBytes > 0 {
+                    Button {
+                        guard !clearingCache else { return }
+                        clearingCache = true
+                        Task {
+                            defer { clearingCache = false }
+                            await AudioCacheManager.shared.clearAll()
+                            cacheUsedBytes = await AudioCacheManager.shared.totalBytes()
+                            account.showToast("已清除本地音频缓存")
+                        }
+                    } label: {
+                        ShelfActionLabel(title: clearingCache ? "正在清除" : "清除缓存")
                     }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
+                    .disabled(clearingCache)
                 }
-                .font(EnjoyType.row)
-                .foregroundStyle(cacheUsedBytes == 0 ? secondaryInk : EnjoyTheme.ink(colorScheme))
-                .buttonStyle(EnjoyPressStyle(pill: true))
-                .disabled(cacheUsedBytes == 0)
             }
             .padding(.vertical, 6)
         }
@@ -493,19 +504,6 @@ struct SettingsView: View {
                 if let url = URL(string: "\(APIClient.shared.baseURL)/ios/") { openURL(url) }
             }
         }
-    }
-
-    private var logoutSection: some View {
-        Button(role: .destructive) { panel = .logout } label: {
-            Text("退出登录")
-                .font(EnjoyType.title)
-                .foregroundStyle(EnjoyTheme.destructiveInk(colorScheme))
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: EnjoyLayout.actionHeight)
-                .enjoyGlass(cornerRadius: 26, interactive: true)
-        }
-        .buttonStyle(EnjoyPressStyle(hasGlass: true))
-        .padding(.horizontal, EnjoyLayout.margin)
     }
 
     // MARK: - Shared rows
@@ -714,42 +712,14 @@ struct InviteManagementView: View {
     var body: some View {
         WaveRefreshScrollView(showsIndicators: true, onRefresh: { await refresh() }) {
             LazyVStack(alignment: .leading, spacing: 16) {
-                Button {
-                    Task { await generate() }
-                } label: {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            if generating { AudioWaveView(color: accent, height: 16).frame(width: 24) }
-                            else { Image(systemName: "plus").enjoyIcon(.compact) }
-                            Text("生成邀请码").font(EnjoyType.title)
-                        }
-                        .padding(.horizontal, 16).frame(minHeight: EnjoyLayout.buttonSide)
-                        .enjoyGlass(cornerRadius: 23, interactive: true)
-                        Text("每个邀请码可使用一次，7 天内有效").font(EnjoyType.metadata).foregroundStyle(muted)
-                    }
-                    .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                    #if !targetEnvironment(macCatalyst)
-                    .background(alignment: .trailing) {
-                        Image(systemName: "ticket").font(.system(size: 92))
-                            .foregroundStyle(accent.opacity(0.10)).rotationEffect(.degrees(-22))
-                            .offset(x: 16, y: -8)
-                    }
-                    .listeningPanel(account.accentPreset, scheme: scheme)
-                    .clipShape(RoundedRectangle(cornerRadius: 24))
-                    #endif
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(EnjoyPressStyle(hasGlass: true))
-                .disabled(busy)
+                Text("每个邀请码可使用一次，7 天内有效。")
+                    .font(EnjoyType.metadata).foregroundStyle(muted)
 
                 if let errorMessage {
                     HStack {
                         Text(errorMessage).font(EnjoyType.row)
                         Spacer()
-                        Button("重试") { Task { await refresh() } }
-                            .font(EnjoyType.row.weight(.medium))
-                            .frame(minHeight: EnjoyLayout.buttonSide)
-                            .buttonStyle(EnjoyPressStyle())
+                        RetryButton { Task { await refresh() } }
                     }
                 }
                 if records.isEmpty {
@@ -757,10 +727,10 @@ struct InviteManagementView: View {
                         LoadingRows(count: 3, covers: false)
                     } else if errorMessage == nil {
                         ContentUnavailableView("暂无邀请记录", systemImage: "ticket",
-                                               description: Text("生成后可在这里复制邀请码或查看使用状态。"))
+                                               description: Text("点右上角的加号生成邀请码。"))
                     }
                 } else {
-                    Text("邀请记录").font(EnjoyType.section).padding(.top, 6)
+                    ShelfHeading(title: "邀请记录").padding(.top, 6)
                     ForEach(records) { record in
                         TimelineView(.explicit([Date(), Date(timeIntervalSince1970: Double(record.expiresAt))].sorted())) { context in
                             inviteCard(record, now: context.date)
@@ -780,6 +750,16 @@ struct InviteManagementView: View {
         .navigationTitle("邀请码管理")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if generating {
+                    ProgressView().accessibilityLabel("正在生成邀请码")
+                } else {
+                    Button("生成邀请码", systemImage: "plus") { Task { await generate() } }
+                        .disabled(busy)
+                }
+            }
+        }
         .task { await refresh() }
         .onChange(of: phase) { _, next in
             if next == .active { Task { await refresh() } }
@@ -804,20 +784,55 @@ struct InviteManagementView: View {
         let active = status == .active
         let code = active ? codes[item.id] : nil
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 10) {
                 Text("编号 " + reference(item)).font(.footnote.monospaced()).foregroundStyle(muted)
-                Spacer()
+                Spacer(minLength: 0)
                 Text(status.label)
                     .font(EnjoyType.metadata.weight(.medium))
                     .foregroundStyle(active ? accent : muted)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background((active ? accent : muted).opacity(0.09), in: Capsule())
+                if active {
+                    if revoking == item.id {
+                        ProgressView().enjoyButtonTarget()
+                    } else {
+                        Menu {
+                            Button("撤销邀请码", systemImage: "trash", role: .destructive) {
+                                guard item.state(at: Date()) == .active else { return }
+                                pending = item
+                            }
+                        } label: {
+                            MoreActionsLabel(color: muted)
+                        }
+                        .accessibilityLabel("邀请码 " + reference(item) + " 的操作")
+                        .disabled(busy)
+                    }
+                }
             }
             if let code {
-                Text(code)
-                    .font(.system(.body, design: .monospaced, weight: .medium))
-                    .lineLimit(1).minimumScaleFactor(0.65)
-                    .privacySensitive()
+                Button {
+                    guard item.state(at: Date()) == .active else { return }
+                    UIPasteboard.general.string = code
+                    copiedID = item.id
+                    account.showToast("已复制邀请码")
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(code)
+                            .font(.system(.body, design: .monospaced, weight: .medium))
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                            .privacySensitive()
+                        Image(systemName: copiedID == item.id ? "checkmark" : "doc.on.doc")
+                            .enjoyIcon(.compact).foregroundStyle(muted)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: EnjoyLayout.buttonSide, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(copiedID == item.id ? "已复制邀请码" : "复制邀请码 " + reference(item))
+                .buttonStyle(EnjoyPressStyle())
+                .disabled(busy)
+                .task(id: copiedID) {
+                    guard copiedID == item.id else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    if !Task.isCancelled { copiedID = nil }
+                }
             }
             if let used = item.usedAt {
                 Text((item.usedBy.map { "@" + $0 + " · " } ?? "") + "使用于 " + dateText(used))
@@ -829,45 +844,10 @@ struct InviteManagementView: View {
             if active && code == nil {
                 Text("本机未保存此码，仍可撤销。").font(EnjoyType.metadata).foregroundStyle(muted)
             }
-            if active {
-                Divider()
-                HStack {
-                    if let code {
-                        Button {
-                            guard item.state(at: Date()) == .active else { return }
-                            UIPasteboard.general.string = code
-                            copiedID = item.id
-                            account.showToast("已复制邀请码")
-                        } label: {
-                            Label(copiedID == item.id ? "已复制" : "复制邀请码",
-                                  systemImage: copiedID == item.id ? "checkmark" : "doc.on.doc")
-                                .frame(minHeight: EnjoyLayout.buttonSide)
-                        }
-                        .task(id: copiedID) {
-                            guard copiedID == item.id else { return }
-                            try? await Task.sleep(for: .seconds(2))
-                            if !Task.isCancelled { copiedID = nil }
-                        }
-                    }
-                    Spacer()
-                    Button { pending = item } label: {
-                        if revoking == item.id { AudioWaveView(color: ink, height: 16) }
-                        else { Text("撤销").frame(minWidth: EnjoyLayout.buttonSide, minHeight: EnjoyLayout.buttonSide) }
-                    }
-                }
-                .font(EnjoyType.row.weight(.medium))
-                .buttonStyle(EnjoyPressStyle())
-                .disabled(busy)
-            }
         }
-        .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, active ? 6 : 18)
-        .background {
-            if active {
-                RoundedRectangle(cornerRadius: 20).fill(accent.opacity(0.035))
-                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(accent.opacity(0.21)))
-            }
-        }
-        .overlay(alignment: .bottom) { if !active { Divider() } }
+        .padding(.horizontal, 16)
+        .padding(.top, active ? 4 : 16).padding(.bottom, 16)
+        .contentSurface(scheme)
     }
 
     private func refresh() async {
@@ -956,6 +936,7 @@ private struct PlaybackPreferences: View {
 }
 
 private struct DeviceListView: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(AccountStore.self) private var account
     @State private var devices: [ListeningDevice] = []
     @State private var removing: ListeningDevice?
@@ -989,8 +970,18 @@ private struct DeviceListView: View {
                         HStack {
                             Text(device.label).font(.headline)
                             Spacer()
-                            if device.current { Text("本机") }
-                            else { Button("退出登录") { removing = device }.frame(minHeight: 45) }
+                            if device.current {
+                                Text("本机").font(EnjoyType.metadata).foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                            } else {
+                                Menu {
+                                    Button("退出此设备", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                                        removing = device
+                                    }
+                                } label: {
+                                    MoreActionsLabel(color: EnjoyTheme.secondaryInk(scheme))
+                                }
+                                .accessibilityLabel(device.label + " 的操作")
+                            }
                         }
                         Text(device.online ? (device.title.isEmpty ? "在线" : device.title) : "离线或未报告状态")
                             .lineLimit(1).foregroundStyle(.secondary)

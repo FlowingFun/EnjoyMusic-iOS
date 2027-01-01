@@ -282,11 +282,10 @@ struct ExploreView: View {
                 } description: {
                     Text(chartsError)
                 } actions: {
-                    Button("重试") {
+                    RetryButton {
                         searchFocused = false
                         Task { await loadCharts() }
                     }
-                        .buttonStyle(EnjoyPressStyle(pill: true))
                 }
                 .padding(.top, 24)
             } else {
@@ -401,8 +400,7 @@ struct ExploreView: View {
             } description: {
                 Text(searchError)
             } actions: {
-                Button("重试") { runSearch(trimmedQuery, immediate: true) }
-                    .buttonStyle(EnjoyPressStyle(pill: true))
+                RetryButton { runSearch(trimmedQuery, immediate: true) }
             }
         } else if let result = searchResult {
             let artists = result.artists ?? []

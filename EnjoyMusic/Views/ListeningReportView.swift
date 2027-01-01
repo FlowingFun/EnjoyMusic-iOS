@@ -7,8 +7,8 @@ struct ListeningReportView: View {
     private var period: String { periods[periodIndex].id }
     @State private var group = 0 // 0: tracks, 1: artists, 2: albums
     @State private var report: ListeningReportResponse?
-    @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var retry = 0
     @State private var showClearConfirm = false
 
     private static let currentYear: Int = {
@@ -17,7 +17,14 @@ struct ListeningReportView: View {
         return calendar.component(.year, from: Date())
     }()
     @State private var year = ListeningReportView.currentYear
-    @State private var card: Image?
+    @State private var updating = false
+    @State private var card: ShareCard?
+
+    private struct ShareCard: Identifiable {
+        let id = UUID()
+        let image: Image
+    }
+
     private var periods: [(id: String, label: String)] { [
         ("today", "今日"),
         ("week", "本周"),
@@ -30,156 +37,235 @@ struct ListeningReportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: EnjoyLayout.sectionGap) {
                 MusicTabs(labels: periods.map { $0.label }, selection: $periodIndex)
-                .padding(.horizontal, EnjoyLayout.margin)
+                    .padding(.horizontal, EnjoyLayout.margin)
+                    .disabled(updating)
 
-                if periodIndex == 3 {
-                    Menu {
-                        ForEach((2020...Self.currentYear).reversed(), id: \.self) { value in
-                            Button(String(value) + " 年") { year = value }
-                        }
-                    } label: {
-                        Label(String(year) + " 年听歌报告", systemImage: "calendar")
+                if let report {
+                    summary(report)
+                    if report.hasActivity { rankings(report) }
+                } else if let errorMessage {
+                    ContentUnavailableView {
+                        Label("统计加载失败", systemImage: "chart.bar")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        RetryButton { retry += 1 }
                     }
-                }
-                if isLoading && report == nil {
+                } else {
                     LoadingRows().padding(.horizontal, EnjoyLayout.margin)
-                } else if let errorMessage, report == nil {
-                    ContentUnavailableView("统计加载失败", systemImage: "chart.bar", description: Text(errorMessage))
-                        .padding(.top, 40)
-                } else if let report {
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(periods[periodIndex].label + "收听").font(EnjoyType.title)
-                            Spacer()
-                            Image(systemName: "headphones").enjoyIcon(.action)
-                        }.foregroundStyle(account.accentPreset.color(for: scheme))
-                        Text(Self.duration(report.totals.ms))
-                            .font(.largeTitle.weight(.medium).monospacedDigit())
-                            .minimumScaleFactor(0.68).lineLimit(1)
-                        HStack(spacing: 10) {
-                            Label("\(report.totals.plays) 次播放", systemImage: "play.circle")
-                            Label("\(report.totals.completed) 次完播", systemImage: "checkmark.circle")
-                            Label("\(report.days) 天", systemImage: "calendar")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(EnjoyTheme.ink(scheme).opacity(0.78))
-                        if let points = report.trend, points.count > 1, points.count <= 31,
-                           let peak = points.max(by: { $0.ms < $1.ms }), peak.ms > 0 {
-                            trendChart(points, peak: peak)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
-                    .listeningPanel(account.accentPreset, scheme: scheme)
-                    .padding(.horizontal, EnjoyLayout.margin)
-
-                    if report.totals.plays > 0 {
-                        if let card {
-                            ShareLink(item: card, preview: SharePreview("我的听歌报告", image: card)) {
-                                Label("分享听歌卡片", systemImage: "square.and.arrow.up")
-                                    .font(.subheadline).padding(.horizontal, 18).frame(minHeight: 45)
-                                    .enjoyGlass(cornerRadius: 23)
-                            }
-                        } else {
-                            Button {
-                                let renderer = ImageRenderer(content: reportCard(report))
-                                renderer.scale = 3
-                                if let output = renderer.uiImage { card = Image(uiImage: output) }
-                            } label: {
-                                Label("生成分享卡片", systemImage: "photo").frame(minHeight: 45)
-                            }.buttonStyle(EnjoyPressStyle())
-                        }
-                        if let card { card.resizable().scaledToFit().frame(maxWidth: 300).clipShape(RoundedRectangle(cornerRadius: 22)) }
-                    }
-                    MusicTabs(labels: periodIndex == 3 ? ["歌曲", "歌手", "专辑", "月份"] : ["常听歌曲", "歌手", "专辑"], selection: $group)
-                    .padding(.horizontal, EnjoyLayout.margin)
-
-                    let items = currentRanks(report)
-                    let peak = max(1, items.map(\.ms).max() ?? 0)
-                    if items.isEmpty {
-                        Text("该周期内暂无听歌记录")
-                            .font(.subheadline)
-                            .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 36)
-                    } else {
-                        #if targetEnvironment(macCatalyst)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 344), spacing: 34)], spacing: 10) {
-                            ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
-                                desktopRank(item, rank: idx + 1, peak: peak)
-                            }
-                        }.padding(.horizontal, EnjoyLayout.margin)
-                        #else
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
-                                HStack(spacing: 12) {
-                                    rankNumber(idx + 1)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.name)
-                                            .font(EnjoyType.title)
-                                            .lineLimit(1)
-                                        if !item.artist.isEmpty {
-                                            Text(item.artist)
-                                                .font(EnjoyType.metadata)
-                                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing, spacing: 2) {
-                                        Text(Self.duration(item.ms))
-                                            .font(EnjoyType.counter)
-                                        Text("\(item.plays) 次")
-                                            .font(.caption2)
-                                            .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
-                                    }
-                                }
-                                .padding(.vertical, 10)
-                                GeometryReader { proxy in
-                                    Capsule().fill(Color.secondary.opacity(0.11))
-                                        .overlay(alignment: .leading) {
-                                            Capsule().fill(account.accentPreset.swatchColor.opacity(0.8))
-                                                .frame(width: proxy.size.width * CGFloat(max(0, item.ms)) / CGFloat(peak))
-                                        }
-                                }
-                                .frame(height: 3).padding(.leading, 42).padding(.bottom, 6)
-                                .accessibilityHidden(true)
-                            }
-                        }
-                        .padding(.horizontal, EnjoyLayout.margin)
-                        #endif
-                    }
-
-                    // Controls
-                    HStack(spacing: 12) {
-                        Button(report.config.enabled ? "暂停记录" : "恢复记录") {
-                            Task { await mutate(action: report.config.enabled ? "pause" : "resume") }
-                        }
-                        .buttonStyle(EnjoyPressStyle(pill: true))
-
-                        Spacer()
-
-                        Button("清空统计", role: .destructive) {
-                            showClearConfirm = true
-                        }
-                        .buttonStyle(EnjoyPressStyle(pill: true))
-                    }
-                    .padding(.horizontal, EnjoyLayout.margin)
-                    .playerClearance()
                 }
             }
             .padding(.top, 12)
+            .playerClearance()
         }
         .background(EnjoyPageBackground())
         .navigationTitle("听歌统计")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .task(id: period) { await load() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if updating {
+                    ProgressView().accessibilityLabel("正在更新听歌统计")
+                } else if let report {
+                    actions(report)
+                }
+            }
+        }
+        .task(id: "\(period)-\(retry)") { await load() }
         .sheet(isPresented: $showClearConfirm) {
-            PanelConfirmation(title: "清空听歌统计？", message: "所有设备上的听歌统计将被永久清空。最近播放和续播进度会保留。", confirm: "清空统计") {
+            PanelConfirmation(title: "清空全部听歌统计？", message: "所有设备、所有时间的听歌统计都将被永久清空。最近播放和续播进度会保留。", confirm: "清空统计") {
                 Task { await mutate(action: "clear") }
             }
+        }
+        .sheet(item: $card) { item in
+            NavigationStack {
+                ScrollView {
+                    item.image.resizable().scaledToFit().frame(maxWidth: 370)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+                        .padding(EnjoyLayout.margin)
+                }
+                .navigationTitle("听歌卡片")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { card = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        ShareLink(item: item.image, preview: SharePreview("我的听歌报告", image: item.image)) {
+                            Label("分享", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func actions(_ r: ListeningReportResponse) -> some View {
+        Menu {
+            if r.hasActivity {
+                Button("分享听歌卡片", systemImage: "square.and.arrow.up") { makeCard(r) }
+            }
+            Button(r.config.enabled ? "暂停记录" : "恢复记录",
+                   systemImage: r.config.enabled ? "pause.circle" : "play.circle") {
+                Task { await mutate(action: r.config.enabled ? "pause" : "resume") }
+            }
+            if r.hasActivity {
+                Divider()
+                Button("清空全部统计", systemImage: "trash", role: .destructive) {
+                    showClearConfirm = true
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel("听歌统计选项")
+    }
+
+    private func makeCard(_ r: ListeningReportResponse) {
+        let renderer = ImageRenderer(content: reportCard(r).dynamicTypeSize(.large))
+        renderer.scale = 3
+        if let output = renderer.uiImage {
+            card = ShareCard(image: Image(uiImage: output))
+        } else {
+            account.showToast("听歌卡片生成失败，请重试")
+        }
+    }
+
+    private func summary(_ r: ListeningReportResponse) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                if periodIndex == 3 {
+                    Menu {
+                        Picker("年份", selection: $year) {
+                            ForEach((2020...Self.currentYear).reversed(), id: \.self) { value in
+                                Text(String(value) + " 年").tag(value)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(String(year) + " 年收听")
+                            Image(systemName: "chevron.down").enjoyIcon(.small)
+                        }
+                        .frame(minHeight: EnjoyLayout.buttonSide)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(EnjoyPressStyle(compact: true))
+                    .accessibilityHint("选择统计年份")
+                    .disabled(updating)
+                } else {
+                    Text(periodIndex == 4 ? "累计收听" : periods[periodIndex].label + "收听")
+                }
+                Spacer(minLength: 0)
+                if r.config.enabled {
+                    Image(systemName: "headphones").enjoyIcon(.action).accessibilityHidden(true)
+                } else {
+                    Label("记录已暂停", systemImage: "pause.circle")
+                        .font(EnjoyType.metadata)
+                        .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                }
+            }
+            .font(EnjoyType.title)
+            .foregroundStyle(account.accentPreset.color(for: scheme))
+            if r.hasActivity {
+                Text(Self.duration(r.totals.ms))
+                    .font(.largeTitle.weight(.medium).monospacedDigit())
+                    .minimumScaleFactor(0.68).lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { metrics(r) }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 6) { metrics(r) }
+                }
+                .font(EnjoyType.metadata.monospacedDigit())
+                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                if let points = r.trend, points.count > 1, points.count <= 31,
+                   let peak = points.max(by: { $0.ms < $1.ms }), peak.ms > 0 {
+                    trendChart(points, peak: peak)
+                }
+            } else {
+                Text("暂无听歌记录").font(.title2.weight(.semibold))
+                Text(emptyMessage(enabled: r.config.enabled))
+                    .font(EnjoyType.metadata)
+                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .foregroundStyle(EnjoyTheme.ink(scheme))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .listeningPanel(account.accentPreset, scheme: scheme)
+        .padding(.horizontal, EnjoyLayout.margin)
+    }
+
+    private func emptyMessage(enabled: Bool) -> String {
+        if !enabled { return "在右上角的更多菜单中恢复记录。" }
+        if periodIndex == 3 && year < Self.currentYear { return "点年份可以查看其他年度的收听情况。" }
+        return "播放音乐后，这里会显示收听时长和排行。"
+    }
+
+    @ViewBuilder private func metrics(_ r: ListeningReportResponse) -> some View {
+        Label("\(r.totals.plays) 次播放", systemImage: "play.circle")
+        Label("\(r.totals.completed) 次完播", systemImage: "checkmark.circle")
+        Label("\(r.days) 天", systemImage: "calendar")
+    }
+
+    @ViewBuilder private func rankings(_ report: ListeningReportResponse) -> some View {
+        MusicTabs(labels: periodIndex == 3 ? ["歌曲", "歌手", "专辑", "月份"] : ["常听歌曲", "歌手", "专辑"], selection: $group)
+            .padding(.horizontal, EnjoyLayout.margin)
+
+        let items = currentRanks(report)
+        let peak = max(1, items.map(\.ms).max() ?? 0)
+        if items.isEmpty {
+            Text(["暂无歌曲排行", "暂无歌手排行", "暂无专辑排行", "暂无月度排行"][group])
+                .font(.subheadline)
+                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 36)
+        } else {
+            #if targetEnvironment(macCatalyst)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 344), spacing: 34)], spacing: 10) {
+                ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
+                    desktopRank(item, rank: idx + 1, peak: peak)
+                }
+            }.padding(.horizontal, EnjoyLayout.margin)
+            #else
+            LazyVStack(spacing: 0) {
+                ForEach(Array(items.prefix(30).enumerated()), id: \.offset) { idx, item in
+                    HStack(spacing: 12) {
+                        rankNumber(idx + 1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name)
+                                .font(EnjoyType.title)
+                                .lineLimit(1)
+                            if !item.artist.isEmpty {
+                                Text(item.artist)
+                                    .font(EnjoyType.metadata)
+                                    .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(Self.duration(item.ms))
+                                .font(EnjoyType.counter)
+                            Text("\(item.plays) 次")
+                                .font(.caption2)
+                                .foregroundStyle(EnjoyTheme.secondaryInk(scheme))
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    GeometryReader { proxy in
+                        Capsule().fill(Color.secondary.opacity(0.11))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(account.accentPreset.swatchColor.opacity(0.8))
+                                    .frame(width: proxy.size.width * CGFloat(max(0, item.ms)) / CGFloat(peak))
+                            }
+                    }
+                    .frame(height: 3).padding(.leading, 42).padding(.bottom, 6)
+                    .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, EnjoyLayout.margin)
+            #endif
         }
     }
 
@@ -287,10 +373,8 @@ struct ListeningReportView: View {
     private func load() async {
         card = nil
         group = 0
-        isLoading = true
         report = nil
         errorMessage = nil
-        defer { if !Task.isCancelled { isLoading = false } }
         do {
             let res = try await APIClient.shared.fetchListeningReport(period: period)
             try Task.checkCancellation()
@@ -303,7 +387,9 @@ struct ListeningReportView: View {
     }
 
     private func mutate(action: String) async {
-        guard let cfg = report?.config else { return }
+        guard !updating, let cfg = report?.config else { return }
+        updating = true
+        defer { updating = false }
         do {
             let updated = try await APIClient.shared.configureListening(revision: cfg.revision, action: action)
             account.listeningConfig = updated
@@ -312,4 +398,8 @@ struct ListeningReportView: View {
             account.showToast(error.localizedDescription)
         }
     }
+}
+
+private extension ListeningReportResponse {
+    var hasActivity: Bool { totals.ms > 0 || totals.plays > 0 || days > 0 }
 }
