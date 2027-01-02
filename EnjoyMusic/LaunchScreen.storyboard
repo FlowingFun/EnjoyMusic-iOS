@@ -28,8 +28,8 @@
                                 <color key="textColor" name="LaunchInk"/>
                                 <nil key="highlightedColor"/>
                             </label>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="听见自己" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="y3E-f7-slg">
-                                <rect key="frame" x="106.5" y="482" width="180" height="20"/>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="在音乐里，找到自己的岛。" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="y3E-f7-slg">
+                                <rect key="frame" x="76.5" y="482" width="240" height="20"/>
                                 <fontDescription key="fontDescription" type="system" pointSize="14"/>
                                 <color key="textColor" name="LaunchSubtitle"/>
                                 <nil key="highlightedColor"/>
@@ -46,7 +46,7 @@
                             <constraint firstItem="brd-mN-8Bv" firstAttribute="height" constant="30" id="3ng-Ln-F2e"/>
                             <constraint firstItem="y3E-f7-slg" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="LB1-Ju-Tqw"/>
                             <constraint firstItem="y3E-f7-slg" firstAttribute="top" secondItem="brd-mN-8Bv" secondAttribute="bottom" constant="5" id="Dmo-y8-Nvy"/>
-                            <constraint firstItem="y3E-f7-slg" firstAttribute="width" constant="180" id="e1Z-Y1-Sa5"/>
+                            <constraint firstItem="y3E-f7-slg" firstAttribute="width" constant="240" id="e1Z-Y1-Sa5"/>
                             <constraint firstItem="y3E-f7-slg" firstAttribute="height" constant="20" id="QUf-i4-cW8"/>
                         </constraints>
                     </view>

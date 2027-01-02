@@ -59,11 +59,10 @@ struct LoginView: View {
                     VStack(alignment: .leading, spacing: 38) {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 12) {
-                                Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
-                                    .frame(width: 35, height: 35).foregroundStyle(accent)
+                                BrandMark(side: 35)
                                 Text("听屿").font(.system(size: 28, weight: .semibold))
                             }
-                            Text("听见自己").font(.system(size: 16)).tracking(3).foregroundStyle(.secondary).padding(.leading, 47)
+                            Text("在音乐里，找到自己的岛。").font(.system(size: 16)).foregroundStyle(.secondary)
                         }
                         loginForm
                     }

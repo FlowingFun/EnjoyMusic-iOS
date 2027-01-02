@@ -487,8 +487,7 @@ private struct MacSidebar: View {
     private var header: some View {
         HStack(spacing: 2) {
             if !compact {
-                Image("EnjoyNote").renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 26, height: 26).foregroundStyle(accent)
+                BrandMark(side: 26)
                     .padding(.trailing, 6)
                 Text("听屿").font(.system(size: 17, weight: .semibold)).fixedSize()
                 Spacer(minLength: 0)

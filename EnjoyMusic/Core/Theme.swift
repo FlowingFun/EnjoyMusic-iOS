@@ -18,6 +18,7 @@ struct AccentPreset: Identifiable, Equatable, Sendable {
     // Pair the selected theme with a neighbouring hue for the ends of gradients.
     var companion: Color {
         switch id {
+        case "blue": Color(hex: "#E99A86")
         case "iris", "imac_purple": AccentTone.sky.wash
         case "imac_pink", "imac_orange": AccentTone.apricot.wash
         case "imac_yellow": Color(hex: "#ABD954")
@@ -71,7 +72,7 @@ enum EnjoyType {
 enum EnjoyTheme {
     static let accentPresets: [AccentPreset] = [
         // The server stores the default accent under the shared "blue" key.
-        AccentPreset(id: "blue", label: "青柠", swatchHex: "#98d340", lightHex: "#497610", darkHex: "#b9e96d"),
+        AccentPreset(id: "blue", label: "暮光紫", swatchHex: "#a46b9e", lightHex: "#75437f", darkHex: "#e2b9ed"),
         AccentPreset(id: "iris", label: "鸢尾花紫", swatchHex: "#a25bff", lightHex: "#6e00ff", darkHex: "#d1adff"),
         AccentPreset(id: "matcha", label: "抹茶绿", swatchHex: "#b6d80b", lightHex: "#526105", darkHex: "#cfe55e"),
         AccentPreset(id: "avocado", label: "牛油果绿", swatchHex: "#92b21e", lightHex: "#506211", darkHex: "#b7cc6b"),
@@ -139,10 +140,12 @@ struct EnjoyTabBackground: View {
             if contrast != .increased {
                 let dark = scheme == .dark
                 let accent = account.accentPreset.swatchColor
-                LinearGradient(colors: [dark ? Color(hex: "#202125") : Color(hex: "#F2F3F6"),
+                let dusk = account.accentPreset.id == "blue"
+                let top = dusk ? (dark ? "#241F29" : "#F8F2F7") : (dark ? "#202125" : "#F2F3F6")
+                LinearGradient(colors: [Color(hex: top),
                                         EnjoyTheme.pageBase(for: scheme)],
                                startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.62))
-                RadialGradient(colors: [accent.opacity(dark ? 0.15 : 0.12), .clear],
+                RadialGradient(colors: [(dusk ? account.accentPreset.companion : accent).opacity(dark ? 0.15 : 0.12), .clear],
                                center: UnitPoint(x: 0.83, y: 0.02), startRadius: 0, endRadius: 345)
             }
             #endif
@@ -342,7 +345,7 @@ struct LaunchBrandView: UIViewControllerRepresentable {
         let screen = UIStoryboard(name: "LaunchScreen", bundle: .main)
         let controller = screen.instantiateInitialViewController() ?? UIViewController()
         controller.view.isAccessibilityElement = true
-        controller.view.accessibilityLabel = "听屿，听见自己"
+        controller.view.accessibilityLabel = "听屿，在音乐里，找到自己的岛。"
         return controller
     }
 
@@ -411,12 +414,11 @@ struct BrandMark: View {
     let side: CGFloat
 
     var body: some View {
-        Image("EnjoyNote")
-            .renderingMode(.template)
+        Image("LaunchNote")
+            .renderingMode(.original)
             .resizable()
             .scaledToFit()
             .frame(width: side, height: side)
-            .foregroundStyle(.tint)
     }
 }
 

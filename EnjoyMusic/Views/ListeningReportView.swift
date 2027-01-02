@@ -329,11 +329,11 @@ struct ListeningReportView: View {
                     Text("\(song.plays) 次").font(.subheadline)
                 }
             }
-            Text("听见自己").font(.caption).tracking(3)
+            Text("在音乐里，找到自己的岛。").font(.caption).tracking(1)
         }
         .padding(28).frame(width: 370, alignment: .leading)
-        .foregroundStyle(Color(red: 0.08, green: 0.18, blue: 0.15))
-        .background(LinearGradient(colors: [Color(red: 0.89, green: 0.99, blue: 0.77), .white, Color(red: 0.78, green: 0.95, blue: 0.91)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .foregroundStyle(Color(hex: "#34243F"))
+        .background(LinearGradient(colors: [Color(hex: "#FCE8E4"), .white, Color(hex: "#EBE3F7")], startPoint: .topLeading, endPoint: .bottomTrailing))
         .environment(\.colorScheme, .light)
     }
 
